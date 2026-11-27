@@ -20,6 +20,7 @@ func _init() -> void:
 	test_block_fades_and_protects_speed()
 	test_speed_limit()
 	test_reshuffle()
+	test_foot_scenario()
 	test_random_playthroughs()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -169,6 +170,23 @@ func test_reshuffle() -> void:
 		check(c.hand.size() + c.draw_pile.size() + c.discard_pile.size() == total, "nessuna carta persa o duplicata")
 
 
+func test_foot_scenario() -> void:
+	var c := Combat.new()
+	c.rng.seed = 3
+	c.start(5, "foot")
+	check(not c.use_speed and c.speed == 0, "a piedi non c'è velocità, nemmeno col bonus")
+	check(c.enemy_name == Config.ENEMIES["foot"]["name"], "a piedi il nemico è il mostro")
+	check(c.hand.size() + c.draw_pile.size() == CardDB.FOOT_DECK.size(), "a piedi si usa il mazzo senza velocità")
+	for id: String in CardDB.FOOT_DECK:
+		var card := CardDB.get_card(id)
+		check(int(card.get("req_speed", 0)) == 0 and int(card.get("use_speed", 0)) == 0, "carta a piedi senza velocità: " + id)
+	for i in 6:
+		c.hand.clear()
+		c.player_block = 100
+		c.end_turn()
+		check(c.speed == 0 and c.overspeed_damage() == 0, "a piedi la velocità resta a zero e non ci sono limiti")
+
+
 ## Gioca molti scontri a caso: nessuno deve bloccarsi o violare le regole base.
 func test_random_playthroughs() -> void:
 	var wins := 0
@@ -177,7 +195,9 @@ func test_random_playthroughs() -> void:
 	var picker := RandomNumberGenerator.new()
 	picker.seed = 99
 	for game in games:
-		var c := new_combat(game + 1)
+		var c := Combat.new()
+		c.rng.seed = game + 1
+		c.start(0, "rail" if game % 2 == 0 else "foot")
 		var guard := 0
 		while not c.finished and guard < 2000:
 			guard += 1

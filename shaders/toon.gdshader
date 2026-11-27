@@ -1,33 +1,53 @@
-// Ombre a fasce nette, senza luci di scena: la direzione della luce è fissa.
+// Ombre a fasce nette con ombre portate vere, più macchie di ruggine e sporco.
 shader_type spatial;
-render_mode unshaded;
+render_mode ambient_light_disabled, specular_disabled;
 
 uniform vec3 base : source_color = vec3(1.0);
-uniform vec3 light_dir = vec3(-0.5, 0.75, 0.6);
 uniform float emissive = 0.0;
 uniform float flash = 0.0;
 uniform vec3 flash_color : source_color = vec3(1.0);
-uniform vec3 fog_color : source_color = vec3(0.035, 0.045, 0.13);
-uniform float fog_start = 13.0;
-uniform float fog_end = 30.0;
+uniform float grime = 0.0;
+uniform vec3 grime_color : source_color = vec3(0.42, 0.19, 0.09);
+uniform float seed = 0.0;
 
-varying vec3 world_normal;
-varying float view_depth;
+varying vec3 local_pos;
+
+float hash(vec3 p) {
+	return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
 
 void vertex() {
-	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	view_depth = -(VIEW_MATRIX * MODEL_MATRIX * vec4(VERTEX, 1.0)).z;
+	local_pos = VERTEX;
 }
 
 void fragment() {
-	float d = dot(normalize(world_normal), normalize(light_dir));
-	vec3 shade = base * vec3(0.30, 0.28, 0.52);
-	vec3 mid = base * vec3(0.62, 0.58, 0.78);
-	vec3 high = mix(base, vec3(1.0, 0.97, 0.85), 0.4);
-	vec3 c = d > 0.8 ? high : (d > 0.3 ? base : (d > -0.15 ? mid : shade));
-	c = mix(c, base, emissive);
-	float f = clamp((view_depth - fog_start) / (fog_end - fog_start), 0.0, 1.0);
-	f = floor(f * 5.0 + 0.5) / 5.0;
-	c = mix(c, fog_color, f * (1.0 - emissive * 0.6));
-	ALBEDO = mix(c, flash_color, flash);
+	vec3 c = base;
+	if (grime > 0.0) {
+		// Chiazze larghe, non puntini: lo sporco deve leggersi come macchie.
+		float big = hash(floor(local_pos * 1.7 + seed));
+		float mid = hash(floor(local_pos * 4.0 + seed * 1.7));
+		float n = big * 0.6 + mid * 0.4;
+		if (n > 1.0 - grime * 0.45) {
+			c = mix(c, grime_color, 0.5);
+		} else if (n < grime * 0.22) {
+			c *= 0.86;
+		}
+	}
+	c = mix(c, flash_color, flash);
+	ALBEDO = c * (1.0 - emissive);
+	EMISSION = c * emissive;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	float d = dot(NORMAL, LIGHT);
+	if (LIGHT_IS_DIRECTIONAL) {
+		float v = ATTENUATION < 0.5 ? -1.0 : d;
+		vec3 ramp = v > 0.8 ? vec3(1.2, 1.16, 1.04)
+			: (v > 0.3 ? vec3(1.0) : (v > -0.15 ? vec3(0.62, 0.58, 0.78) : vec3(0.30, 0.28, 0.52)));
+		DIFFUSE_LIGHT += ramp;
+	} else {
+		float a = clamp(ATTENUATION * max(d * 0.6 + 0.4, 0.0), 0.0, 1.0);
+		DIFFUSE_LIGHT += floor(a * 4.0 + 0.5) / 4.0 * LIGHT_COLOR * 0.15;
+	}
 }

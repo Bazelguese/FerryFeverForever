@@ -44,3 +44,20 @@ const ENEMY_INTENTS := [
 	{"type": "block", "amount": 8},
 	{"type": "attack", "amount": 14, "hits": 1},
 ]
+
+# --- Scenari ---------------------------------------------------------------
+## "rail": scontro in corsa sui binari, con la velocità.
+## "foot": scontro a piedi contro un mostro, senza velocità.
+const ENEMIES := {
+	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS},
+	"foot": {
+		"name": "Creatura dello strato",
+		"hp": 70,
+		"intents": [
+			{"type": "attack", "amount": 10, "hits": 1},
+			{"type": "block", "amount": 10},
+			{"type": "attack", "amount": 6, "hits": 2},
+			{"type": "attack", "amount": 16, "hits": 1},
+		],
+	},
+}

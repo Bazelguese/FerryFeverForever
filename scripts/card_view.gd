@@ -48,11 +48,24 @@ const ICONS := {
 		"t..t..t....",
 		"...........",
 	],
+	"draw": [
+		"...........",
+		"..kkkkkk...",
+		"..kppppkkk.",
+		"..kppppkpk.",
+		"..kppppkpk.",
+		"..kppppkpk.",
+		"..kppppkpk.",
+		"..kkkkkkpk.",
+		"....kppppk.",
+		"....kkkkkk.",
+		"...........",
+	],
 }
 const ICON_COLORS := {
 	"m": Color("dfe6ff"), "h": Color("9a5a22"),
 	"b": Color("7fd4ff"), "c": Color("3f6fd0"), "s": Color("2b4a9c"), "w": Color("dff4ff"),
-	"t": Color("35e0b0"),
+	"t": Color("35e0b0"), "k": Color("c98a12"), "p": Color("f4e6c2"),
 }
 
 var card_id := ""

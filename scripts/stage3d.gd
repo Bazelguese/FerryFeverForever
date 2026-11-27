@@ -1,33 +1,28 @@
 extends Node3D
-## La scena 3D dello scontro, costruita a codice con solidi semplici.
-## Viene resa a bassa risoluzione e ingrandita (vedi main.gd): è questo, con le
-## ombre a fasce e il contorno scuro, a darle l'aspetto da pixel art.
+## La scena 3D dello scontro. Due scenari:
+##   "rail"  scontro in corsa sui binari, carrello contro trivella;
+##   "foot"  scontro a piedi in una sala in rovina, contro un mostro.
+## Viene resa a bassa risoluzione e ingrandita (vedi main.gd).
 
-const TOON := preload("res://shaders/toon.gdshader")
-const GLOW := preload("res://shaders/glow.gdshader")
+const Kit := preload("res://scripts/kit.gd")
+const Models := preload("res://scripts/models.gd")
 
-# Tavolozza.
-const NAVY := Color("0b0e2a")
-const YELLOW := Color("f6b815")
-const GOLD := Color("c98a12")
-const CORAL := Color("ea5139")
-const STEEL := Color("7c95d8")
-const STEEL_DARK := Color("36406e")
-const IRON := Color("232846")
-const CREAM := Color("f4e6c2")
-const WOOD := Color("9a5a22")
-const WOOD_DARK := Color("6b3a17")
-const ROCK := Color("4a2c3a")
-const ROCK_WARM := Color("7a4226")
-const TEAL := Color("35e0b0")
-const LAMP := Color("ffb347")
-const SHIELD := Color("7fd4ff")
+const CART_X := -2.8
+const ENEMY_X := 3.1
+const FOOT_PLAYER := Vector3(-2.6, 0, 1.2)
+const FOOT_ENEMY := Vector3(2.6, 0, 0.6)
 
-const CART_X := -3.3
-const ENEMY_X := 3.5
-const RAIL_TOP := 0.22
+# Telecamera quasi isometrica: lontana, con campo stretto, e mai del tutto ferma.
+const MONSTER_SCALE := 1.2
 
+const CAM_YAW := -0.44
+const CAM_PITCH := 0.56
+const CAM_DISTANCE := 44.0
+const CAM_FOV := 9.4
+
+var k := Kit.new()
 var camera: Camera3D
+var scenario := "rail"
 var scroll := 0.0
 var time := 0.0
 var speed_visual := 0.0
@@ -40,102 +35,172 @@ var player_dead := false
 var shake := 0.0
 
 var _loops: Array[Dictionary] = []
-var _collect: Array = []
-var _cart: Node3D
-var _cart_body: Node3D
-var _cart_mats: Array = []
-var _cart_wheels: Array[Node3D] = []
-var _arm: Node3D
-var _cart_shield: Node3D
-var _sparks: CPUParticles3D
-var _enemy: Node3D
-var _enemy_mats: Array = []
-var _enemy_wheels: Array[Node3D] = []
-var _drill: Node3D
-var _eye_mat: ShaderMaterial
-var _eye_glow: ShaderMaterial
-var _enemy_shield: Node3D
-var _smoke: CPUParticles3D
+var _rail: Node3D
+var _foot: Node3D
 var _ground: Node3D
 var _bridge: Node3D
 var _tunnel: Node3D
 var _curve: Node3D
 var _streaks: Node3D
+var _cart: Dictionary
+var _cart_worker: Dictionary
+var _drill: Dictionary
+var _walker: Dictionary
+var _monster: Dictionary
+var _sparks: CPUParticles3D
+var _smoke: CPUParticles3D
+var _player_mats: Array = []
+var _enemy_mats: Array = []
+var _eye_mats: Array = []
+var _player_shield: Node3D
+var _enemy_shield: Node3D
+var _glyphs: Array = []
 var _swing := 0.0
 var _lunge := 0.0
-var _cart_flash := 0.0
+var _swipe := 0.0
+var _player_flash := 0.0
 var _enemy_flash := 0.0
 var _death := 0.0
 var _bank := 0.0
-var _cam_base := Vector3(-5.0, 5.0, 13.6)
-var _cam_target := Vector3(0.4, 0.75, 0.0)
+var _focus := Vector3.ZERO
+var _focus_pull := Vector3.ZERO
+var _punch := 0.0
 
 
 func _ready() -> void:
 	camera = Camera3D.new()
-	camera.fov = 30.0
-	camera.far = 80.0
+	camera.fov = CAM_FOV
+	camera.far = 120.0
+	camera.v_offset = -0.1
 	add_child(camera)
-	camera.position = _cam_base
-	camera.look_at(_cam_target)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = NAVY
+	env.background_color = Kit.NAVY
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Kit.NAVY
+	env.fog_depth_begin = CAM_DISTANCE + 2.0
+	env.fog_depth_end = CAM_DISTANCE + 22.0
+	env.fog_density = 1.0
 	camera.environment = env
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 90.0
+	add_child(sun)
+	sun.look_at_from_position(Vector3(-5.5, 10, 7), Vector3.ZERO)
 
-	_build_track()
-	_build_ground()
-	_build_bridge()
-	_build_tunnel()
-	_build_curve()
-	_build_streaks()
-	_build_cart()
-	_build_enemy()
+	_build_rail()
+	_build_foot()
+	set_scenario("rail")
+	_update_camera(1.0)
+
+
+func set_scenario(value: String) -> void:
+	scenario = value
+	_rail.visible = value == "rail"
+	_foot.visible = value == "foot"
+	var player_root: Node3D = _cart["root"] if value == "rail" else _walker["root"]
+	var enemy_root: Node3D = _drill["root"] if value == "rail" else _monster["root"]
+	_player_mats = k.make_unique(player_root)
+	_enemy_mats = k.make_unique(enemy_root)
+	_eye_mats = []
+	var eyes: Array = _drill["eyes"] if value == "rail" else _monster["eyes"]
+	for eye: MeshInstance3D in eyes:
+		_eye_mats.append(eye.material_override)
+	reset()
 
 
 func reset() -> void:
 	enemy_dead = false
 	player_dead = false
 	_death = 0.0
-	_enemy.position = Vector3(ENEMY_X, 0, 0)
-	_enemy.rotation = Vector3.ZERO
+	_lunge = 0.0
+	_swipe = 0.0
 	_smoke.emitting = true
+	_drill["root"].position = Vector3(ENEMY_X, 0, 0)
+	_drill["root"].rotation = Vector3.ZERO
+	_monster["root"].position = FOOT_ENEMY
+	_monster["root"].rotation = Vector3(0, PI, 0)
+	_monster["root"].scale = Vector3.ONE * MONSTER_SCALE
 
 
 func screen_position(world: Vector3) -> Vector2:
 	return camera.unproject_position(world)
 
 
+## Punto sopra il giocatore e sopra il nemico, per le scritte.
+func player_anchor() -> Vector3:
+	if scenario == "rail":
+		return Vector3(CART_X + 0.3, 3.5, 0)
+	return FOOT_PLAYER + Vector3(0, 2.7, 0)
+
+
+func enemy_anchor() -> Vector3:
+	if scenario == "rail":
+		return Vector3(ENEMY_X - 1.2, 3.3, 0)
+	return FOOT_ENEMY + Vector3(-0.6, 3.9, 0)
+
+
 func play_swing() -> void:
+	_pull(Vector3(1.0, 0, 0))
 	var tween := create_tween()
 	tween.tween_property(self, "_swing", 1.9, 0.08)
 	tween.tween_property(self, "_swing", -0.7, 0.09)
 	tween.tween_property(self, "_swing", 0.0, 0.25)
 
 
-func play_cart_hit() -> void:
-	_cart_flash = 1.0
+func play_player_hit() -> void:
+	_player_flash = 1.0
+	_punch = 1.0
 
 
 func play_enemy_hit() -> void:
 	_enemy_flash = 1.0
+	_punch = maxf(_punch, 0.6)
 
 
 func play_lunge() -> void:
+	_pull(Vector3(-1.0, 0, 0))
 	var tween := create_tween()
-	tween.tween_property(self, "_lunge", -3.0, 0.12).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(self, "_lunge", 0.0, 0.32).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(self, "_lunge", 1.0, 0.13).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(self, "_lunge", 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
+	var swipe := create_tween()
+	swipe.tween_property(self, "_swipe", 1.0, 0.1)
+	swipe.tween_property(self, "_swipe", -0.6, 0.12)
+	swipe.tween_property(self, "_swipe", 0.0, 0.3)
+
+
+func _pull(direction: Vector3) -> void:
+	_focus_pull = direction * 0.9
 
 
 func _process(delta: float) -> void:
 	time += delta
-	var moving := 0.0 if player_dead else 1.0
-	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * moving
+	_player_flash = maxf(0.0, _player_flash - delta * 3.5)
+	_enemy_flash = maxf(0.0, _enemy_flash - delta * 6.0)
+	for m: ShaderMaterial in _player_mats:
+		m.set_shader_parameter("flash", _player_flash * 0.45)
+		m.set_shader_parameter("flash_color", Kit.CORAL)
+	for m: ShaderMaterial in _enemy_mats:
+		m.set_shader_parameter("flash", _enemy_flash * 0.75)
+	if enemy_dead:
+		_death = minf(1.0, _death + delta * 0.7)
+	if scenario == "rail":
+		_process_rail(delta)
+	else:
+		_process_foot(delta)
+	_player_shield.visible = player_block > 0
+	_enemy_shield.visible = enemy_block > 0 and not enemy_dead
+	_player_shield.rotate_object_local(Vector3.UP, delta * 2.0)
+	_enemy_shield.rotate_object_local(Vector3.UP, delta * 2.0)
+	_update_camera(delta)
 
+
+func _process_rail(delta: float) -> void:
 	for loop in _loops:
 		var node: Node3D = loop["node"]
 		node.position.x = -fposmod(scroll * float(loop["factor"]), float(loop["period"]))
-
 	var bridge := segment == "Ponte"
 	_ground.visible = not bridge
 	_bridge.visible = bridge
@@ -143,210 +208,140 @@ func _process(delta: float) -> void:
 	_curve.visible = segment == "Curva"
 	_streaks.visible = speed_visual > 2.5
 
-	# Carrello.
-	var bob := sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004)
-	_cart_body.position.y = bob
-	_cart_body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4)
-	for wheel in _cart_wheels:
+	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
+	var body: Node3D = _cart["body"]
+	body.position.y = sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004)
+	body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4)
+	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4)
+	for wheel: Node3D in _cart["wheels"]:
 		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-	_arm.rotation.z = -0.5 - _swing
-	_cart_shield.visible = player_block > 0
-	_cart_shield.rotate_object_local(Vector3.UP, delta * 2.0)
+	_cart_worker["arm"].rotation.z = -0.5 - _swing
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
-	_cart_flash = maxf(0.0, _cart_flash - delta * 3.5)
-	for mat: ShaderMaterial in _cart_mats:
-		mat.set_shader_parameter("flash", _cart_flash * 0.8)
+	_player_shield.position = Vector3(CART_X + 1.7, 1.5, 0)
 
-	# Nemico.
+	var enemy: Node3D = _drill["root"]
 	if enemy_dead:
-		_death = minf(1.0, _death + delta * 0.7)
-		_enemy.position = Vector3(ENEMY_X + _death * 9.0, -_death * _death * 2.0, -_death * 2.0)
-		_enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
+		enemy.position = Vector3(ENEMY_X + _death * 9.0, -_death * _death * 2.0, -_death * 2.0)
+		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
 		_smoke.emitting = false
 	else:
-		_enemy.position = Vector3(ENEMY_X + _lunge, sin(time * 8.0 + 1.0) * 0.012, 0)
-		for wheel in _enemy_wheels:
+		enemy.position = Vector3(ENEMY_X - _lunge * 3.0, sin(time * 8.0 + 1.0) * 0.012, 0)
+		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-		_drill.rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2))
-	_enemy_shield.visible = enemy_block > 0 and not enemy_dead
-	_enemy_shield.rotate_object_local(Vector3.UP, delta * 2.0)
-	_enemy_flash = maxf(0.0, _enemy_flash - delta * 6.0)
-	for mat: ShaderMaterial in _enemy_mats:
-		mat.set_shader_parameter("flash", _enemy_flash * 0.75)
-	var eye := CORAL if enemy_attacking else SHIELD
-	var eye_pulse := 0.75 + 0.25 * sin(time * 5.0)
-	_eye_mat.set_shader_parameter("base", eye.lightened(0.25 * eye_pulse))
-	_eye_glow.set_shader_parameter("color", eye)
+		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2))
+	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, 0)
+	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
+	_bank = lerpf(_bank, 0.06 if segment == "Curva" else 0.0, minf(1.0, delta * 2.5))
 
-	# Camera: inclinazione in curva, tremolio sui colpi.
-	_bank = lerpf(_bank, 0.07 if segment == "Curva" else 0.0, minf(1.0, delta * 2.5))
+
+func _process_foot(delta: float) -> void:
+	_bank = lerpf(_bank, 0.0, minf(1.0, delta * 2.5))
+	var w: Node3D = _walker["root"]
+	w.position = FOOT_PLAYER + Vector3(clampf(_swing, 0.0, 1.0) * 0.25, absf(sin(time * 2.2)) * 0.025, 0)
+	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
+	_walker["arm"].rotation.z = -0.5 - _swing
+	_player_shield.position = FOOT_PLAYER + Vector3(1.2, 1.1, 0)
+
+	var root: Node3D = _monster["root"]
+	var breath := sin(time * 1.6)
+	if enemy_dead:
+		root.position = FOOT_ENEMY + Vector3(0, -_death * 1.4, 0)
+		root.rotation = Vector3(0, PI, -_death * 0.9)
+		root.scale = Vector3.ONE * MONSTER_SCALE * (1.0 - _death * 0.25)
+	else:
+		root.position = FOOT_ENEMY + Vector3(-_lunge * 2.6, _lunge * 0.3, _lunge * 0.4)
+		_monster["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
+		_monster["head"].position.y = 1.86 + breath * 0.04
+		_monster["head"].rotation.z = sin(time * 0.9) * 0.08 - _lunge * 0.3
+		_monster["jaw"].rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 - _lunge * 0.7
+		var arms: Array = _monster["arms"]
+		arms[0].rotation.z = sin(time * 1.3) * 0.05
+		arms[1].rotation.z = sin(time * 1.3 + 1.0) * 0.05 + _swipe * 1.3
+		var tendrils: Array = _monster["tendrils"]
+		for t in tendrils.size():
+			var chain: Array = tendrils[t]
+			for i in chain.size():
+				if i > 0:
+					chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3
+					chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25
+	_enemy_shield.position = root.position + Vector3(-1.9, 1.6, 0)
+	var pulse := 0.7 + 0.3 * sin(time * 2.4)
+	_monster["chest_light"].light_energy = (0.0 if enemy_dead else 4.0) * pulse
+	_monster["chest_glow"].material_override.set_shader_parameter("strength", (0.0 if enemy_dead else 0.3) * pulse)
+	_set_eyes(Color("ff7a3d") if enemy_attacking else Color("ffd24a"), [_monster["eye_glow"]], null)
+	for i in _glyphs.size():
+		var m: ShaderMaterial = _glyphs[i].material_override
+		m.set_shader_parameter("emissive", 0.55 + 0.45 * sin(time * 1.2 + i * 0.5))
+
+
+func _set_eyes(color: Color, glows: Array, light: OmniLight3D) -> void:
+	var pulse := 0.75 + 0.25 * sin(time * 5.0)
+	var off := enemy_dead
+	for m: ShaderMaterial in _eye_mats:
+		m.set_shader_parameter("base", Kit.IRON if off else color.lightened(0.25 * pulse))
+		m.set_shader_parameter("emissive", 0.0 if off else 1.0)
+	for g: MeshInstance3D in glows:
+		g.material_override.set_shader_parameter("color", color)
+		g.material_override.set_shader_parameter("strength", 0.0 if off else 0.35)
+	if light:
+		light.light_color = color
+		light.light_energy = 0.0 if off else 3.0 * pulse
+
+
+func _update_camera(delta: float) -> void:
+	_focus_pull = _focus_pull.lerp(Vector3.ZERO, minf(1.0, delta * 1.6))
+	_punch = maxf(0.0, _punch - delta * 3.0)
 	shake = maxf(0.0, shake - delta * 2.2)
-	camera.position = _cam_base + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.25
-	camera.look_at(_cam_target)
+	var target := Vector3(0.2, 1.0, 0.0) + _focus_pull
+	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
+	# Deriva lenta: un piccolo arco attorno alla scena, e un respiro di zoom.
+	var yaw := CAM_YAW + sin(time * 0.21) * 0.075 + sin(time * 0.37) * 0.02
+	var pitch := CAM_PITCH + sin(time * 0.16) * 0.03
+	var distance := CAM_DISTANCE * (1.0 + sin(time * 0.27) * 0.02)
+	if scenario == "rail":
+		yaw += minf(speed_visual, 10.0) * 0.006
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	camera.position = _focus + dir * distance + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.3
+	camera.look_at(_focus)
 	camera.rotate_object_local(Vector3.FORWARD, _bank)
-	camera.fov = 30.0 + minf(speed_visual, 10.0) * 0.5
+	camera.fov = CAM_FOV - _punch * 0.45 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
 
 
-# --- Costruzione: ambiente -------------------------------------------------
+# === Scenario sui binari ====================================================
 
-func _build_track() -> void:
+func _build_rail() -> void:
+	_rail = k.group(self)
+	# Binario.
 	for z: float in [-0.5, 0.5]:
-		_box(self, Vector3(60, 0.12, 0.1), Vector3(0, RAIL_TOP - 0.06, z), STEEL)
-	var sleepers := _loop(1.0, 1.0)
-	for i in range(-24, 26):
-		_box(sleepers, Vector3(0.26, 0.1, 1.5), Vector3(i, 0.06, 0), WOOD)
+		k.box(_rail, Vector3(70, 0.12, 0.1), Vector3(0, Models.RAIL_TOP - 0.06, z), Kit.STEEL, 0.4)
+	var sleepers := _loop(1.0, 1.0, _rail)
+	for i in range(-30, 32):
+		k.box(sleepers, Vector3(0.26, 0.1, 1.5), Vector3(i, 0.06, 0), Kit.WOOD_DARK, 0.4, Vector3.ZERO, 0.0, Kit.FLOOR)
 
+	_build_rail_ground()
+	_build_bridge()
+	_build_tunnel()
+	_build_curve()
 
-func _build_ground() -> void:
-	_ground = Node3D.new()
-	add_child(_ground)
-	_box(_ground, Vector3(60, 1.0, 16), Vector3(0, -0.5, 0), Color("2a1c30"))
-	_box(_ground, Vector3(60, 0.06, 2.3), Vector3(0, 0.02, 0), Color("4d3340"))
-	_box(_ground, Vector3(60, 10, 1), Vector3(0, 4.5, -4.2), Color("241634"))
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	# Lastre di roccia sulla parete e sassi a terra.
-	var wall := _loop(16.0, 1.0, _ground)
-	for copy in 4:
-		rng.seed = 11
-		for i in 14:
-			var size := Vector3(rng.randf_range(0.8, 2.6), rng.randf_range(0.6, 2.4), rng.randf_range(0.3, 0.9))
-			var pos := Vector3(rng.randf_range(0, 16) + (copy - 2) * 16.0, rng.randf_range(0.2, 6.5), -3.75)
-			_box(wall, size, pos, Color("3a2140") if rng.randf() < 0.6 else Color("54303a"))
-		for i in 12:
-			var s := rng.randf_range(0.2, 0.6)
-			var z := rng.randf_range(1.3, 3.2) * (1.0 if rng.randf() < 0.35 else -1.0)
-			_box(wall, Vector3(s * 1.4, s, s), Vector3(rng.randf_range(0, 16) + (copy - 2) * 16.0, s * 0.35, z),
-				Color("5a3c48"), Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0, 3), 0))
-
-	# Armature di legno con lanterna.
-	var frames := _loop(7.0, 1.0, _ground)
-	for i in range(-4, 6):
-		var x := i * 7.0
-		_box(frames, Vector3(0.36, 4.4, 0.36), Vector3(x, 2.2, -3.0), WOOD)
-		_box(frames, Vector3(0.36, 0.36, 5.2), Vector3(x, 4.4, -0.6), WOOD_DARK)
-		_box(frames, Vector3(0.2, 0.2, 1.6), Vector3(x, 3.75, -2.35), WOOD_DARK, Vector3(-0.8, 0, 0))
-		_box(frames, Vector3(0.04, 0.7, 0.04), Vector3(x, 3.9, -1.4), IRON)
-		_box(frames, Vector3(0.3, 0.4, 0.3), Vector3(x, 3.4, -1.4), LAMP, Vector3.ZERO, 1.0)
-		_box(frames, Vector3(0.38, 0.08, 0.38), Vector3(x, 3.64, -1.4), IRON)
-		_glow(frames, Vector3(x, 3.2, -3.4), 7.0, LAMP, 0.22)
-		_glow(frames, Vector3(x, 3.4, -1.4), 1.6, LAMP, 0.5)
-
-
-func _build_bridge() -> void:
-	_bridge = Node3D.new()
-	add_child(_bridge)
-	_box(_bridge, Vector3(60, 0.22, 2.2), Vector3(0, -0.1, 0), WOOD_DARK)
-	var trestle := _loop(3.0, 1.0, _bridge)
-	for i in range(-9, 11):
-		var x := i * 3.0
-		for z: float in [-0.95, 0.95]:
-			_box(trestle, Vector3(0.28, 12, 0.28), Vector3(x, -6.2, z), WOOD)
-			_box(trestle, Vector3(3.4, 0.16, 0.16), Vector3(x + 1.5, -1.8, z), WOOD_DARK, Vector3(0, 0, 0.75))
-			_box(trestle, Vector3(3.4, 0.16, 0.16), Vector3(x + 1.5, -1.8, z), WOOD_DARK, Vector3(0, 0, -0.75))
-		_box(trestle, Vector3(0.2, 0.2, 2.2), Vector3(x, -3.2, 0), WOOD_DARK)
-	# Pilastri di roccia lontani e il bagliore che sale dal fondo.
-	var pillars := _loop(18.0, 0.35, _bridge)
-	var rng := RandomNumberGenerator.new()
-	for copy in 4:
-		rng.seed = 5
-		for i in 4:
-			_box(pillars, Vector3(rng.randf_range(2, 4), 26, rng.randf_range(2, 4)),
-				Vector3(rng.randf_range(0, 18) + (copy - 2) * 18.0, rng.randf_range(-6, 0), rng.randf_range(-16, -8)),
-				ROCK.darkened(0.2))
-	_glow(_bridge, Vector3(2, -9, -6), 30.0, TEAL, 0.35)
-	_glow(_bridge, Vector3(-6, -7, -3), 14.0, TEAL, 0.25)
-
-
-func _build_tunnel() -> void:
-	_tunnel = Node3D.new()
-	add_child(_tunnel)
-	var stone := Color("3b4270")
-	_box(_tunnel, Vector3(60, 0.5, 6.6), Vector3(0, 4.05, -0.6), stone.darkened(0.3))
-	var ribs := _loop(2.4, 1.0, _tunnel)
-	for i in range(-11, 13):
-		var x := i * 2.4
-		_box(ribs, Vector3(0.5, 3.9, 0.5), Vector3(x, 1.95, -2.6), stone)
-		_box(ribs, Vector3(0.5, 0.5, 5.6), Vector3(x, 3.7, -0.3), stone.lightened(0.1))
-
-
-func _build_curve() -> void:
-	_curve = Node3D.new()
-	add_child(_curve)
-	var signs := _loop(5.0, 1.0, _curve)
-	for i in range(-5, 7):
-		var x := i * 5.0
-		_box(signs, Vector3(0.14, 2.0, 0.14), Vector3(x, 1.0, -2.2), IRON)
-		_box(signs, Vector3(1.3, 0.85, 0.1), Vector3(x, 2.2, -2.2), YELLOW)
-		for c: float in [-0.25, 0.25]:
-			_box(signs, Vector3(0.46, 0.13, 0.12), Vector3(x + c, 2.36, -2.14), NAVY, Vector3(0, 0, -0.8))
-			_box(signs, Vector3(0.46, 0.13, 0.12), Vector3(x + c, 2.04, -2.14), NAVY, Vector3(0, 0, 0.8))
-
-
-func _build_streaks() -> void:
-	_streaks = Node3D.new()
-	add_child(_streaks)
-	var lines := _loop(20.0, 2.6, _streaks)
+	_streaks = k.group(_rail)
+	var lines := _loop(24.0, 2.6, _streaks)
 	var rng := RandomNumberGenerator.new()
 	for copy in 4:
 		rng.seed = 3
 		for i in 7:
-			_box(lines, Vector3(rng.randf_range(1.5, 4.0), 0.03, 0.03),
-				Vector3(rng.randf_range(0, 20) + (copy - 2) * 20.0, rng.randf_range(0.6, 3.8), rng.randf_range(-2.0, 2.6)),
-				CREAM, Vector3.ZERO, 1.0)
+			k.box(lines, Vector3(rng.randf_range(1.5, 4.0), 0.03, 0.03),
+				Vector3(rng.randf_range(0, 24) + (copy - 2) * 24.0, rng.randf_range(0.6, 3.6), rng.randf_range(-2.0, 3.0)),
+				Kit.CREAM, 0.0, Vector3.ZERO, 1.0)
 
+	_dust(_rail, Vector3(-1.2, 0.05, 0), 1.2)
 
-# --- Costruzione: carrello e lavoratore ------------------------------------
-
-func _build_cart() -> void:
-	_cart = Node3D.new()
-	_cart.position = Vector3(CART_X, 0, 0)
-	add_child(_cart)
-	_collect = _cart_mats
-	_cart_wheels = _wheels(_cart, 0.66)
-	_box(_cart, Vector3(3.2, 0.02, 1.7), Vector3(0, 0.035, 0), NAVY)  # ombra a terra
-
-	_cart_body = Node3D.new()
-	_cart.add_child(_cart_body)
-	var b := _cart_body
-	_box(b, Vector3(2.1, 0.16, 0.9), Vector3(0, 0.66, 0), IRON)
-	_box(b, Vector3(2.0, 0.95, 1.25), Vector3(0, 1.22, 0), YELLOW)
-	_box(b, Vector3(2.04, 0.18, 1.29), Vector3(0, 0.98, 0), CORAL)
-	_box(b, Vector3(2.16, 0.14, 1.41), Vector3(0, 1.72, 0), GOLD)
-	_box(b, Vector3(1.84, 0.03, 1.09), Vector3(0, 1.79, 0), NAVY)
-	for sx: float in [-0.98, 0.98]:
-		_box(b, Vector3(0.1, 0.9, 0.2), Vector3(sx, 1.22, 0.56), GOLD)
-		_box(b, Vector3(0.1, 0.9, 0.2), Vector3(sx, 1.22, -0.56), GOLD)
-	# Respingente e gancio.
-	_box(b, Vector3(0.3, 0.2, 0.5), Vector3(1.15, 0.72, 0), STEEL_DARK)
-	# Il bottino: cristalli che brillano.
-	for c: Array in [[-0.7, 0.34, 0.2, 0.3], [-0.38, 0.5, -0.15, -0.25], [-0.62, 0.26, -0.3, 0.5], [-0.2, 0.3, 0.3, -0.5]]:
-		_box(b, Vector3(0.22, c[1], 0.22), Vector3(c[0], 1.8 + c[1] * 0.4, c[2]), TEAL,
-			Vector3(c[3], 0.6, c[3] * 0.5), 0.75)
-	_glow(b, Vector3(-0.5, 2.0, 0.0), 1.8, TEAL, 0.35)
-
-	# Lavoratore.
-	_box(b, Vector3(0.46, 0.66, 0.38), Vector3(0.45, 2.1, 0), STEEL)
-	_box(b, Vector3(0.5, 0.12, 0.42), Vector3(0.45, 1.92, 0), IRON)
-	_sphere(b, 0.21, Vector3(0.47, 2.6, 0), CREAM)
-	_cyl(b, 0.25, 0.16, Vector3(0.47, 2.74, 0), YELLOW)
-	_box(b, Vector3(0.6, 0.05, 0.5), Vector3(0.52, 2.67, 0), YELLOW)
-	_box(b, Vector3(0.1, 0.1, 0.12), Vector3(0.74, 2.76, 0), CREAM, Vector3.ZERO, 1.0)
-	_glow(b, Vector3(0.9, 2.76, 0), 0.9, LAMP, 0.55)
-	_box(b, Vector3(0.14, 0.5, 0.14), Vector3(0.42, 2.12, -0.27), STEEL.darkened(0.15))
-	_arm = Node3D.new()
-	_arm.position = Vector3(0.5, 2.32, 0.27)
-	b.add_child(_arm)
-	_box(_arm, Vector3(0.14, 0.5, 0.14), Vector3(0, 0.2, 0), STEEL.lightened(0.1))
-	_cyl(_arm, 0.045, 1.0, Vector3(0, 0.75, 0.02), WOOD)
-	_box(_arm, Vector3(0.75, 0.1, 0.1), Vector3(0, 1.22, 0.02), CREAM)
-	_box(_arm, Vector3(0.14, 0.14, 0.12), Vector3(0.4, 1.17, 0.02), CREAM, Vector3(0, 0, -0.5))
-	_box(_arm, Vector3(0.14, 0.14, 0.12), Vector3(-0.4, 1.17, 0.02), CREAM, Vector3(0, 0, 0.5))
-
-	_collect = []
-	_cart_shield = _ring(_cart, Vector3(1.5, 1.35, 0), 1.15)
-	_sparks = _particles(_cart, Vector3(-0.66, RAIL_TOP, 0.5), YELLOW, 0.07)
+	# Carrello con il lavoratore dentro.
+	_cart = Models.cart(k, _rail)
+	_cart["root"].position = Vector3(CART_X, 0, 0)
+	_cart_worker = Models.worker(k, _cart["body"])
+	_cart_worker["root"].position = Vector3(0.42, 1.0, 0.05)
+	_shadow(_cart["root"], Vector3(3.2, 0.02, 1.7))
+	_sparks = k.particles(_cart["root"], Vector3(-0.68, Models.RAIL_TOP, 0.5), Kit.YELLOW, 0.07)
 	_sparks.direction = Vector3(-1, 0.5, 0.15)
 	_sparks.spread = 22.0
 	_sparks.initial_velocity_min = 3.0
@@ -355,162 +350,306 @@ func _build_cart() -> void:
 	_sparks.lifetime = 0.35
 	_sparks.amount = 14
 
-
-# --- Costruzione: nemico segnaposto ----------------------------------------
-
-func _build_enemy() -> void:
-	_enemy = Node3D.new()
-	_enemy.position = Vector3(ENEMY_X, 0, 0)
-	add_child(_enemy)
-	_collect = _enemy_mats
-	var e := _enemy
-	_enemy_wheels = _wheels(e, 0.75)
-	_box(e, Vector3(3.4, 0.02, 1.8), Vector3(-0.3, 0.035, 0), NAVY)
-	_box(e, Vector3(2.4, 0.18, 0.95), Vector3(0, 0.68, 0), IRON)
-	_box(e, Vector3(2.2, 1.35, 1.35), Vector3(0.1, 1.44, 0), STEEL_DARK)
-	_box(e, Vector3(2.3, 0.16, 1.45), Vector3(0.1, 2.16, 0), STEEL)
-	_box(e, Vector3(2.24, 0.2, 1.39), Vector3(0.1, 1.0, 0), CORAL)
-	_box(e, Vector3(0.5, 0.5, 1.39), Vector3(0.95, 1.6, 0), YELLOW)
-	_cyl(e, 0.2, 0.9, Vector3(0.75, 2.6, -0.2), IRON)
-	_cyl(e, 0.26, 0.12, Vector3(0.75, 3.05, -0.2), YELLOW)
-	# Vene luminose sul fianco.
-	for v: Array in [[0.5, 1.9, 0.5, 0.5], [0.2, 1.7, 0.4, -0.6], [0.72, 1.35, 0.35, 0.9], [-0.55, 1.25, 0.3, -0.4]]:
-		_box(e, Vector3(v[2], 0.05, 0.03), Vector3(v[0], v[1], 0.69), TEAL, Vector3(0, 0, v[3]), 1.0)
-	# Occhio.
-	_cyl(e, 0.4, 0.08, Vector3(-0.35, 1.55, 0.69), IRON, Vector3(PI / 2.0, 0, 0))
-	var eye := _sphere(e, 0.27, Vector3(-0.35, 1.55, 0.72), CORAL, 1.0)
-	_eye_mat = eye.material_override
-	_box(e, Vector3(0.12, 0.3, 0.06), Vector3(-0.42, 1.55, 0.98), NAVY)
-	var eye_glow := _glow(e, Vector3(-0.35, 1.55, 1.1), 1.9, CORAL, 0.4)
-	_eye_glow = eye_glow.material_override
-	# Trivella: collare e cono che gira.
-	_cyl(e, 0.66, 0.3, Vector3(-1.15, 1.42, 0), IRON, Vector3(0, 0, PI / 2.0))
-	_cyl(e, 0.7, 0.1, Vector3(-1.32, 1.42, 0), YELLOW, Vector3(0, 0, PI / 2.0))
-	var pivot := Node3D.new()
-	pivot.position = Vector3(-2.25, 1.42, 0)
-	pivot.rotation = Vector3(0, 0, PI / 2.0)
-	e.add_child(pivot)
-	_drill = _cyl(pivot, 0.6, 1.8, Vector3.ZERO, Color("c9d2f0"), Vector3.ZERO, 0.0, 6)
-	for k in 3:
-		var t := 0.25 + k * 0.25
-		_cyl(_drill, 0.6 * (1.0 - t) + 0.05, 0.07, Vector3(0, -0.9 + 1.8 * t, 0), STEEL_DARK, Vector3.ZERO, -1.0, 6)
-
-	_collect = []
-	_enemy_shield = _ring(e, Vector3(-2.4, 1.4, 0), 1.25)
-	_smoke = _particles(e, Vector3(0.75, 3.15, -0.2), Color("8d93b8"), 0.22)
+	_drill = Models.drill(k, _rail)
+	_shadow(_drill["root"], Vector3(4.6, 0.02, 1.9), Vector3(-0.5, 0, 0))
+	_smoke = k.particles(_drill["root"], _drill["smoke_at"], Color("8d93b8"), 0.24)
 	_smoke.direction = Vector3(1, 1, 0)
 	_smoke.spread = 15.0
 	_smoke.initial_velocity_min = 1.2
 	_smoke.initial_velocity_max = 2.0
 	_smoke.gravity = Vector3(2.5, 0.6, 0)
-	_smoke.lifetime = 1.1
-	_smoke.amount = 7
-	_smoke.emitting = true
+	_smoke.lifetime = 1.2
+	_smoke.amount = 8
+
+	_player_shield = _shield(self, 1.2)
+	_enemy_shield = _shield(self, 1.3)
 
 
-# --- Mattoni ---------------------------------------------------------------
+func _build_rail_ground() -> void:
+	_ground = k.group(_rail)
+	k.box(_ground, Vector3(70, 1.0, 20), Vector3(0, -0.5, 0), Kit.FLOOR, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.box(_ground, Vector3(70, 0.08, 2.4), Vector3(0, 0.03, 0), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	# Parete di fondo a strati: ogni strato è una civiltà sepolta.
+	k.box(_ground, Vector3(70, 3.0, 1.2), Vector3(0, 1.5, -5.0), Color("33203c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	k.box(_ground, Vector3(70, 2.4, 1.0), Vector3(0, 4.2, -5.3), Color("3c2430"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	k.box(_ground, Vector3(70, 6.0, 1.0), Vector3(0, 8.4, -5.7), Color("271a3c"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
+	# Tubature lungo la parete.
+	k.cyl(_ground, 0.16, 70, Vector3(0, 2.2, -4.3), Kit.YELLOW, 0.8, Kit.X_AXIS, -1.0, 8)
+	k.cyl(_ground, 0.1, 70, Vector3(0, 1.75, -4.3), Kit.RUST, 0.4, Kit.X_AXIS, -1.0, 8, 0.0, Kit.RUST_DARK)
 
-func _mat(color: Color, emissive: float = 0.0) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = TOON
-	mat.set_shader_parameter("base", color)
-	mat.set_shader_parameter("emissive", emissive)
-	_collect.append(mat)
-	return mat
+	var rng := RandomNumberGenerator.new()
+	var period := 24.0
+	var wall := _loop(period, 1.0, _ground)
+	var props := _loop(period, 1.0, _ground)
+	for copy in 4:
+		var ox := (copy - 2) * period
+		rng.seed = 21
+		# Rovine nella parete: lastre, finestre di una città sepolta, rocce.
+		for i in 9:
+			k.box(wall, Vector3(rng.randf_range(1.0, 3.0), rng.randf_range(0.6, 2.0), rng.randf_range(0.4, 0.9)),
+				Vector3(ox + rng.randf_range(0, period), rng.randf_range(0.4, 6.5), -4.5),
+				Kit.ROCK_LIGHT if rng.randf() < 0.4 else Kit.ROCK, 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+		Models.slab(k, wall, Vector3(ox + 5.0, 3.6, -4.4), Vector3(3.2, 1.6, 0.5), Vector3(0, 0, 0.15))
+		Models.slab(k, wall, Vector3(ox + 17.0, 5.2, -4.6), Vector3(2.6, 2.2, 0.5), Vector3(0, 0, -0.2))
+		for wdw in 5:
+			var wx := ox + 9.0 + wdw * 1.1
+			k.box(wall, Vector3(0.7, 1.5, 0.4), Vector3(wx, 5.0, -4.6), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+			k.box(wall, Vector3(0.36, 0.9, 0.42), Vector3(wx, 5.0, -4.56), Kit.TEAL if wdw % 2 == 0 else Kit.NAVY,
+				0.0, Vector3.ZERO, 0.7 if wdw % 2 == 0 else 0.0)
+		k.light(wall, Vector3(ox + 11.0, 5.0, -3.4), Kit.TEAL, 3.0, 5.0)
+		for b in 6:
+			k.box(wall, Vector3(0.12, 0.5, 0.2), Vector3(ox + b * 4.0, 2.0, -4.42), Kit.IRON)
+		k.ring(wall, 0.26, 0.06, Vector3(ox + 14.0, 2.2, -4.06), Kit.CORAL, Kit.Z_AXIS, 0.0, 0.5)
+		# Cavi che pendono tra le armature.
+		for c in 12:
+			var t := c / 11.0
+			k.box(wall, Vector3(0.74, 0.05, 0.05), Vector3(ox + c * 0.727, 4.3 - sin(t * PI) * 0.8, -3.0), Kit.RUBBER,
+				0.0, Vector3(0, 0, -cos(t * PI) * 0.35))
+		# Armature con lanterna: una su tre è spenta e storta.
+		for f in 3:
+			Models.lantern_frame(k, props, ox + f * 8.0, f != 1, f == 1)
+		# Relitti e scarti lungo la galleria.
+		Models.barrel(k, props, Vector3(ox + 2.0, 0, -3.4), Kit.CORAL)
+		Models.barrel(k, props, Vector3(ox + 2.7, 0, -3.7), Kit.YELLOW)
+		Models.barrel(k, props, Vector3(ox + 3.4, 0, -2.6), Kit.STEEL_DARK, true)
+		Models.crate(k, props, Vector3(ox + 10.5, 0, -3.5), 0.8, 0.3)
+		Models.crate(k, props, Vector3(ox + 11.3, 0, -3.3), 0.55, -0.4)
+		Models.crate(k, props, Vector3(ox + 10.6, 0.8, -3.5), 0.5, 0.8)
+		Models.bones(k, props, Vector3(ox + 14.5, 0, -2.2))
+		Models.slab(k, props, Vector3(ox + 19.0, 0.3, -2.8), Vector3(2.0, 0.3, 1.4), Vector3(0.1, 0.4, 0.12))
+		# Un carrello ribaltato.
+		var wreck := k.group(props, Vector3(ox + 21.5, 0.5, -3.0), Vector3(1.4, 0.5, 0.1))
+		k.box(wreck, Vector3(1.8, 0.8, 1.1), Vector3.ZERO, Kit.RUST, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+		k.cyl(wreck, 0.28, 0.1, Vector3(0.6, -0.5, 0.5), Kit.STEEL, 0.6, Kit.Z_AXIS)
+		k.cyl(wreck, 0.28, 0.1, Vector3(-0.6, -0.5, 0.5), Kit.STEEL, 0.6, Kit.Z_AXIS)
+		# Secondo binario abbandonato, a tratti.
+		for s in 16:
+			if s % 7 != 5:
+				k.box(props, Vector3(0.24, 0.08, 1.4), Vector3(ox + s * 1.5, 0.04, 3.4), Kit.WOOD_DARK, 0.5,
+					Vector3(0, rng.randf_range(-0.15, 0.15), 0), 0.0, Kit.FLOOR)
+		k.box(props, Vector3(9.0, 0.1, 0.09), Vector3(ox + 5.0, 0.13, 2.95), Kit.RUST, 0.5, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+		k.box(props, Vector3(6.0, 0.1, 0.09), Vector3(ox + 4.0, 0.13, 3.85), Kit.RUST, 0.5, Vector3(0, 0.03, 0), 0.0, Kit.RUST_DARK)
+		k.box(props, Vector3(5.0, 0.1, 0.09), Vector3(ox + 17.0, 0.13, 3.85), Kit.RUST, 0.5, Vector3(0, -0.05, 0.02), 0.0, Kit.RUST_DARK)
+		# Crepe luminose e pozze: il pianeta sotto il pavimento.
+		for c in 5:
+			k.box(props, Vector3(rng.randf_range(0.5, 1.4), 0.02, 0.07),
+				Vector3(ox + rng.randf_range(0, period), 0.012, rng.randf_range(1.4, 4.6) * (1.0 if c % 2 == 0 else -0.6)),
+				Kit.TEAL, 0.0, Vector3(0, rng.randf_range(0, 3), 0), 0.9)
+		k.box(props, Vector3(1.6, 0.02, 1.0), Vector3(ox + 7.0, 0.011, 2.0), Color("1f6b6b"), 0.0, Vector3(0, 0.4, 0), 0.35)
+		Models.rubble(k, props, Vector3(ox + 6.0, 0, -2.4), rng, 6, 1.6)
+		Models.rubble(k, props, Vector3(ox + 16.0, 0, 2.6), rng, 7, 2.0)
+		Models.rubble(k, props, Vector3(ox + 23.0, 0, -2.0), rng, 4, 1.2)
 
 
-func _add(parent: Node3D, mesh: Mesh, pos: Vector3, rot: Vector3, color: Color, emissive: float) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = _mat(color, emissive)
-	node.position = pos
-	node.rotation = rot
-	parent.add_child(node)
-	return node
+func _build_bridge() -> void:
+	_bridge = k.group(_rail)
+	k.box(_bridge, Vector3(70, 0.22, 2.2), Vector3(0, -0.1, 0), Kit.WOOD_DARK, 0.4, Vector3.ZERO, 0.0, Kit.FLOOR)
+	var trestle := _loop(3.0, 1.0, _bridge)
+	for i in range(-11, 13):
+		var x := i * 3.0
+		for z: float in [-0.95, 0.95]:
+			k.box(trestle, Vector3(0.28, 16, 0.28), Vector3(x, -8.2, z), Kit.WOOD, 0.4, Vector3.ZERO, 0.0, Kit.WOOD_DARK)
+			k.box(trestle, Vector3(3.4, 0.16, 0.16), Vector3(x + 1.5, -1.8, z), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.75))
+			k.box(trestle, Vector3(3.4, 0.16, 0.16), Vector3(x + 1.5, -1.8, z), Kit.WOOD_DARK, 0.0, Vector3(0, 0, -0.75))
+			k.box(trestle, Vector3(0.1, 0.9, 0.1), Vector3(x, 0.5, z * 1.2), Kit.RUST, 0.4)
+		k.box(trestle, Vector3(0.2, 0.2, 2.2), Vector3(x, -3.2, 0), Kit.WOOD_DARK)
+		k.box(trestle, Vector3(3.0, 0.07, 0.07), Vector3(x + 1.5, 0.9, 1.14), Kit.RUBBER, 0.0, Vector3(0, 0, 0.06 * (i % 2)))
+		k.box(trestle, Vector3(3.0, 0.07, 0.07), Vector3(x + 1.5, 0.9, -1.14), Kit.RUBBER)
+	# Pilastri di roccia lontani e il bagliore che sale dal fondo.
+	var pillars := _loop(20.0, 0.35, _bridge)
+	var rng := RandomNumberGenerator.new()
+	for copy in 5:
+		rng.seed = 5
+		for i in 4:
+			var px := rng.randf_range(0, 20) + (copy - 2) * 20.0
+			var pz := rng.randf_range(-16, -6)
+			k.box(pillars, Vector3(rng.randf_range(2, 4), 30, rng.randf_range(2, 4)), Vector3(px, rng.randf_range(-8, -2), pz),
+				Kit.ROCK, 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+			k.crystal(pillars, 0.5, 2.4, Vector3(px + 1.2, 6.0, pz + 2.2), Vector3(0.4, 0, -0.5))
+	k.glow(_bridge, Vector3(2, -10, -6), 34.0, Kit.TEAL, 0.3)
+	k.glow(_bridge, Vector3(-6, -8, 2), 16.0, Kit.TEAL, 0.22)
+	k.light(_bridge, Vector3(0, -2.5, 3), Kit.TEAL, 6.0, 9.0)
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot: Vector3 = Vector3.ZERO,
-		emissive: float = 0.0) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return _add(parent, mesh, pos, rot, color, emissive)
+func _build_tunnel() -> void:
+	_tunnel = k.group(_rail)
+	var stone := Color("3b4270")
+	var ribs := _loop(2.4, 1.0, _tunnel)
+	for i in range(-14, 16):
+		var x := i * 2.4
+		k.box(ribs, Vector3(0.5, 4.4, 0.5), Vector3(x, 2.2, -2.5), stone, 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+		k.box(ribs, Vector3(0.5, 0.5, 1.6), Vector3(x, 4.5, -1.9), stone.lightened(0.1), 0.5, Vector3(0.5, 0, 0), 0.0, Kit.FLOOR)
+		k.box(ribs, Vector3(2.4, 0.5, 0.4), Vector3(x + 1.2, 1.2 + (i % 3) * 1.2, -2.7), stone.darkened(0.25), 0.5,
+			Vector3.ZERO, 0.0, Kit.FLOOR)
 
 
-func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color,
-		rot: Vector3 = Vector3.ZERO, top_radius: float = -1.0, segments: int = 12) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.bottom_radius = radius
-	mesh.top_radius = radius if top_radius < 0.0 else top_radius
-	mesh.height = height
-	mesh.radial_segments = segments
-	mesh.rings = 1
-	return _add(parent, mesh, pos, rot, color, 0.0)
+func _build_curve() -> void:
+	_curve = k.group(_rail)
+	var signs := _loop(5.0, 1.0, _curve)
+	for i in range(-7, 9):
+		var x := i * 5.0
+		k.box(signs, Vector3(0.14, 2.0, 0.14), Vector3(x, 1.0, -1.9), Kit.IRON, 0.4)
+		k.box(signs, Vector3(1.3, 0.85, 0.1), Vector3(x, 2.2, -1.9), Kit.YELLOW, 0.7)
+		for c: float in [-0.25, 0.25]:
+			k.box(signs, Vector3(0.46, 0.13, 0.12), Vector3(x + c, 2.36, -1.84), Kit.NAVY, 0.0, Vector3(0, 0, -0.8))
+			k.box(signs, Vector3(0.46, 0.13, 0.12), Vector3(x + c, 2.04, -1.84), Kit.NAVY, 0.0, Vector3(0, 0, 0.8))
 
 
-func _sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, emissive: float = 0.0) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	return _add(parent, mesh, pos, Vector3.ZERO, color, emissive)
+# === Scenario a piedi =======================================================
+
+## Sala in rovina di una civiltà sepolta: il fine corsa del binario, un portale
+## con un occhio inciso che pulsa, colonne spezzate, e la tana del mostro.
+func _build_foot() -> void:
+	_foot = k.group(self)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	k.box(_foot, Vector3(60, 1.0, 40), Vector3(0, -0.72, 0), Color("17122a"))
+	# Pavimento a lastre sconnesse, con qualche buco.
+	for ix in range(-7, 8):
+		for iz in range(-4, 5):
+			if rng.randf() < 0.1:
+				continue
+			var tone := Kit.FLOOR.lightened(0.06) if (ix + iz) % 2 == 0 else Kit.ROCK
+			k.box(_foot, Vector3(1.84, 0.3, 1.84), Vector3(ix * 1.9, -0.15 + rng.randf_range(-0.05, 0.03), iz * 1.9 - 0.4),
+				tone, 0.55, Vector3(rng.randf_range(-0.02, 0.02), 0, rng.randf_range(-0.02, 0.02)), 0.0, Kit.FLOOR.darkened(0.3))
+	for c in 9:
+		k.box(_foot, Vector3(rng.randf_range(0.6, 1.8), 0.03, 0.08),
+			Vector3(rng.randf_range(-9, 9), 0.02, rng.randf_range(-5, 5)), Kit.TEAL, 0.0, Vector3(0, rng.randf_range(0, 3), 0), 0.9)
+
+	# Parete di blocchi antichi.
+	for row in 6:
+		for col in range(-8, 9):
+			if rng.randf() < 0.12 and row > 2:
+				continue
+			k.box(_foot, Vector3(2.5, 1.56, 1.0 + rng.randf_range(0.0, 0.5)),
+				Vector3(col * 2.6 + (1.3 if row % 2 == 0 else 0.0), 0.8 + row * 1.6, -8.0),
+				Color("2f2248") if rng.randf() < 0.6 else Color("3a2a52"), 0.5, Vector3.ZERO, 0.0, Color("1a1430"))
+	# Portale con l'occhio inciso.
+	k.box(_foot, Vector3(5.2, 8.0, 0.8), Vector3(1.0, 4.0, -7.2), Color("1b1636"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
+	k.box(_foot, Vector3(6.2, 0.7, 1.2), Vector3(1.0, 8.2, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	for x: float in [-1.9, 3.9]:
+		k.box(_foot, Vector3(0.7, 8.0, 1.2), Vector3(x, 4.0, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	_glyphs.append(k.ring(_foot, 1.3, 0.12, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
+	_glyphs.append(k.ring(_foot, 0.55, 0.14, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
+	for a in 10:
+		var ang := a * TAU / 10.0
+		_glyphs.append(k.box(_foot, Vector3(0.7, 0.1, 0.06), Vector3(1.0 + cos(ang) * 1.95, 4.6 + sin(ang) * 1.95, -6.78),
+			Kit.TEAL, 0.0, Vector3(0, 0, ang), 1.0))
+	for y: float in [1.0, 1.6, 2.2]:
+		_glyphs.append(k.box(_foot, Vector3(2.8 - y * 0.6, 0.1, 0.06), Vector3(1.0, y, -6.78), Kit.TEAL, 0.0, Vector3.ZERO, 1.0))
+	for m: MeshInstance3D in _glyphs:
+		m.material_override = m.material_override.duplicate()
+	k.glow(_foot, Vector3(1.0, 4.6, -6.5), 9.0, Kit.TEAL, 0.16)
+	k.light(_foot, Vector3(1.0, 4.4, -5.2), Kit.TEAL, 5.0, 9.0)
+	k.box(_foot, Vector3(6.0, 0.3, 2.0), Vector3(1.0, 0.15, -6.2), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.box(_foot, Vector3(7.0, 0.16, 2.6), Vector3(1.0, 0.05, -5.8), Kit.CONCRETE.darkened(0.2), 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+
+	# Colonne: una intera, due spezzate con i rocchi a terra.
+	_pillar(Vector3(-5.6, 0, -5.4), 7.5)
+	_pillar(Vector3(7.4, 0, -5.2), 2.6)
+	_pillar(Vector3(-10.4, 0, -2.0), 4.0)
+	k.cyl(_foot, 0.6, 2.4, Vector3(8.6, 0.6, -2.6), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, 0.7, 0), -1.0, 8, 0.0, Kit.ROCK)
+	k.cyl(_foot, 0.6, 1.4, Vector3(6.2, 0.6, -3.4), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, -0.3, 0), -1.0, 8, 0.0, Kit.ROCK)
+
+	# Fine corsa del binario, con il carrello parcheggiato.
+	for z: float in [-0.5, 0.5]:
+		k.box(_foot, Vector3(9.0, 0.12, 0.1), Vector3(-9.6, Models.RAIL_TOP - 0.06, -2.6 + z), Kit.STEEL, 0.5)
+	for i in 9:
+		k.box(_foot, Vector3(0.26, 0.1, 1.5), Vector3(-13.6 + i, 0.06, -2.6), Kit.WOOD, 0.4, Vector3.ZERO, 0.0, Kit.WOOD_DARK)
+	k.box(_foot, Vector3(0.3, 1.0, 1.5), Vector3(-5.0, 0.5, -2.6), Kit.WOOD_DARK, 0.4)
+	k.box(_foot, Vector3(0.1, 0.5, 1.3), Vector3(-5.18, 0.7, -2.6), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -2.0), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
+	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -3.2), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
+	var parked := Models.cart(k, _foot)
+	parked["root"].position = Vector3(-6.8, 0, -2.6)
+	Models.barrel(k, _foot, Vector3(-8.6, 0, -0.6), Kit.CORAL)
+	Models.barrel(k, _foot, Vector3(-9.3, 0, -0.9), Kit.YELLOW, true)
+	Models.crate(k, _foot, Vector3(-7.6, 0, -0.5), 0.7, 0.4)
+
+	# Lampada da campo vicino al lavoratore.
+	for a in 3:
+		var ang := a * TAU / 3.0
+		k.cyl(_foot, 0.03, 1.5, Vector3(-4.6 + cos(ang) * 0.25, 0.7, 2.4 + sin(ang) * 0.25), Kit.IRON, 0.0,
+			Vector3(sin(ang) * 0.35, 0, -cos(ang) * 0.35))
+	k.box(_foot, Vector3(0.24, 0.32, 0.24), Vector3(-4.6, 1.5, 2.4), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
+	k.box(_foot, Vector3(0.32, 0.06, 0.32), Vector3(-4.6, 1.7, 2.4), Kit.IRON)
+	k.glow(_foot, Vector3(-4.6, 1.5, 2.7), 2.6, Kit.LAMP, 0.45)
+	k.light(_foot, Vector3(-4.4, 1.9, 2.2), Kit.LAMP, 5.0, 8.0)
+
+	# La tana: cristalli, una gabbia toracica enorme, ossa, catene.
+	for c: Array in [[7.2, 2.0, 2.6, 0.5, 0.1], [7.9, 1.3, 3.0, 0.4, -0.4], [6.6, 1.1, 3.3, 0.36, 0.5],
+			[8.3, 0.9, 2.2, 0.3, -0.7], [7.4, 0.7, 1.9, 0.26, 0.8], [-1.0, 0.8, -4.6, 0.26, 0.3], [-1.5, 0.5, -4.3, 0.2, -0.5]]:
+		k.crystal(_foot, c[3], c[1] * 1.6, Vector3(c[0], c[1] * 0.7, c[2]), Vector3(c[4] * 0.5, 0, c[4]))
+	k.light(_foot, Vector3(7.2, 2.2, 3.0), Kit.TEAL, 5.0, 6.5)
+	k.glow(_foot, Vector3(7.3, 1.6, 3.2), 5.0, Kit.TEAL, 0.25)
+	for i in 5:
+		var rx := 4.6 + i * 0.75
+		for s: float in [-1.0, 1.0]:
+			k.box(_foot, Vector3(0.14, 1.9, 0.16), Vector3(rx, 0.9, -3.6 + s * 1.0), Kit.BONE, 0.5, Vector3(s * 0.25, 0, 0.1), 0.0, Kit.ROCK)
+			k.box(_foot, Vector3(0.14, 1.1, 0.16), Vector3(rx + 0.1, 2.0, -3.6 + s * 0.5), Kit.BONE, 0.5, Vector3(s * 1.0, 0, 0.1), 0.0, Kit.ROCK)
+	k.cyl(_foot, 0.12, 4.4, Vector3(6.2, 2.4, -3.6), Kit.BONE, 0.5, Kit.X_AXIS, -1.0, 6, 0.0, Kit.ROCK)
+	Models.bones(k, _foot, Vector3(4.6, 0, 2.6))
+	Models.bones(k, _foot, Vector3(1.4, 0, -3.6))
+	Models.bones(k, _foot, Vector3(5.8, 0, 0.9))
+	Models.rubble(k, _foot, Vector3(7.6, 0, -4.2), rng, 9, 1.6, Kit.CONCRETE)
+	Models.rubble(k, _foot, Vector3(-3.0, 0, -5.4), rng, 7, 1.8, Kit.CONCRETE)
+	Models.rubble(k, _foot, Vector3(0.0, 0, 4.4), rng, 6, 3.0)
+	Models.slab(k, _foot, Vector3(-7.0, 0.35, 3.4), Vector3(2.2, 0.3, 1.5), Vector3(0.12, 0.5, 0.1))
+	for ch: Array in [[-2.5, -4.0, 5.2], [3.6, -5.0, 6.4], [9.0, -1.0, 4.4], [-8.0, -4.6, 6.0]]:
+		k.box(_foot, Vector3(0.07, 14.0 - ch[2], 0.07), Vector3(ch[0], ch[2] + (14.0 - ch[2]) / 2.0, ch[1]), Kit.IRON, 0.4)
+		k.box(_foot, Vector3(0.24, 0.3, 0.08), Vector3(ch[0] + 0.06, ch[2] - 0.1, ch[1]), Kit.RUST, 0.4)
+
+	_dust(_foot, Vector3(0.15, 0.25, 0.1), 0.35)
+
+	_walker = Models.worker(k, _foot)
+	_walker["root"].position = FOOT_PLAYER
+	_shadow(_walker["root"], Vector3(0.9, 0.02, 0.8))
+	_monster = Models.monster(k, _foot)
+	_shadow(_monster["root"], Vector3(3.0, 0.02, 2.4), Vector3(0.4, 0, 0))
 
 
-func _glow(parent: Node3D, pos: Vector3, diameter: float, color: Color, strength: float) -> MeshInstance3D:
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2.ONE
-	var mat := ShaderMaterial.new()
-	mat.shader = GLOW
-	mat.set_shader_parameter("color", color)
-	mat.set_shader_parameter("strength", strength)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
-	node.position = pos
-	node.scale = Vector3(diameter, diameter, 1.0)
-	parent.add_child(node)
-	return node
+func _pillar(pos: Vector3, height: float) -> void:
+	k.box(_foot, Vector3(1.7, 0.5, 1.7), pos + Vector3(0, 0.25, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.cyl(_foot, 0.6, height, pos + Vector3(0, 0.5 + height / 2.0, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
+	for y in int(height / 1.5):
+		k.cyl(_foot, 0.64, 0.1, pos + Vector3(0, 1.4 + y * 1.5, 0), Kit.CONCRETE.darkened(0.2), 0.5, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
+	if height > 6.0:
+		k.box(_foot, Vector3(1.8, 0.5, 1.8), pos + Vector3(0, 0.75 + height, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
 
 
-func _wheels(parent: Node3D, half_base: float) -> Array[Node3D]:
-	var wheels: Array[Node3D] = []
-	for wx: float in [-half_base, half_base]:
-		_cyl(parent, 0.07, 1.1, Vector3(wx, RAIL_TOP + 0.3, 0), IRON, Vector3(PI / 2.0, 0, 0))
-		for wz: float in [-0.5, 0.5]:
-			var wheel := _cyl(parent, 0.3, 0.14, Vector3(wx, RAIL_TOP + 0.3, wz), STEEL, Vector3(PI / 2.0, 0, 0), -1.0, 8)
-			_box(wheel, Vector3(0.5, 0.16, 0.1), Vector3.ZERO, IRON)
-			_box(wheel, Vector3(0.1, 0.16, 0.5), Vector3.ZERO, IRON)
-			wheels.append(wheel)
-	return wheels
+# === Pezzi comuni ===========================================================
+
+## Macchia scura sotto i personaggi: li tiene ancorati al terreno.
+func _shadow(_parent: Node3D, _size: Vector3, _offset: Vector3 = Vector3.ZERO) -> void:
+	pass  # le ombre vere bastano; lasciato per poterle rinforzare in futuro
 
 
-func _ring(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = radius - 0.07
-	mesh.outer_radius = radius
-	mesh.rings = 20
-	mesh.ring_segments = 6
-	var ring := _add(parent, mesh, pos, Vector3(0, 0, PI / 2.0), SHIELD, 1.0)
+func _shield(parent: Node3D, radius: float) -> Node3D:
+	var ring := k.ring(parent, radius, 0.07, Vector3.ZERO, Kit.SHIELD, Kit.X_AXIS, 1.0)
 	for a in 6:
 		var dir := Vector3(cos(a * TAU / 6.0), 0, sin(a * TAU / 6.0))
-		_box(ring, Vector3(0.16, 0.16, 0.16), dir * (radius - 0.03), CREAM, Vector3.ZERO, 1.0)
+		k.box(ring, Vector3(0.18, 0.18, 0.18), dir * (radius - 0.03), Kit.CREAM, 0.0, Vector3.ZERO, 1.0)
 	return ring
 
 
-func _particles(parent: Node3D, pos: Vector3, color: Color, size: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE * size
-	p.mesh = mesh
-	p.material_override = _mat(color, 1.0)
-	p.position = pos
-	parent.add_child(p)
-	return p
+## Pulviscolo che attraversa la scena.
+func _dust(parent: Node3D, drift: Vector3, speed: float) -> void:
+	var p := k.particles(parent, Vector3(0, 3.0, 0), Kit.CREAM, 0.05)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(11, 3, 6)
+	p.direction = drift.normalized()
+	p.spread = 30.0
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.gravity = Vector3.ZERO
+	p.lifetime = 7.0
+	p.amount = 46
+	p.preprocess = 7.0
+	p.emitting = true
 
 
 ## Gruppo di oggetti che scorre e si ripete ogni "period" unità.
-func _loop(period: float, factor: float, parent: Node3D = self) -> Node3D:
-	var node := Node3D.new()
-	parent.add_child(node)
+func _loop(period: float, factor: float, parent: Node3D) -> Node3D:
+	var node := k.group(parent)
 	_loops.append({"node": node, "period": period, "factor": factor})
 	return node

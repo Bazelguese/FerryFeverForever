@@ -1,0 +1,174 @@
+extends RefCounted
+## Mattoni per costruire i modelli a codice: solidi semplici con il materiale
+## a fasce. "grime" (0-1) aggiunge macchie di ruggine e sporco.
+
+const TOON := preload("res://shaders/toon.gdshader")
+const GLOW := preload("res://shaders/glow.gdshader")
+
+const NAVY := Color("0b0e2a")
+const YELLOW := Color("f2b01e")
+const GOLD := Color("c08416")
+const RUST := Color("8a4420")
+const RUST_DARK := Color("5c2c16")
+const IRON := Color("2a2e4a")
+const STEEL := Color("7f93c9")
+const STEEL_DARK := Color("3a4472")
+const CORAL := Color("e2533a")
+const CREAM := Color("efe2bf")
+const BONE := Color("d9cfae")
+const SKIN := Color("c9a27e")
+const WOOD := Color("8c5524")
+const WOOD_DARK := Color("5e3515")
+const CLOTH := Color("6f7b5a")
+const CLOTH_DARK := Color("4a5340")
+const LEATHER := Color("6b4a2e")
+const RUBBER := Color("1c1f30")
+const TEAL := Color("35e0b0")
+const LAMP := Color("ffb347")
+const SHIELD := Color("7fd4ff")
+const FLESH := Color("9a56a8")
+const FLESH_DARK := Color("5c2f78")
+const MAW := Color("c23a4a")
+const ROCK := Color("3b2a44")
+const ROCK_LIGHT := Color("574060")
+const FLOOR := Color("2d2238")
+const CONCRETE := Color("4f5068")
+
+const X_AXIS := Vector3(0, 0, PI / 2.0)
+const Z_AXIS := Vector3(PI / 2.0, 0, 0)
+
+var _cache := {}
+var _seed := 0.0
+
+
+## Dà a un modello materiali tutti suoi (per farlo lampeggiare quando viene
+## colpito senza toccare gli altri oggetti dello stesso colore).
+func make_unique(root: Node) -> Array:
+	var copies := {}
+	_make_unique(root, copies)
+	return copies.values()
+
+
+func _make_unique(node: Node, copies: Dictionary) -> void:
+	if node is GeometryInstance3D and node.material_override is ShaderMaterial:
+		var original: ShaderMaterial = node.material_override
+		if original.shader == TOON:
+			if not copies.has(original):
+				copies[original] = original.duplicate()
+			node.material_override = copies[original]
+	for child in node.get_children():
+		_make_unique(child, copies)
+
+
+func mat(color: Color, grime: float = 0.0, emissive: float = 0.0, grime_color: Color = RUST) -> ShaderMaterial:
+	var key := [color, grime, emissive, grime_color]
+	if _cache.has(key):
+		return _cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = TOON
+	m.set_shader_parameter("base", color)
+	m.set_shader_parameter("grime", grime)
+	m.set_shader_parameter("grime_color", grime_color)
+	m.set_shader_parameter("emissive", emissive)
+	_seed += 3.7
+	m.set_shader_parameter("seed", _seed)
+	_cache[key] = m
+	return m
+
+
+func _add(parent: Node3D, mesh: Mesh, pos: Vector3, rot: Vector3, material: Material, shadow: bool = true) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.position = pos
+	node.rotation = rot
+	if not shadow:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+
+func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, grime: float = 0.0,
+		rot: Vector3 = Vector3.ZERO, emissive: float = 0.0, grime_color: Color = RUST) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return _add(parent, mesh, pos, rot, mat(color, grime, emissive, grime_color), emissive < 0.5)
+
+
+func cyl(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, grime: float = 0.0,
+		rot: Vector3 = Vector3.ZERO, top_radius: float = -1.0, segments: int = 10,
+		emissive: float = 0.0, grime_color: Color = RUST) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.bottom_radius = radius
+	mesh.top_radius = radius if top_radius < 0.0 else top_radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	mesh.rings = 1
+	return _add(parent, mesh, pos, rot, mat(color, grime, emissive, grime_color), emissive < 0.5)
+
+
+func ball(parent: Node3D, radius: float, pos: Vector3, color: Color, grime: float = 0.0,
+		emissive: float = 0.0, height: float = -1.0, grime_color: Color = RUST) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0 if height < 0.0 else height
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	return _add(parent, mesh, pos, Vector3.ZERO, mat(color, grime, emissive, grime_color), emissive < 0.5)
+
+
+func ring(parent: Node3D, radius: float, thickness: float, pos: Vector3, color: Color,
+		rot: Vector3 = Vector3.ZERO, emissive: float = 0.0, grime: float = 0.0) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius - thickness
+	mesh.outer_radius = radius
+	mesh.rings = 16
+	mesh.ring_segments = 6
+	return _add(parent, mesh, pos, rot, mat(color, grime, emissive), emissive < 0.5)
+
+
+## Cristallo appuntito che brilla.
+func crystal(parent: Node3D, radius: float, height: float, pos: Vector3, rot: Vector3 = Vector3.ZERO,
+		color: Color = TEAL) -> MeshInstance3D:
+	return cyl(parent, radius, height, pos, color, 0.0, rot, 0.0, 5, 0.7)
+
+
+func glow(parent: Node3D, pos: Vector3, diameter: float, color: Color, strength: float) -> MeshInstance3D:
+	var mesh := QuadMesh.new()
+	var m := ShaderMaterial.new()
+	m.shader = GLOW
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("strength", strength)
+	var node := _add(parent, mesh, pos, Vector3.ZERO, m, false)
+	node.scale = Vector3(diameter, diameter, 1.0)
+	return node
+
+
+func light(parent: Node3D, pos: Vector3, color: Color, energy: float, radius: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = radius
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+
+func particles(parent: Node3D, pos: Vector3, color: Color, size: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * size
+	p.mesh = mesh
+	p.material_override = mat(color, 0.0, 1.0)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = pos
+	parent.add_child(p)
+	return p
+
+
+func group(parent: Node3D, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> Node3D:
+	var node := Node3D.new()
+	node.position = pos
+	node.rotation = rot
+	parent.add_child(node)
+	return node

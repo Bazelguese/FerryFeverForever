@@ -18,6 +18,12 @@ signal player_hit(lost_hp: int, kind: String, speed_loss: int)
 
 var rng := RandomNumberGenerator.new()
 
+## "rail" (in corsa, con la velocità) oppure "foot" (a piedi, senza velocità).
+var scenario := "rail"
+var use_speed := true
+var enemy_name := ""
+var enemy_intents: Array = []
+
 var turn := 0
 var finished := false
 var victory := false
@@ -40,23 +46,28 @@ var enemy_intent_index := 0
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
 ## partire con un bonus di velocità (DESIGN.md §6); di norma si parte da zero.
-func start(bonus_speed: int = 0) -> void:
+func start(bonus_speed: int = 0, scenario_name: String = "rail") -> void:
+	scenario = scenario_name
+	use_speed = scenario == "rail"
+	var enemy: Dictionary = Config.ENEMIES[scenario]
+	enemy_name = enemy["name"]
+	enemy_intents = enemy["intents"]
 	turn = 0
 	finished = false
 	victory = false
 	player_max_hp = Config.WORKER_HP + Config.CART_HP
 	player_hp = player_max_hp
 	player_block = 0
-	speed = maxi(0, bonus_speed)
-	enemy_max_hp = Config.ENEMY_HP
+	speed = maxi(0, bonus_speed) if use_speed else 0
+	enemy_max_hp = enemy["hp"]
 	enemy_hp = enemy_max_hp
 	enemy_block = 0
 	enemy_intent_index = 0
 	hand.clear()
 	discard_pile.clear()
-	draw_pile.assign(CardDB.STARTING_DECK)
+	draw_pile.assign(CardDB.DECKS[scenario])
 	_shuffle(draw_pile)
-	logged.emit("Inizia lo scontro contro %s." % Config.ENEMY_NAME)
+	logged.emit("Inizia lo scontro contro %s." % enemy_name)
 	_start_player_turn()
 
 
@@ -71,13 +82,13 @@ func next_segment() -> Dictionary:
 
 
 func current_intent() -> Dictionary:
-	return Config.ENEMY_INTENTS[enemy_intent_index % Config.ENEMY_INTENTS.size()]
+	return enemy_intents[enemy_intent_index % enemy_intents.size()]
 
 
 ## Danno che si subirebbe a fine turno con la velocità attuale.
 func overspeed_damage() -> int:
 	var limit: int = current_segment()["limit"]
-	if limit < 0 or speed <= limit:
+	if not use_speed or limit < 0 or speed <= limit:
 		return 0
 	return (speed - limit) * Config.OVERSPEED_DAMAGE_PER_POINT
 
@@ -121,7 +132,8 @@ func play_card(hand_index: int) -> bool:
 			"block":
 				player_block += value
 			"speed":
-				speed = maxi(0, speed + value)
+				if use_speed:
+					speed = maxi(0, speed + value)
 			"draw":
 				_draw(value)
 		if enemy_hp <= 0:
@@ -161,7 +173,7 @@ func _start_player_turn() -> void:
 	turn += 1
 	player_block = 0
 	energy = Config.ENERGY_PER_TURN
-	if turn > 1:
+	if turn > 1 and use_speed:
 		speed += Config.SPEED_PER_TURN
 	var segment := current_segment()
 	var limit: int = segment["limit"]
@@ -204,14 +216,14 @@ func _enemy_turn() -> void:
 			var speed_loss := mini(speed, ceili(float(lost_hp) / Config.SPEED_LOSS_DAMAGE_STEP))
 			speed -= speed_loss
 			player_hit.emit(lost_hp, "attack", speed_loss)
-			var text := "%s attacca: perdi %d vita" % [Config.ENEMY_NAME, lost_hp]
+			var text := "%s attacca: perdi %d vita" % [enemy_name, lost_hp]
 			if speed_loss > 0:
 				text += " e %d velocità" % speed_loss
 			logged.emit(text + ".")
 		"block":
 			enemy_block += int(intent["amount"])
-			logged.emit("%s si difende: %d blocco." % [Config.ENEMY_NAME, intent["amount"]])
-	enemy_intent_index = (enemy_intent_index + 1) % Config.ENEMY_INTENTS.size()
+			logged.emit("%s si difende: %d blocco." % [enemy_name, intent["amount"]])
+	enemy_intent_index = (enemy_intent_index + 1) % enemy_intents.size()
 
 
 func _damage_enemy(amount: int) -> void:

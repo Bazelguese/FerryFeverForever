@@ -21,6 +21,7 @@ const DECK_POS := Vector2(60, 760)
 var combat: Combat
 var speed_visual := 0.0
 var deal_next_refresh := false
+var scenario := "rail"
 
 var stage: Stage3D
 var hud: HudView
@@ -95,6 +96,19 @@ func _build() -> void:
 	again.size = Vector2(240, 56)
 	again.pressed.connect(_new_combat)
 	overlay.add_child(again)
+	var other := _button("CAMBIA SCENARIO", Color.WHITE)
+	other.position = Vector2(520, 520)
+	other.size = Vector2(240, 56)
+	other.pressed.connect(_switch_scenario)
+	overlay.add_child(other)
+
+	var switch := _button("CAMBIA SCENARIO", Color.WHITE)
+	switch.add_theme_font_size_override("font_size", 22)
+	switch.position = Vector2(1070, 18)
+	switch.size = Vector2(190, 36)
+	switch.pressed.connect(_switch_scenario)
+	add_child(switch)
+	move_child(switch, overlay.get_index())
 
 
 func _button(text: String, _color: Color) -> Button:
@@ -121,6 +135,11 @@ func _button(text: String, _color: Color) -> Button:
 	return button
 
 
+func _switch_scenario() -> void:
+	scenario = "foot" if scenario == "rail" else "rail"
+	_new_combat()
+
+
 func _new_combat() -> void:
 	overlay.visible = false
 	combat = Combat.new()
@@ -134,8 +153,8 @@ func _new_combat() -> void:
 	combat.player_hit.connect(_on_player_hit)
 	combat.ended.connect(_on_ended)
 	hud.combat = combat
-	stage.reset()
-	combat.start()
+	stage.set_scenario(scenario)
+	combat.start(0, scenario)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
 
@@ -148,20 +167,23 @@ func _process(delta: float) -> void:
 	var scroll_speed := 150.0 + speed_visual * 110.0
 	if combat.finished and not combat.victory:
 		scroll_speed = 0.0
-	stage.scroll += scroll_speed * delta * 0.045
+	if scenario == "rail":
+		stage.scroll += scroll_speed * delta * 0.045
 	stage.speed_visual = speed_visual
 	hud.speed_visual = speed_visual
 	hud.cart_anchor = cart_anchor()
 	hud.enemy_anchor = enemy_anchor()
 
 
-## Punti sullo schermo sopra il carrello e sopra il nemico.
+## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(Vector3(Stage3D.CART_X - 0.2, 3.45, 0)) * PIXEL_SCALE
+	return stage.screen_position(stage.player_anchor()) * PIXEL_SCALE
 
 
 func enemy_anchor() -> Vector2:
-	return stage.screen_position(Vector3(Stage3D.ENEMY_X - 1.5, 2.75, 0)) * PIXEL_SCALE
+	var point := stage.screen_position(stage.enemy_anchor()) * PIXEL_SCALE
+	# Nome e intenzione stanno sopra questo punto: non devono uscire dallo schermo.
+	return Vector2(clampf(point.x, 140.0, 1140.0), maxf(point.y, 174.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -255,7 +277,7 @@ func _on_enemy_acted(intent: Dictionary) -> void:
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 	var where := cart_anchor() + Vector2(0, 50)
 	if lost_hp > 0:
-		stage.play_cart_hit()
+		stage.play_player_hit()
 		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
 		var label := "-%d" % lost_hp if kind == "attack" else "-%d troppo veloce!" % lost_hp
 		_float_text(where, label, Color(1.0, 0.35, 0.25), 34 if kind == "attack" else 24)

@@ -28,9 +28,15 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if combat == null:
 		return
-	_draw_top()
+	if combat.use_speed:
+		_draw_top()
+		_draw_speed()
+	else:
+		UI.plate(self, Rect2(20, 18, 150, 40), UI.YELLOW, UI.NAVY)
+		UI.text(self, UI.title(), Rect2(20, 18, 150, 40), "TURNO %d" % combat.turn, 30, UI.NAVY)
+		UI.plate(self, Rect2(200, 12, 250, 52), UI.CREAM, UI.GOLD)
+		UI.text(self, UI.title(), Rect2(200, 12, 250, 52), "SCONTRO A PIEDI", 28, UI.DARK_RED)
 	_draw_units()
-	_draw_speed()
 	_draw_energy()
 	UI.text(self, UI.title(), Rect2(1070, 606, 164, 26), "MAZZO %d   SCARTI %d" % [
 		combat.draw_pile.size(), combat.discard_pile.size()], 20, UI.CREAM)
@@ -84,7 +90,7 @@ func _draw_units() -> void:
 		return
 	_hp_bar(enemy_anchor, 220.0, enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, combat.enemy_block)
 	# Etichetta con il nome, come un cartellino tecnico.
-	var name := Config.ENEMY_NAME.to_upper()
+	var name := combat.enemy_name.to_upper()
 	var name_w := title.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 26.0
 	var tag := Rect2(enemy_anchor.x - 110.0, enemy_anchor.y - 34.0, name_w, 24.0)
 	draw_rect(tag, UI.CREAM)
@@ -158,11 +164,12 @@ func _draw_speed() -> void:
 
 func _draw_energy() -> void:
 	var title := UI.title()
-	var panel := Rect2(20, 488, 262, 46)
+	var top := 488.0 if combat.use_speed else 654.0
+	var panel := Rect2(20, top, 262, 46)
 	UI.plate(self, panel, UI.PANEL, UI.GOLD)
-	UI.text(self, title, Rect2(34, 488, 110, 46), "ENERGIA", 26, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, title, Rect2(34, top, 110, 46), "ENERGIA", 26, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in Config.ENERGY_PER_TURN:
-		var pip := Rect2(140.0 + i * 44.0, 497.0, 34.0, 28.0)
+		var pip := Rect2(140.0 + i * 44.0, top + 9.0, 34.0, 28.0)
 		var full: bool = i < combat.energy
 		UI.plate(self, pip, UI.YELLOW if full else UI.STEEL_DARK, UI.NAVY, 3.0, false)
 		if full:

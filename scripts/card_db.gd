@@ -70,6 +70,19 @@ const CARDS := {
 		"name": "Freno d'emergenza", "source": "Carretto", "cost": 0, "use_speed": USE_ALL,
 		"effects": [{"type": "block", "amount": 0, "per_speed": 3}],
 	},
+	# --- solo per lo scontro a piedi (segnaposto) ---
+	"colpo_doppio": {
+		"name": "Colpo doppio", "source": "Lavoratore", "cost": 1,
+		"effects": [{"type": "damage", "amount": 4, "hits": 2}],
+	},
+	"barricata": {
+		"name": "Barricata", "source": "Lavoratore", "cost": 2,
+		"effects": [{"type": "block", "amount": 12}],
+	},
+	"occhio_lungo": {
+		"name": "Occhio lungo", "source": "Lavoratore", "cost": 0,
+		"effects": [{"type": "draw", "amount": 2}],
+	},
 }
 
 ## Mazzo da scontro di partenza (17 carte, 12 diverse).
@@ -81,6 +94,15 @@ const STARTING_DECK := [
 	"carica", "scia", "assetto", "colpo_in_corsa",
 	"frenata", "lancio_rottami", "speronata", "freno_emergenza",
 ]
+
+## Mazzo per lo scontro a piedi: nessuna carta legata alla velocità.
+const FOOT_DECK := [
+	"picconata", "picconata", "picconata", "picconata", "picconata",
+	"riparo", "riparo", "riparo", "riparo",
+	"colpo_doppio", "colpo_doppio", "barricata", "occhio_lungo",
+]
+
+const DECKS := {"rail": STARTING_DECK, "foot": FOOT_DECK}
 
 
 static func get_card(id: String) -> Dictionary:

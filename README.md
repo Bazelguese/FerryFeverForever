@@ -1,16 +1,27 @@
 # FerryFeverForever — prototipo dello scontro
 
-![Schermata](anteprima/schermata.png)
+![Sui binari](anteprima/binari.png)
+
+![A piedi](anteprima/a-piedi.png)
 
 Video: `anteprima/anteprima.mp4`
 
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
-Stile: scena 3D fatta di solidi semplici, resa a bassa risoluzione (427x240) e
-ingrandita senza sfumare, con ombre a fasce e contorno scuro: l'effetto è
-pixel art in movimento. Tutto è costruito a codice, senza immagini esterne.
-È una proposta di stile, non definitiva.
+Due scenari, che si alternano col pulsante "Cambia scenario":
+
+- **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
+  del tratto.
+- **A piedi**: il lavoratore contro un mostro in una sala in rovina. Niente
+  velocità: mazzo e schermo cambiano di conseguenza.
+
+Stile: scena 3D costruita a codice con solidi semplici, resa a bassa risoluzione
+(427x240) e ingrandita senza sfumare, con ombre a fasce, ombre portate, luci
+calde e fredde, macchie di ruggine e contorno scuro: l'effetto è pixel art in
+movimento. Inquadratura quasi isometrica, con la telecamera che deriva
+lentamente e segue i colpi. Aspetto di personaggi e ambienti: proposte, non
+decisioni.
 
 ## Come si apre
 
@@ -26,7 +37,9 @@ pixel art in movimento. Tutto è costruito a codice, senza immagini esterne.
 | `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
-| `scripts/stage3d.gd` | Scena 3D: miniera, binari, carrello, lavoratore, nemico segnaposto |
+| `scripts/stage3d.gd` | I due scenari, la telecamera, le animazioni |
+| `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
+| `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
 | `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
