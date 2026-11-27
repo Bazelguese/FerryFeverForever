@@ -18,7 +18,7 @@ const MONSTER_SCALE := 1.2
 const CAM_YAW := -0.44
 const CAM_PITCH := 0.56
 const CAM_DISTANCE := 44.0
-const CAM_FOV := 9.4
+const CAM_FOV := 8.2
 
 var k := Kit.new()
 var camera: Camera3D
@@ -65,6 +65,7 @@ var _bank := 0.0
 var _focus := Vector3.ZERO
 var _focus_pull := Vector3.ZERO
 var _punch := 0.0
+var _closeup := 0.0
 
 
 func _ready() -> void:
@@ -172,7 +173,8 @@ func play_lunge() -> void:
 
 
 func _pull(direction: Vector3) -> void:
-	_focus_pull = direction * 0.9
+	_focus_pull = direction * 1.2
+	_closeup = 1.0
 
 
 func _process(delta: float) -> void:
@@ -229,6 +231,8 @@ func _process_rail(delta: float) -> void:
 		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
 		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2))
+		for gear: Dictionary in _drill["gears"]:
+			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
 	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, 0)
 	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
 	_bank = lerpf(_bank, 0.06 if segment == "Curva" else 0.0, minf(1.0, delta * 2.5))
@@ -291,8 +295,9 @@ func _set_eyes(color: Color, glows: Array, light: OmniLight3D) -> void:
 func _update_camera(delta: float) -> void:
 	_focus_pull = _focus_pull.lerp(Vector3.ZERO, minf(1.0, delta * 1.6))
 	_punch = maxf(0.0, _punch - delta * 3.0)
+	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
-	var target := Vector3(0.2, 1.0, 0.0) + _focus_pull
+	var target := Vector3(0.2, 1.5 if scenario == "foot" else 1.0, 0.0) + _focus_pull
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
 	# Deriva lenta: un piccolo arco attorno alla scena, e un respiro di zoom.
 	var yaw := CAM_YAW + sin(time * 0.21) * 0.075 + sin(time * 0.37) * 0.02
@@ -304,7 +309,7 @@ func _update_camera(delta: float) -> void:
 	camera.position = _focus + dir * distance + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.3
 	camera.look_at(_focus)
 	camera.rotate_object_local(Vector3.FORWARD, _bank)
-	camera.fov = CAM_FOV - _punch * 0.45 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
+	camera.fov = CAM_FOV + (1.5 if scenario == "foot" else 0.0) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
 
 
 # === Scenario sui binari ====================================================

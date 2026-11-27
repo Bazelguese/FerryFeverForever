@@ -1,6 +1,6 @@
 // Ombre a fasce nette con ombre portate vere, più macchie di ruggine e sporco.
 shader_type spatial;
-render_mode ambient_light_disabled, specular_disabled;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
 
 uniform vec3 base : source_color = vec3(1.0);
 uniform float emissive = 0.0;
@@ -9,6 +9,8 @@ uniform vec3 flash_color : source_color = vec3(1.0);
 uniform float grime = 0.0;
 uniform vec3 grime_color : source_color = vec3(0.42, 0.19, 0.09);
 uniform float seed = 0.0;
+// Lo sfondo resta più scuro dei personaggi, così i dettagli si leggono.
+uniform float tone = 0.55;
 
 varying vec3 local_pos;
 
@@ -28,13 +30,13 @@ void fragment() {
 		float mid = hash(floor(local_pos * 4.0 + seed * 1.7));
 		float n = big * 0.6 + mid * 0.4;
 		if (n > 1.0 - grime * 0.45) {
-			c = mix(c, grime_color, 0.5);
+			c = mix(c, grime_color, 0.42);
 		} else if (n < grime * 0.22) {
 			c *= 0.86;
 		}
 	}
 	c = mix(c, flash_color, flash);
-	ALBEDO = c * (1.0 - emissive);
+	ALBEDO = c * (1.0 - emissive) * tone;
 	EMISSION = c * emissive;
 	ROUGHNESS = 1.0;
 }
