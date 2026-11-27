@@ -8,6 +8,13 @@ const CardDB := preload("res://scripts/card_db.gd")
 signal changed
 signal logged(text: String)
 signal ended(victory: bool)
+## Segnali per le animazioni dell'interfaccia.
+signal turn_started(turn: int)
+signal card_played(id: String, hand_index: int)
+signal enemy_hit(amount: int, absorbed: int)
+signal enemy_acted(intent: Dictionary)
+## kind: "attack" oppure "overspeed".
+signal player_hit(lost_hp: int, kind: String, speed_loss: int)
 
 var rng := RandomNumberGenerator.new()
 
@@ -92,6 +99,7 @@ func play_card(hand_index: int) -> bool:
 		return false
 	var id := hand[hand_index]
 	var card := CardDB.get_card(id)
+	card_played.emit(id, hand_index)
 	hand.remove_at(hand_index)
 	discard_pile.append(id)
 	energy -= int(card["cost"])
@@ -160,6 +168,7 @@ func _start_player_turn() -> void:
 	var limit_text := "nessun limite" if limit < 0 else "limite di velocità %d" % limit
 	logged.emit("— Turno %d: %s (%s). —" % [turn, segment["name"], limit_text])
 	_draw(Config.CARDS_PER_TURN)
+	turn_started.emit(turn)
 	changed.emit()
 
 
@@ -173,6 +182,7 @@ func _apply_speed_limit() -> void:
 		player_block -= absorbed
 		damage -= absorbed
 	player_hp = maxi(0, player_hp - damage)
+	player_hit.emit(damage, "overspeed", 0)
 	logged.emit("Troppo veloce per %s (velocità %d, limite %d): subisci %d danni." % [
 		str(segment["name"]).to_lower(), speed, segment["limit"], damage])
 
@@ -180,6 +190,7 @@ func _apply_speed_limit() -> void:
 func _enemy_turn() -> void:
 	enemy_block = 0
 	var intent := current_intent()
+	enemy_acted.emit(intent)
 	match intent["type"]:
 		"attack":
 			var lost_hp := 0
@@ -192,6 +203,7 @@ func _enemy_turn() -> void:
 			# Calo di velocità in base al danno: 1 ogni N punti di vita persi.
 			var speed_loss := mini(speed, ceili(float(lost_hp) / Config.SPEED_LOSS_DAMAGE_STEP))
 			speed -= speed_loss
+			player_hit.emit(lost_hp, "attack", speed_loss)
 			var text := "%s attacca: perdi %d vita" % [Config.ENEMY_NAME, lost_hp]
 			if speed_loss > 0:
 				text += " e %d velocità" % speed_loss
@@ -206,6 +218,7 @@ func _damage_enemy(amount: int) -> void:
 	var absorbed := mini(enemy_block, amount)
 	enemy_block -= absorbed
 	enemy_hp = maxi(0, enemy_hp - (amount - absorbed))
+	enemy_hit.emit(amount - absorbed, absorbed)
 	logged.emit("  %d danni al nemico%s." % [amount, "" if absorbed == 0 else " (%d bloccati)" % absorbed])
 
 

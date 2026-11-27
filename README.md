@@ -1,7 +1,12 @@
-# Gioco dei carrelli — prototipo dello scontro
+# FerryFeverForever — prototipo dello scontro
+
+![Schermata](anteprima/schermata.png)
+
+Video: `anteprima/anteprima.mp4`
 
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
-se la velocità rende gli scontri divertenti. Solo forme e testo.
+se la velocità rende gli scontri divertenti. Tutta la grafica è disegnata a
+codice (nessuna immagine esterna) ed è una proposta di stile, non definitiva.
 
 ## Come si apre
 
@@ -16,7 +21,12 @@ se la velocità rende gli scontri divertenti. Solo forme e testo.
 | `scripts/config.gd` | Tutti i numeri (vita, energia, velocità, tratti, nemico). **Segnaposto, non decisioni.** |
 | `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
-| `scripts/main.gd` | Schermata di scontro |
+| `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
+| `scripts/world_view.gd` | Miniera che scorre: rocce, armature, lanterne, binari, galleria, ponte, curva |
+| `scripts/cart_view.gd` | Carrello e lavoratore |
+| `scripts/enemy_view.gd` | Nemico segnaposto (trivella su rotaia) |
+| `scripts/card_view.gd` | Aspetto delle carte |
+| `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 
 Prove da riga di comando:

@@ -35,7 +35,7 @@ const TRACK := [
 ]
 
 # --- Nemico ----------------------------------------------------------------
-const ENEMY_NAME := "Nemico segnaposto"
+const ENEMY_NAME := "Trivella automatica"
 const ENEMY_HP := 60
 ## Intenzioni, eseguite in ordine e poi da capo. Sono sempre visibili.
 const ENEMY_INTENTS := [
