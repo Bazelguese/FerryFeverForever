@@ -1,21 +1,64 @@
 extends Control
-## Una carta disegnata a codice.
+## Una carta, disegnata a codice nello stile delle targhe.
 
 const CardDB := preload("res://scripts/card_db.gd")
+const UI := preload("res://scripts/ui.gd")
 
 signal chosen(view: Control)
 
-const SIZE := Vector2(150, 208)
-const COL_WORKER := Color(0.88, 0.68, 0.34)
-const COL_CART := Color(0.45, 0.70, 0.92)
-const COL_PAPER := Color(0.12, 0.11, 0.15)
-const COL_TEXT := Color(0.92, 0.90, 0.86)
+const SIZE := Vector2(152, 212)
+
+const ICONS := {
+	"damage": [
+		"....mmmmm..",
+		"..mmm...mm.",
+		".mm.....hmm",
+		".......hh.m",
+		"......hh...",
+		".....hh....",
+		"....hh.....",
+		"...hh......",
+		"..hh.......",
+		".hh........",
+		"hh.........",
+	],
+	"block": [
+		"bbbbbbbbbbb",
+		"bcccccccccb",
+		"bcwwcccccsb",
+		"bcwcccccssb",
+		"bcccccccssb",
+		"bccccccsssb",
+		".bcccccssb.",
+		".bccccsssb.",
+		"..bccsssb..",
+		"...bcssb...",
+		"....bbb....",
+	],
+	"speed": [
+		"...........",
+		"t..t..t....",
+		"tt.tt.tt...",
+		".tt.tt.tt..",
+		"..tt.tt.tt.",
+		"...tt.tt.tt",
+		"..tt.tt.tt.",
+		".tt.tt.tt..",
+		"tt.tt.tt...",
+		"t..t..t....",
+		"...........",
+	],
+}
+const ICON_COLORS := {
+	"m": Color("dfe6ff"), "h": Color("9a5a22"),
+	"b": Color("7fd4ff"), "c": Color("3f6fd0"), "s": Color("2b4a9c"), "w": Color("dff4ff"),
+	"t": Color("35e0b0"),
+}
 
 var card_id := ""
 var playable := true
 var base_rotation := 0.0
 var hovered := false
-var _frame := StyleBoxFlat.new()
 var _hover_tween: Tween
 
 
@@ -31,7 +74,7 @@ func setup(id: String, can_play: bool) -> void:
 
 
 func accent() -> Color:
-	return COL_WORKER if CardDB.get_card(card_id)["source"] == "Lavoratore" else COL_CART
+	return UI.YELLOW if CardDB.get_card(card_id)["source"] == "Lavoratore" else UI.STEEL
 
 
 func _on_hover(value: bool) -> void:
@@ -59,106 +102,73 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var card := CardDB.get_card(card_id)
 	var color := accent()
-	var font := ThemeDB.fallback_font
+	var title := UI.title()
 
-	_frame.bg_color = COL_PAPER
-	_frame.border_color = color.lightened(0.25) if hovered and playable else color
-	_frame.set_border_width_all(3)
-	_frame.set_corner_radius_all(10)
-	_frame.shadow_color = Color(0, 0, 0, 0.45)
-	_frame.shadow_size = 8
-	draw_style_box(_frame, Rect2(Vector2.ZERO, SIZE))
+	UI.plate(self, Rect2(Vector2.ZERO, SIZE), UI.PANEL, UI.CREAM if hovered and playable else color)
 
-	# Fascia del nome e gemma del costo.
-	draw_rect(Rect2(3.0, 3.0, SIZE.x - 6.0, 34.0), Color(color, 0.16))
-	draw_circle(Vector2(22.0, 21.0), 15.0, Color(0.95, 0.75, 0.25))
-	draw_circle(Vector2(22.0, 21.0), 11.5, Color(0.25, 0.17, 0.05))
-	draw_string(font, Vector2(7.0, 28.0), str(card["cost"]), HORIZONTAL_ALIGNMENT_CENTER, 30.0, 18,
-		Color(1.0, 0.9, 0.6))
-	var name_size := 12
-	while name_size > 8 and font.get_string_size(card["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > 104.0:
-		name_size -= 1
-	draw_string(font, Vector2(40.0, 26.0), card["name"], HORIZONTAL_ALIGNMENT_CENTER, 104.0, name_size, COL_TEXT)
+	# Targa del nome e costo.
+	draw_rect(Rect2(4, 4, SIZE.x - 8, 30), UI.CREAM)
+	draw_rect(Rect2(4, 34, SIZE.x - 8, 4), UI.GOLD)
+	var name_size := 22
+	while name_size > 12 and title.get_string_size(card["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > 106.0:
+		name_size -= 2
+	UI.text(self, title, Rect2(38, 4, 108, 30), str(card["name"]).to_upper(), name_size, UI.DARK_RED)
+	UI.plate(self, Rect2(-8, -8, 42, 42), UI.YELLOW, UI.NAVY)
+	UI.text(self, title, Rect2(-8, -8, 42, 42), str(card["cost"]), 32, UI.NAVY)
 
-	# Illustrazione: un'icona per il tipo di effetto principale.
-	var art := Rect2(10.0, 43.0, SIZE.x - 20.0, 68.0)
-	draw_rect(art, Color(color, 0.10))
-	draw_rect(art, Color(color, 0.35), false, 1.0)
-	_draw_icon(str(card["effects"][0]["type"]), art.get_center(), color)
+	# Illustrazione.
+	var art := Rect2(12, 46, SIZE.x - 24, 68)
+	draw_rect(art, UI.NAVY)
+	var type := str(card["effects"][0]["type"])
+	if ICONS.has(type):
+		UI.pixel_icon(self, ICONS[type], art.get_center() - Vector2(27.5, 27.5), 5.0, ICON_COLORS)
 
-	# Etichetta della velocità richiesta o consumata.
+	# Velocità richiesta o consumata.
 	var req: int = card.get("req_speed", 0)
 	var use: int = card.get("use_speed", 0)
 	var badge := ""
-	var badge_color := Color(0.3, 0.9, 0.7)
+	var needs := true
 	if req > 0:
 		badge = "VEL %d+" % req
 	elif use == CardDB.USE_ALL:
-		badge = "VEL −TUTTA"
-		badge_color = Color(1.0, 0.55, 0.25)
+		badge = "VEL -TUTTA"
+		needs = false
 	elif use > 0:
-		badge = "VEL −%d" % use
-		badge_color = Color(1.0, 0.55, 0.25)
+		badge = "VEL -%d" % use
+		needs = false
 	if badge != "":
-		var w := 16.0 + badge.length() * 6.6
-		var r := Rect2(SIZE.x - 8.0 - w, 105.0, w, 18.0)
-		draw_rect(r, Color(0.06, 0.06, 0.08))
-		draw_rect(r, badge_color, false, 1.5)
-		draw_string(font, Vector2(r.position.x, 118.5), badge, HORIZONTAL_ALIGNMENT_CENTER, w, 11, badge_color)
+		var w := 18.0 + title.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var r := Rect2(SIZE.x - 8.0 - w, 104, w, 24)
+		UI.plate(self, r, UI.LCD if needs else UI.CORAL, UI.NAVY, 3.0, false)
+		UI.text(self, title, r, badge, 18, UI.LCD_INK if needs else UI.CREAM)
 
-	draw_multiline_string(font, Vector2(9.0, 140.0), _rules_text(card), HORIZONTAL_ALIGNMENT_CENTER,
-		SIZE.x - 18.0, 12, 4, COL_TEXT)
-	draw_string(font, Vector2(0.0, SIZE.y - 9.0), str(card["source"]).to_upper(),
-		HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 9, Color(color, 0.8))
+	var lines := _rules_lines(card)
+	for i in lines.size():
+		UI.text(self, title, Rect2(6, 132 + i * 22, SIZE.x - 12, 22), lines[i].to_upper(), 20, UI.CREAM)
+	UI.text(self, title, Rect2(0, SIZE.y - 26, SIZE.x, 20), str(card["source"]).to_upper(), 16, color)
 
 	if not playable:
-		_frame.bg_color = Color(0, 0, 0, 0.55)
-		_frame.set_border_width_all(0)
-		_frame.shadow_size = 0
-		draw_style_box(_frame, Rect2(Vector2.ZERO, SIZE))
+		draw_rect(Rect2(Vector2.ZERO, SIZE), Color(UI.NAVY, 0.62))
 
 
 ## Testo breve: la velocità richiesta o consumata è già nell'etichetta.
-func _rules_text(card: Dictionary) -> String:
+func _rules_lines(card: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	for effect: Dictionary in card["effects"]:
 		var amount: int = effect.get("amount", 0)
 		var per_speed: int = effect.get("per_speed", 0)
 		var value := str(amount) if amount > 0 or per_speed == 0 else ""
 		if per_speed > 0:
-			var scaling := "%d × velocità" % per_speed
+			var scaling := "%d x VEL" % per_speed
 			value = scaling if value == "" else "%s + %s" % [value, scaling]
 		match effect["type"]:
 			"damage":
 				var hits: int = effect.get("hits", 1)
-				lines.append("%s danni%s" % [value, "" if hits == 1 else " × %d" % hits])
+				lines.append("%s danni%s" % [value, "" if hits == 1 else " x %d" % hits])
 			"block":
 				lines.append("%s blocco" % value)
 			"speed":
 				lines.append("+%d velocità" % amount)
 			"draw":
 				lines.append("Pesca %d" % amount)
-	return "\n".join(lines)
-
-
-func _draw_icon(type: String, c: Vector2, color: Color) -> void:
-	match type:
-		"damage":
-			draw_line(c + Vector2(-20, 22), c + Vector2(12, -14), Color(0.6, 0.42, 0.25), 5.0)
-			draw_polyline(PackedVector2Array([
-				c + Vector2(-12, -22), c + Vector2(13, -16), c + Vector2(26, 6)]), Color(0.85, 0.85, 0.9), 6.0)
-		"block":
-			var shield := PackedVector2Array([
-				c + Vector2(-20, -24), c + Vector2(20, -24), c + Vector2(20, 2),
-				c + Vector2(0, 26), c + Vector2(-20, 2)])
-			draw_colored_polygon(shield, Color(0.45, 0.8, 1.0, 0.35))
-			shield.append(shield[0])
-			draw_polyline(shield, Color(0.6, 0.88, 1.0), 3.0)
-		"speed":
-			for i in 3:
-				var x := c.x - 26.0 + i * 20.0
-				draw_polyline(PackedVector2Array([
-					Vector2(x, c.y - 18.0), Vector2(x + 16.0, c.y), Vector2(x, c.y + 18.0)]),
-					Color(0.3, 0.95, 0.7, 0.45 + 0.25 * i), 6.0)
-		_:
-			draw_circle(c, 14.0, color)
+	return lines

@@ -5,8 +5,12 @@
 Video: `anteprima/anteprima.mp4`
 
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
-se la velocità rende gli scontri divertenti. Tutta la grafica è disegnata a
-codice (nessuna immagine esterna) ed è una proposta di stile, non definitiva.
+se la velocità rende gli scontri divertenti.
+
+Stile: scena 3D fatta di solidi semplici, resa a bassa risoluzione (427x240) e
+ingrandita senza sfumare, con ombre a fasce e contorno scuro: l'effetto è
+pixel art in movimento. Tutto è costruito a codice, senza immagini esterne.
+È una proposta di stile, non definitiva.
 
 ## Come si apre
 
@@ -22,10 +26,11 @@ codice (nessuna immagine esterna) ed è una proposta di stile, non definitiva.
 | `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
-| `scripts/world_view.gd` | Miniera che scorre: rocce, armature, lanterne, binari, galleria, ponte, curva |
-| `scripts/cart_view.gd` | Carrello e lavoratore |
-| `scripts/enemy_view.gd` | Nemico segnaposto (trivella su rotaia) |
+| `scripts/stage3d.gd` | Scena 3D: miniera, binari, carrello, lavoratore, nemico segnaposto |
+| `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
+| `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
+| `fonts/` | Jersey 20 e Pixelify Sans (licenza OFL, inclusa) |
 | `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 

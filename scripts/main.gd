@@ -5,27 +5,24 @@ extends Control
 const Combat := preload("res://scripts/combat.gd")
 const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
-const WorldView := preload("res://scripts/world_view.gd")
-const CartView := preload("res://scripts/cart_view.gd")
-const EnemyView := preload("res://scripts/enemy_view.gd")
+const Stage3D := preload("res://scripts/stage3d.gd")
+const POST := preload("res://shaders/pixel_post.gdshader")
+const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
 
-const CART_POS := Vector2(330, 470)
-const ENEMY_POS := Vector2(930, 470)
-const HAND_CENTER_X := 640.0
-const HAND_TOP := 506.0
+## La scena 3D è resa a questa risoluzione e ingrandita senza sfumare.
+const LOW_RES := Vector2i(427, 240)
+const PIXEL_SCALE := 3.0
+const HAND_CENTER_X := 680.0
+const HAND_TOP := 500.0
 const DECK_POS := Vector2(60, 760)
 
 var combat: Combat
 var speed_visual := 0.0
-var shake := 0.0
 var deal_next_refresh := false
 
-var stage: Node2D
-var world: WorldView
-var cart: CartView
-var enemy: EnemyView
+var stage: Stage3D
 var hud: HudView
 var hand_layer: Control
 var fx_layer: Control
@@ -41,16 +38,23 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	stage = Node2D.new()
-	add_child(stage)
-	world = WorldView.new()
-	stage.add_child(world)
-	enemy = EnemyView.new()
-	enemy.position = ENEMY_POS
-	stage.add_child(enemy)
-	cart = CartView.new()
-	cart.position = CART_POS
-	stage.add_child(cart)
+	var viewport := SubViewport.new()
+	viewport.size = LOW_RES
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	stage = Stage3D.new()
+	viewport.add_child(stage)
+	var screen := TextureRect.new()
+	screen.texture = viewport.get_texture()
+	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	screen.stretch_mode = TextureRect.STRETCH_SCALE
+	screen.size = Vector2(LOW_RES) * PIXEL_SCALE
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var post := ShaderMaterial.new()
+	post.shader = POST
+	screen.material = post
+	add_child(screen)
 
 	hud = HudView.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -83,28 +87,36 @@ func _build() -> void:
 	overlay_title.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	overlay_title.add_theme_font_size_override("font_size", 84)
+	overlay_title.add_theme_font_override("font", UI.title())
+	overlay_title.add_theme_font_size_override("font_size", 140)
 	overlay.add_child(overlay_title)
 	var again := _button("NUOVO SCONTRO", Color(0.95, 0.72, 0.22))
-	again.position = Vector2(540, 440)
-	again.size = Vector2(200, 56)
+	again.position = Vector2(520, 450)
+	again.size = Vector2(240, 56)
 	again.pressed.connect(_new_combat)
 	overlay.add_child(again)
 
 
-func _button(text: String, color: Color) -> Button:
+func _button(text: String, _color: Color) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.add_theme_font_size_override("font_size", 16)
-	button.add_theme_color_override("font_color", color)
-	button.add_theme_color_override("font_hover_color", color.lightened(0.4))
-	button.add_theme_color_override("font_pressed_color", color.lightened(0.4))
+	button.add_theme_font_override("font", UI.title())
+	button.add_theme_font_size_override("font_size", 30)
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, UI.NAVY)
+	button.add_theme_color_override("font_disabled_color", UI.STEEL_DARK)
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.20, 0.14, 0.06) if state in ["hover", "pressed"] else Color(0.10, 0.08, 0.06, 0.95)
-		box.border_color = color if state != "disabled" else Color(color, 0.3)
-		box.set_border_width_all(2)
-		box.set_corner_radius_all(8)
+		box.bg_color = UI.YELLOW
+		if state in ["hover", "pressed"]:
+			box.bg_color = UI.CREAM
+		elif state == "disabled":
+			box.bg_color = UI.PANEL
+		box.border_color = UI.NAVY
+		box.set_border_width_all(4)
+		box.shadow_color = Color(0.01, 0.01, 0.04, 0.75)
+		box.shadow_size = 0
+		box.anti_aliasing = false
 		button.add_theme_stylebox_override(state, box)
 	return button
 
@@ -122,10 +134,7 @@ func _new_combat() -> void:
 	combat.player_hit.connect(_on_player_hit)
 	combat.ended.connect(_on_ended)
 	hud.combat = combat
-	hud.messages.clear()
-	enemy.dead = false
-	enemy.death = 0.0
-	cart.dead = false
+	stage.reset()
 	combat.start()
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
@@ -139,24 +148,29 @@ func _process(delta: float) -> void:
 	var scroll_speed := 150.0 + speed_visual * 110.0
 	if combat.finished and not combat.victory:
 		scroll_speed = 0.0
-	world.scroll += scroll_speed * delta
-	world.time += delta
-	world.speed_visual = speed_visual
-	cart.speed_visual = speed_visual
-	enemy.speed_visual = speed_visual
+	stage.scroll += scroll_speed * delta * 0.045
+	stage.speed_visual = speed_visual
 	hud.speed_visual = speed_visual
+	hud.cart_anchor = cart_anchor()
+	hud.enemy_anchor = enemy_anchor()
 
-	shake = maxf(0.0, shake - delta * 28.0)
-	stage.position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+
+## Punti sullo schermo sopra il carrello e sopra il nemico.
+func cart_anchor() -> Vector2:
+	return stage.screen_position(Vector3(Stage3D.CART_X - 0.2, 3.45, 0)) * PIXEL_SCALE
+
+
+func enemy_anchor() -> Vector2:
+	return stage.screen_position(Vector3(Stage3D.ENEMY_X - 1.5, 2.75, 0)) * PIXEL_SCALE
 
 
 # --- Stato → schermo -------------------------------------------------------
 
 func _refresh() -> void:
-	world.segment = combat.current_segment()["name"]
-	cart.block = combat.player_block
-	enemy.block = combat.enemy_block
-	enemy.attacking_intent = combat.current_intent()["type"] == "attack"
+	stage.segment = combat.current_segment()["name"]
+	stage.player_block = combat.player_block
+	stage.enemy_block = combat.enemy_block
+	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished
 	_rebuild_hand(deal_next_refresh)
 	deal_next_refresh = false
@@ -167,7 +181,7 @@ func _rebuild_hand(deal: bool) -> void:
 		view.queue_free()
 	card_views.clear()
 	var count := combat.hand.size()
-	var spacing := minf(142.0, 660.0 / maxf(1.0, count - 1.0))
+	var spacing := minf(146.0, 600.0 / maxf(1.0, count - 1.0))
 	for i in count:
 		var view := CardView.new()
 		hand_layer.add_child(view)
@@ -214,68 +228,65 @@ func _on_card_played(id: String, hand_index: int) -> void:
 	for effect: Dictionary in card["effects"]:
 		match effect["type"]:
 			"damage":
-				cart.play_swing()
+				stage.play_swing()
 			"speed":
-				_float_text(Vector2(118, 470), "+%d velocità" % effect["amount"], Color(0.3, 0.95, 0.7), 20)
+				_float_text(Vector2(150, 440), "+%d velocità" % effect["amount"], Color(0.3, 0.95, 0.7), 20)
 			"block":
-				_float_text(CART_POS + Vector2(150, -150), "+blocco", Color(0.45, 0.8, 1.0), 20)
+				_float_text(cart_anchor() + Vector2(150, 60), "+blocco", Color(0.45, 0.8, 1.0), 20)
 
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
-	enemy.play_hit()
-	shake = maxf(shake, 5.0)
-	var where := ENEMY_POS + Vector2(randf_range(-70, 30), -150 + randf_range(-20, 20))
+	stage.play_enemy_hit()
+	stage.shake = maxf(stage.shake, 0.5)
+	var where := enemy_anchor() + Vector2(randf_range(-90, 10), 70 + randf_range(-20, 20))
 	if amount > 0:
-		_float_text(where, "−%d" % amount, Color(1.0, 0.85, 0.3), 34)
+		_float_text(where, "-%d" % amount, Color(1.0, 0.85, 0.3), 34)
 	elif absorbed > 0:
 		_float_text(where, "Bloccato", Color(0.45, 0.8, 1.0), 22)
 
 
 func _on_enemy_acted(intent: Dictionary) -> void:
 	if intent["type"] == "attack":
-		enemy.play_lunge()
+		stage.play_lunge()
 	else:
-		_float_text(ENEMY_POS + Vector2(-40, -200), "+%d blocco" % intent["amount"], Color(0.45, 0.8, 1.0), 22)
+		_float_text(enemy_anchor() + Vector2(-40, 40), "+%d blocco" % intent["amount"], Color(0.45, 0.8, 1.0), 22)
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
-	var where := CART_POS + Vector2(-10, -190)
+	var where := cart_anchor() + Vector2(0, 50)
 	if lost_hp > 0:
-		cart.play_hit()
-		shake = maxf(shake, 9.0 if kind == "attack" else 6.0)
-		var label := "−%d" % lost_hp if kind == "attack" else "−%d troppo veloce!" % lost_hp
+		stage.play_cart_hit()
+		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
+		var label := "-%d" % lost_hp if kind == "attack" else "-%d troppo veloce!" % lost_hp
 		_float_text(where, label, Color(1.0, 0.35, 0.25), 34 if kind == "attack" else 24)
 	elif kind == "attack":
 		_float_text(where, "Bloccato", Color(0.45, 0.8, 1.0), 24)
 	if speed_loss > 0:
-		_float_text(Vector2(118, 470), "−%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), 20)
+		_float_text(Vector2(150, 440), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), 20)
 
 
 func _on_ended(victory: bool) -> void:
-	enemy.dead = victory
-	cart.dead = not victory
+	stage.enemy_dead = victory
+	stage.player_dead = not victory
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
 	overlay_title.add_theme_color_override("font_color",
-		Color(1.0, 0.82, 0.3) if victory else Color(0.9, 0.3, 0.25))
+		UI.YELLOW if victory else UI.CORAL)
 	overlay.modulate.a = 0.0
 	overlay.visible = true
 	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.0)
 
 
-func _on_logged(text: String) -> void:
-	if text.begins_with("  ") or text.begins_with("—"):
-		return
-	hud.messages.append(text)
-	while hud.messages.size() > 2:
-		hud.messages.pop_front()
+func _on_logged(_text: String) -> void:
+	pass
 
 
 func _float_text(where: Vector2, text: String, color: Color, font_size: int) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_override("font", UI.title())
+	label.add_theme_font_size_override("font_size", font_size + 10)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	label.add_theme_color_override("font_outline_color", UI.NAVY)
 	label.add_theme_constant_override("outline_size", 8)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx_layer.add_child(label)
