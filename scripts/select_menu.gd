@@ -9,6 +9,7 @@ const InfoBox := preload("res://scripts/info_box.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const Showcase := preload("res://scripts/showcase3d.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
+const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 
 signal confirmed(character: String, vehicle: String, scenario: String)
@@ -60,6 +61,7 @@ func _ready() -> void:
 		screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var post := ShaderMaterial.new()
 		post.shader = POST
+		Palette.apply(post)
 		screen.material = post
 		add_child(screen)
 		_viewports.append(viewport)

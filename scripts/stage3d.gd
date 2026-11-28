@@ -43,6 +43,8 @@ var shake := 0.0
 ## Di quanto va spostata l'immagine resa, in pixel della griglia, perché il
 ## movimento della telecamera risulti fluido anche se questa si muove a scatti.
 var pixel_offset := Vector2.ZERO
+## Di quanti pixel interi si è spostata la telecamera: serve alla retinatura.
+var snap_cell := Vector2.ZERO
 
 var _loops: Array[Dictionary] = []
 var _rail: Node3D
@@ -435,6 +437,7 @@ func _update_camera(delta: float) -> void:
 	var frac_y := y - roundf(y)
 	camera.position = wanted - right * frac_x * texel - up * frac_y * texel
 	pixel_offset = Vector2(-frac_x, frac_y)
+	snap_cell = Vector2(roundf(x), -roundf(y))
 
 
 # === Scenario sui binari ====================================================
