@@ -144,7 +144,7 @@ func _build() -> void:
 	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
 	lane_button = LineButton.create("CAMBIA BINARIO", UI.SMALL)
 	lane_button.position = Vector2(HudView.ROUTE.position.x, HudView.ROUTE.end.y + 2.0)
-	lane_button.size = Vector2(HudView.ROUTE.size.x, 13)
+	lane_button.size = Vector2(60, 12)
 	lane_button.pressed.connect(func() -> void: combat.switch_lane())
 	add_child(lane_button)
 	_build_piles()
@@ -332,21 +332,30 @@ func _process(delta: float) -> void:
 func cart_anchor() -> Vector2:
 	var point := stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
 	# In corsa a sinistra c'è il percorso: la barra della vita gli sta accanto.
+	# In corsa il mezzo si sposta lungo i binari: la barra della vita resta
+	# fuori dal pannello a sinistra e dalla fascia del percorso in alto.
 	if scenario == "rail":
-		point.x = maxf(point.x, HudView.ROUTE.end.x + HudView.BAR_W / 2.0 + 6.0)
+		point.x = clampf(point.x, HudView.ROUTE.end.x + HudView.BAR_W / 2.0 + 6.0, 428.0)
+		point.y = maxf(point.y, 44.0)
 	return point
 
 
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
 	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 40.0))
+	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 64.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
 
 func _refresh() -> void:
 	stage.segment = combat.current_segment()["name"]
+	stage.cells = Config.TRACK_CELLS
+	stage.player_cell = combat.speed
+	stage.enemy_cell = combat.enemy_speed
+	stage.player_lane = combat.player_lane
+	stage.enemy_lane = combat.enemy_lane
 	stage.player_block = combat.player_block
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
