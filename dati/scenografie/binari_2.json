@@ -1,0 +1,15 @@
+{
+	"base": "rail",
+	"camera": {
+		"pitch": 0.2793,
+		"x": 0.19,
+		"y": 0.57,
+		"yaw": -1.3439,
+		"zoom": 0.73
+	},
+	"decor": true,
+	"props": [],
+	"uso": [
+		"rail"
+	]
+}
