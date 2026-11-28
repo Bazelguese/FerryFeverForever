@@ -5,7 +5,8 @@ extends "res://proposte/carte.gd"
 ##
 ##   godot --path . res://proposte/riferimento.tscn -- s /percorso/uscita.png
 ##
-## s = scontro sulla scena vera, k = componenti.
+## s = scontro sulla scena vera, k = componenti, a = carte col carattere nuovo,
+## b = carte col carattere piccolo per i testi.
 
 const Stage3D := preload("res://scripts/stage3d.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
@@ -171,8 +172,10 @@ func energy(x: float, y: float, have: int, top: int) -> void:
 func _draw() -> void:
 	if sheet == "s":
 		_fight()
-	else:
+	elif sheet == "k":
 		_kit()
+	else:
+		_cards(sheet == "a")
 
 
 func _fight() -> void:
@@ -268,3 +271,145 @@ func _kit() -> void:
 	energy(250, 196, 2, 3)
 	speed(250, 212, 3, 4)
 	speed(366, 212, 6, 4)
+
+
+# --- carte nello stile del riferimento ---------------------------------------------------
+
+const INK_RED := Color("b8182a")
+const INK_BLUE := Color("2a56a8")
+const INK_GOLD := Color("8a5c00")
+
+
+## Colore della parola chiave di una riga di regole: 0 rosso, 1 azzurro, 2 oro.
+func key_color(rule: String, light: bool) -> Color:
+	var low := rule.to_lower()
+	var pick := -1
+	if low.contains("dann") or low.contains("bruc") or low.contains("fragile") or low.contains("consuma"):
+		pick = 0
+	elif low.contains("scudo"):
+		pick = 1
+	elif low.contains("vel") or low.contains("forza") or low.contains("pesca"):
+		pick = 2
+	if pick < 0:
+		return BLACK if light else CREAM
+	return [INK_RED, INK_BLUE, INK_GOLD][pick] if light else [RED, BLUE, GOLD][pick]
+
+
+func fit_mono(value: String, width: float) -> Array[String]:
+	var lines: Array[String] = []
+	var current := ""
+	for word in value.split(" "):
+		var attempt := word if current == "" else current + " " + word
+		if tw(attempt) > width and current != "":
+			lines.append(current)
+			current = word
+		else:
+			current = attempt
+	if current != "":
+		lines.append(current)
+	return lines
+
+
+## Una riga centrata: i numeri prendono il colore della parola chiave.
+func rule_line(center: float, y: float, value: String, base: Color, key: Color, wide: bool) -> void:
+	var words := value.split(" ")
+	var total := tw(value) if wide else UI.width(UI.small(), value.to_upper(), UI.SMALL)
+	var x := roundf(center - total / 2.0)
+	for i in words.size():
+		var word: String = words[i] + (" " if i < words.size() - 1 else "")
+		var color := key if (words[i].is_valid_int() or words[i].begins_with("+") or words[i].begins_with("-")
+			or words[i].trim_suffix(":").trim_suffix(",").is_valid_int()) else base
+		if wide:
+			draw_string(mono, Vector2(x, y), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+			x += tw(word)
+		else:
+			draw_string(UI.small(), Vector2(x, y), word.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, color)
+			x += UI.width(UI.small(), word.to_upper(), UI.SMALL)
+
+
+func card_size(wide: bool) -> Vector2:
+	return Vector2(100, 140) if wide else Vector2(72, 108)
+
+
+## Carta: scura in corsa, chiara a piedi. Bordo sottile, parole chiave colorate.
+func card_r(at: Vector2, id: String, face: String, wide: bool, hover := false, off := false) -> void:
+	var size := card_size(wide)
+	var w := size.x
+	var h := size.y
+	var light := face == "foot"
+	var paper: Color = CREAM if light else BLACK
+	var ink: Color = BLACK if light else CREAM
+	var soft: Color = Color("7a7262") if light else DIM
+	if hover:
+		glow(at + size / 2.0, w * 0.85, Color(GOLD, 0.45))
+	draw_set_transform(at)
+	# Linguetta dell'altra faccia.
+	var back := other(face)
+	px(w - 17, h - 1, 13, 10, BLACK if light else DIM)
+	px(w - 16, h - 1, 11, 9, BLACK if light else CREAM)
+	icon(back, Vector2(w - 14, h), CREAM if light else BLACK)
+	px(-1, -1, w + 2, h + 2, BLACK)
+	px(0, 0, w, h, CREAM if hover else (BLACK if light else DIM))
+	px(1, 1, w - 2, h - 2, paper)
+	var art_h := 48.0 if wide else 42.0
+	art(id, Rect2(3, 3, w - 6, art_h))
+	px(3, 3 + art_h, w - 6, 1, ink if light else FAINT)
+	# Nome.
+	var name := CardDB.face_name(id, face)
+	var y := 3.0 + art_h + 3.0
+	if wide:
+		var lines := fit_mono(name, w - 8)
+		for i in lines.size():
+			draw_string(mono, Vector2(roundf((w - tw(lines[i])) / 2.0), y + 9 + i * 12), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
+		y += 12.0 * lines.size() + 3.0
+	else:
+		var lines := fit(name, w - 8)
+		for i in lines.size():
+			small(Rect2(3, y + i * 8, w - 6, 9), lines[i], ink)
+		y += 8.0 * lines.size() + 3.0
+	px(roundf(w / 2.0) - 10, y, 20, 1, soft)
+	# Regole.
+	var rows: Array = []
+	for rule in CardDB.face_lines(id, face):
+		var key := key_color(rule, light)
+		var pieces: Array[String] = fit_mono(rule, w - 8) if wide else fit(rule, w - 8)
+		for piece in pieces:
+			rows.append([piece, key])
+	var pitch := 12.0 if wide else 8.0
+	var room := h - 4.0 - y
+	var top := y + 3.0 + maxf(0.0, floorf((room - 3.0 - rows.size() * pitch) / 2.0))
+	for i in rows.size():
+		rule_line(w / 2.0, top + (9 if wide else 7) + i * pitch, rows[i][0], ink, rows[i][1], wide)
+	# Costo: cifra grande sull'illustrazione. Bandierina della corporazione.
+	px(2, 2, 17, 21, BLACK)
+	px(2, 23, 17, 1, DIM)
+	px(19, 2, 1, 22, DIM)
+	draw_string(mono, Vector2(4, 20), str(CardDB.cost(id, face)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, GOLD)
+	px(w - 12, -2, 9, 13, BLACK)
+	px(w - 11, -1, 7, 11, ATC)
+	px(w - 8, 9, 1, 1, BLACK)
+	px(w - 9, 10, 3, 1, BLACK)
+	if off:
+		px(-1, -1, w + 2, h + 11, Color(BLACK, 0.62))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _cards(wide: bool) -> void:
+	draw_rect(Rect2(Vector2.ZERO, UI.SCREEN), Color("0e0b14"))
+	var size := card_size(wide)
+	t(8, 13, "CARTE — " + ("TUTTO COL CARATTERE NUOVO" if wide else "CARATTERE PICCOLO PER I TESTI"), CREAM)
+	var samples := [["schianto_in_derapata", "rail"], ["schianto_in_derapata", "foot"], ["rottamedraco", "rail"], ["rottamedraco", "foot"]]
+	var step := size.x + (8.0 if wide else 12.0)
+	if wide:
+		samples = [["schianto_in_derapata", "rail"], ["schianto_in_derapata", "foot"], ["rottamedraco", "foot"]]
+	for i in samples.size():
+		card_r(Vector2(12 + i * step, 22), samples[i][0], samples[i][1], wide)
+	# La mano in corsa, con una carta sotto il puntatore e una non giocabile.
+	var hand := ["sgasata_nera", "rottamuccello", "accelerata_appariscente", "rottamante", "inchiodata_emergenza"]
+	var spread := size.x - (40.0 if wide else 14.0)
+	var left := 16.0 if wide else 20.0
+	var hand_top := 270.0 - (68.0 if wide else 70.0)
+	for i in hand.size():
+		if i != 4:
+			card_r(Vector2(left + i * spread, hand_top), hand[i], "rail", wide, false, i == 1)
+	card_r(Vector2(left + 4 * spread + (116.0 if wide else 20.0), 270.0 - size.y - 12.0), hand[4], "rail", wide, true)
