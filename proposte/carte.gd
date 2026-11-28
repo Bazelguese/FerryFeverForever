@@ -333,7 +333,8 @@ func card_c(at: Vector2, id: String, face: String, corp: Color, hover := false, 
 	draw_rect(Rect2(0, 0, w, h), INK)
 	draw_rect(Rect2(1, 1, w - 2, h - 2), UI.CREAM if hover else (METAL if vehicle else PAPER_DARK))
 	art(id, Rect2(3, 3, w - 6, 50))
-	draw_rect(Rect2(3, 53, w - 6, h - 56), SLATE)
+	var paper := variant == "e"
+	draw_rect(Rect2(3, 53, w - 6, h - 56), PAPER if paper else SLATE)
 	if vehicle:
 		# I mezzi hanno la cornice di lamiera, coi rivetti.
 		for p: Vector2 in [Vector2(1, 1), Vector2(w - 2, 1), Vector2(1, h - 2), Vector2(w - 2, h - 2), Vector2(1, 48), Vector2(w - 2, 48)]:
@@ -343,10 +344,20 @@ func card_c(at: Vector2, id: String, face: String, corp: Color, hover := false, 
 	var plate_h := 8.0 * lines.size() + 3.0
 	var plate := Rect2(2, 53 - plate_h + 6, w - 4, plate_h)
 	draw_rect(plate.grow(1), INK)
-	draw_rect(plate, PAPER)
+	draw_rect(plate, INK if paper else PAPER)
 	for i in lines.size():
-		small(Rect2(plate.position.x, plate.position.y + 1 + i * 8, plate.size.x, 9), lines[i], UI.DARK_RED)
-	chip_rows(chips(id, face), Rect2(4, plate.end.y + 1, w - 8, h - 3 - plate.end.y - 1), PAPER, 12.0)
+		small(Rect2(plate.position.x, plate.position.y + 1 + i * 8, plate.size.x, 9), lines[i], PAPER if paper else UI.DARK_RED)
+	if variant == "c":
+		chip_rows(chips(id, face), Rect2(4, plate.end.y + 1, w - 8, h - 3 - plate.end.y - 1), PAPER, 12.0)
+	else:
+		# Regole scritte per esteso, come nella proposta A.
+		var rules: Array[String] = []
+		for rule in CardDB.face_lines(id, face):
+			rules.append_array(fit(rule, w - 8))
+		var room := h - 3.0 - plate.end.y - 1.0
+		var top := plate.end.y + 1.0 + floorf((room - rules.size() * 8.0) / 2.0)
+		for i in rules.size():
+			small(Rect2(3, top + i * 8, w - 6, 9), rules[i], INK if paper else PAPER)
 	# Costo e bandierina della corporazione.
 	draw_rect(Rect2(-3, -3, 18, 18), INK)
 	draw_rect(Rect2(-2, -2, 16, 16), PAPER)
@@ -374,15 +385,15 @@ func card(at: Vector2, id: String, face: String, corp: Color, hover := false, of
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, UI.SCREEN), Color("10142f"))
-	var size: Vector2 = {"a": A_SIZE, "b": B_SIZE, "c": C_SIZE}[variant]
-	var title: String = {"a": "A — BOLLA DI CARICO", "b": "B — DUE METÀ", "c": "C — MANIFESTO"}[variant]
+	var size: Vector2 = {"a": A_SIZE, "b": B_SIZE}.get(variant, C_SIZE)
+	var title: String = {"a": "A — BOLLA DI CARICO", "b": "B — DUE METÀ", "c": "C — MANIFESTO", "d": "C+A — TESTO SU FONDO SCURO", "e": "C+A — TESTO SU CARTA"}[variant]
 	big(Rect2(8, 2, 300, 14), "PROPOSTA " + title, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
 	var samples := [
 		["schianto_in_derapata", "rail", ATC, "mezzo"],
 		["vandalismo", "rail", ATC, "personaggio"],
 		["rottamedraco", "rail", ATC, "evocazione"],
 		["rottamedraco", "foot", ATC, "la stessa, a piedi"],
-		["accelerata_appariscente", "rail", OTHER, "altra corp. (esempio)"],
+		["estasi" if variant in ["d", "e"] else "accelerata_appariscente", "foot" if variant in ["d", "e"] else "rail", OTHER, "altra corp. (esempio)"],
 	]
 	var step := 92.0
 	for i in samples.size():
@@ -391,7 +402,7 @@ func _draw() -> void:
 		card(Vector2(x, 29), s[0], s[1], s[2])
 		small(Rect2(x - 8, 15, size.x + 16, 9), s[3], UI.STEEL)
 	# La mano, come starebbe in fondo allo schermo durante uno scontro.
-	var seen: float = {"a": 96.0, "b": 78.0, "c": 100.0}[variant]
+	var seen: float = {"a": 96.0, "b": 78.0}.get(variant, 100.0)
 	var hand_top := 270.0 - seen
 	draw_rect(Rect2(0, hand_top - 16, 480, 300), Color("171a3a"))
 	small(Rect2(8, hand_top - 13, 200, 9), "in mano", UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
@@ -401,4 +412,4 @@ func _draw() -> void:
 	for i in hand.size():
 		if i != 2:
 			card(Vector2(left + i * spread, hand_top), hand[i], "rail", ATC, false, i == 4)
-	card(Vector2(left + 2 * spread, 270.0 - size.y - (12 if variant == "c" else 3)), hand[2], "rail", ATC, true)
+	card(Vector2(left + 2 * spread, 270.0 - size.y - (3 if variant in ["a", "b"] else 12)), hand[2], "rail", ATC, true)
