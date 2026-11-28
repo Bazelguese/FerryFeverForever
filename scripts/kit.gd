@@ -64,6 +64,33 @@ func _make_unique(node: Node, copies: Dictionary) -> void:
 		_make_unique(child, copies)
 
 
+## Riveste un modello importato con la resa del gioco, tenendo i suoi colori
+## (presi dalla sua texture) e, volendo, ritingendoli e sporcandoli.
+func toonify(root: Node, grime: float = 0.0, desaturate: float = 0.0, tint: Color = Color.WHITE,
+		grime_color: Color = RUST, tone: float = 0.55) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false) + [root]:
+		if not node is MeshInstance3D or node.mesh == null:
+			continue
+		var source: Material = node.get_active_material(0)
+		var m := ShaderMaterial.new()
+		m.shader = TOON
+		m.set_shader_parameter("grime", grime)
+		m.set_shader_parameter("grime_color", grime_color)
+		m.set_shader_parameter("desaturate", desaturate)
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("tone", tone)
+		_seed += 3.7
+		m.set_shader_parameter("seed", _seed)
+		if source is BaseMaterial3D and source.albedo_texture != null:
+			m.set_shader_parameter("use_tex", true)
+			m.set_shader_parameter("tex", source.albedo_texture)
+		elif source is BaseMaterial3D:
+			m.set_shader_parameter("base", source.albedo_color)
+		node.material_override = m
+		for i in node.mesh.get_surface_count():
+			node.set_surface_override_material(i, null)
+
+
 func mat(color: Color, grime: float = 0.0, emissive: float = 0.0, grime_color: Color = RUST) -> ShaderMaterial:
 	var key := [color, grime, emissive, grime_color]
 	if _cache.has(key):

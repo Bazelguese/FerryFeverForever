@@ -9,6 +9,11 @@ uniform vec3 flash_color : source_color = vec3(1.0);
 uniform float grime = 0.0;
 uniform vec3 grime_color : source_color = vec3(0.42, 0.19, 0.09);
 uniform float seed = 0.0;
+// Per i modelli importati: colore da una texture, poi ritinto.
+uniform bool use_tex = false;
+uniform sampler2D tex : source_color, filter_nearest;
+uniform float desaturate = 0.0;
+uniform vec3 tint : source_color = vec3(1.0);
 // Lo sfondo resta più scuro dei personaggi, così i dettagli si leggono.
 uniform float tone = 0.55;
 
@@ -24,6 +29,10 @@ void vertex() {
 
 void fragment() {
 	vec3 c = base;
+	if (use_tex) {
+		c = texture(tex, UV).rgb;
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), desaturate) * tint;
+	}
 	if (grime > 0.0) {
 		// Chiazze larghe, non puntini: lo sporco deve leggersi come macchie.
 		float big = hash(floor(local_pos * 1.7 + seed));

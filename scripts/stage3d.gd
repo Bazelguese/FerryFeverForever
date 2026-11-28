@@ -46,6 +46,13 @@ var _cart: Dictionary
 var _cart_worker: Dictionary
 var _drill: Dictionary
 var _walker: Dictionary
+## Varianti del lavoratore a piedi: 0 il nostro, 1 pacchetto esterno com'è,
+## 2 pacchetto esterno rilavorato. Le ultime due esistono solo se c'è Assets/.
+var _walkers: Array[Dictionary] = []
+var player_variant := 0
+## Modalità confronto: le varianti in fila, senza mostro.
+var lineup := false
+var _lineup_props: Node3D
 var _monster: Dictionary
 var _sparks: CPUParticles3D
 var _smoke: CPUParticles3D
@@ -101,6 +108,9 @@ func set_scenario(value: String) -> void:
 	scenario = value
 	_rail.visible = value == "rail"
 	_foot.visible = value == "foot"
+	_walker = _walkers[clampi(player_variant, 0, _walkers.size() - 1)]
+	for w in _walkers:
+		w["root"].visible = w == _walker
 	var player_root: Node3D = _cart["root"] if value == "rail" else _walker["root"]
 	var enemy_root: Node3D = _drill["root"] if value == "rail" else _monster["root"]
 	_player_mats = k.make_unique(player_root)
@@ -244,9 +254,20 @@ func _process_foot(delta: float) -> void:
 	w.position = FOOT_PLAYER + Vector3(clampf(_swing, 0.0, 1.0) * 0.25, absf(sin(time * 2.2)) * 0.025, 0)
 	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
 	_walker["arm"].rotation.z = -0.5 - _swing
+	for variant in _walkers:
+		if variant.has("skeleton"):
+			Models.synty_pose(variant, _swing if variant == _walker else 0.0)
 	_player_shield.position = FOOT_PLAYER + Vector3(1.2, 1.1, 0)
+	_lineup_props.visible = lineup
+	if lineup:
+		for i in _walkers.size():
+			var other: Node3D = _walkers[i]["root"]
+			other.visible = true
+			other.position = Vector3(-3.1 + i * 1.6, absf(sin(time * 2.2 + i)) * 0.02, 0.6)
+			other.rotation = Vector3(0, -1.1, 0)
 
 	var root: Node3D = _monster["root"]
+	root.visible = not lineup
 	var breath := sin(time * 1.6)
 	if enemy_dead:
 		root.position = FOOT_ENEMY + Vector3(0, -_death * 1.4, 0)
@@ -298,6 +319,8 @@ func _update_camera(delta: float) -> void:
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
 	var target := Vector3(0.2, 1.25 if scenario == "foot" else 1.0, 0.0) + _focus_pull
+	if lineup:
+		target = Vector3(-1.5, 0.95, 0.6)
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
 	# Deriva lenta: un piccolo arco attorno alla scena, e un respiro di zoom.
 	var yaw := CAM_YAW + sin(time * 0.21) * 0.075 + sin(time * 0.37) * 0.02
@@ -309,7 +332,7 @@ func _update_camera(delta: float) -> void:
 	camera.position = _focus + dir * distance + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.3
 	camera.look_at(_focus)
 	camera.rotate_object_local(Vector3.FORWARD, _bank)
-	camera.fov = CAM_FOV + (2.0 if scenario == "foot" else 0.0) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
+	camera.fov = (4.3 if lineup else CAM_FOV + (2.0 if scenario == "foot" else 0.0)) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
 
 
 # === Scenario sui binari ====================================================
@@ -606,7 +629,18 @@ func _build_foot() -> void:
 
 	_dust(_foot, Vector3(0.15, 0.25, 0.1), 0.35)
 
-	_walker = Models.worker(k, _foot)
+	_walkers.append(Models.worker(k, _foot))
+	_lineup_props = k.group(_foot)
+	_lineup_props.visible = false
+	if Models.synty_available():
+		_walkers.append(Models.synty_worker(k, _foot, false))
+		_walkers.append(Models.synty_worker(k, _foot, true))
+		Models.synty_prop(k, _lineup_props, "SM_Generic_TreeDead_01", Vector3(-4.6, 0, -1.6), 0.6, 1.2)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_03", Vector3(1.6, 0, -1.4), 0.3, 1.4)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_01", Vector3(-3.4, 0, 1.9), 1.3, 1.2)
+		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(0.9, 0, 1.6), 0.5, 1.0)
+		Models.synty_prop(k, _lineup_props, "SM_PolygonCity_Veh_Car_Small_01", Vector3(3.6, 0, -1.8), -0.5, 1.0, 0.7)
+	_walker = _walkers[0]
 	_walker["root"].position = FOOT_PLAYER
 	_shadow(_walker["root"], Vector3(0.9, 0.02, 0.8))
 	_monster = Models.monster(k, _foot)

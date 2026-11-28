@@ -119,6 +119,140 @@ static func worker(k: Kit, parent: Node3D) -> Dictionary:
 	return {"root": root, "arm": arm}
 
 
+# --- Prova con un pacchetto esterno (Synty POLYGON Starter) ----------------
+# I file del pacchetto NON sono nel repository: la licenza non permette di
+# ridistribuirli. Se la cartella Assets/ manca, queste funzioni non fanno nulla.
+
+const SYNTY := "res://Assets/Synty/PolygonStarter/Prefabs/"
+
+
+static func synty_available() -> bool:
+	return ResourceLoader.exists(SYNTY + "Characters/SM_Character_Male_01.tscn")
+
+
+static func synty_prop(k: Kit, parent: Node3D, name: String, pos: Vector3, yaw: float = 0.0, size: float = 1.0,
+		grime: float = 0.4) -> Node3D:
+	var node: Node3D = load(SYNTY + name + ".tscn").instantiate()
+	parent.add_child(node)
+	node.position = pos
+	node.rotation.y = yaw
+	node.scale = Vector3.ONE * size
+	k.toonify(node, grime, 0.25, Color(0.95, 0.88, 0.8))
+	return node
+
+
+## Personaggio del pacchetto al posto del lavoratore. Con "reworked" viene
+## ritinto, sporcato e vestito con la nostra attrezzatura.
+static func synty_worker(k: Kit, parent: Node3D, reworked: bool) -> Dictionary:
+	var root := k.group(parent)
+	var model: Node3D = load(SYNTY + "Characters/SM_Character_Male_01.tscn").instantiate()
+	model.rotation.y = PI / 2.0
+	root.add_child(model)
+	var skeleton: Skeleton3D = model.get_node("Skeleton3D")
+	if reworked:
+		k.toonify(model, 0.55, 0.3, Color(1.25, 1.0, 0.7), Kit.RUST, 1.0)
+	else:
+		k.toonify(model, 0.0, 0.0, Color.WHITE, Kit.RUST, 1.0)
+	var gear := k.group(root, Vector3(0, 0.09, 0))
+	var pick := k.group(root)
+	# Piccone: lo stesso del nostro lavoratore.
+	k.lathe(pick, [Vector2(0.045, 0.0), Vector2(0.036, 0.5), Vector2(0.04, 1.0), Vector2(0.05, 1.06)], Vector3(0, -0.3, 0), Kit.WOOD, 0.3, Vector3.ZERO, 6)
+	k.loft(pick, [[Kit.rrect(0.14, 0.11, 0.03, 2), 0.7], [Kit.rrect(0.12, 0.1, 0.03, 2), 0.82]], Vector3.ZERO, Kit.IRON, 0.4)
+	for side: float in [-1.0, 1.0]:
+		k.tube(pick, arc(Vector3(side * 0.05, 0.77, 0), Vector3(side * 0.52, 0.56, 0), Vector3(side * 0.08, 0.16, 0), 6),
+			[0.055, 0.055, 0.05, 0.045, 0.035, 0.022, 0.008], Vector3.ZERO, Kit.STEEL, 0.5, 5)
+	if reworked:
+		_worker_gear(k, gear)
+	var result := {"root": root, "arm": k.group(root), "skeleton": skeleton, "pick": pick, "model": model}
+	synty_pose(result, 0.0)
+	return result
+
+
+## Posa di riposo di un osso nello spazio dello scheletro, calcolata risalendo
+## i genitori (la funzione del motore, in questa versione, lascia lo scheletro
+## in uno stato che ignora le pose impostate dopo).
+static func _global_rest(skeleton: Skeleton3D, bone: int) -> Transform3D:
+	var t := skeleton.get_bone_rest(bone)
+	var parent := skeleton.get_bone_parent(bone)
+	while parent >= 0:
+		t = skeleton.get_bone_rest(parent) * t
+		parent = skeleton.get_bone_parent(parent)
+	return t
+
+
+## Ruota un osso (a partire dalla posa di riposo) in modo che la direzione
+## "from" diventi "to". Restituisce la rotazione applicata.
+static func _aim_bone(skeleton: Skeleton3D, bone: String, from: Vector3, to: Vector3) -> Quaternion:
+	var i := skeleton.find_bone(bone)
+	var parent_rot := _global_rest(skeleton, skeleton.get_bone_parent(i)).basis.get_rotation_quaternion()
+	var rest := _global_rest(skeleton, i).basis.get_rotation_quaternion()
+	# La direzione di partenza vera è quella dell'osso a riposo verso il figlio.
+	for child in skeleton.get_bone_children(i):
+		from = _global_rest(skeleton, child).origin - _global_rest(skeleton, i).origin
+		break
+	var q := Quaternion(from.normalized(), to.normalized())
+	skeleton.set_bone_pose_rotation(i, parent_rot.inverse() * q * rest)
+	return q
+
+
+## Posa: braccio sinistro lungo il fianco, destro alzato col piccone.
+## "swing" va da 0 (fermo) a circa 2 (colpo).
+static func synty_pose(d: Dictionary, swing: float) -> void:
+	var skeleton: Skeleton3D = d["skeleton"]
+	_aim_bone(skeleton, "Shoulder_L", Vector3.RIGHT, Vector3(0.18, -1.0, 0.1))
+	var raised := Vector3(-0.3, 0.55, 0.75)
+	var struck := Vector3(-0.25, -0.5, 0.85)
+	var t := clampf(swing / 1.9, -0.3, 1.0)
+	var q := _aim_bone(skeleton, "Shoulder_R", Vector3.LEFT, raised.lerp(struck, t))
+	var shoulder := _global_rest(skeleton, skeleton.find_bone("Shoulder_R")).origin
+	var hand := shoulder + q * (_global_rest(skeleton, skeleton.find_bone("Hand_R")).origin - shoulder)
+	var model: Node3D = d["model"]
+	var pick: Node3D = d["pick"]
+	pick.position = model.transform * hand
+	pick.rotation = Vector3(0, 0, -0.35 - t * 1.3)
+
+
+## La nostra attrezzatura, da mettere addosso a un personaggio importato.
+static func _worker_gear(k: Kit, g: Node3D) -> void:
+	# Elmetto con falda, cresta e lampada.
+	k.lathe(g, [Vector2(0.215, 0.0), Vector2(0.22, 0.04), Vector2(0.2, 0.11), Vector2(0.13, 0.17), Vector2(0.04, 0.2)],
+		Vector3(0, 1.64, 0), Kit.YELLOW, 0.6, Vector3.ZERO, 12)
+	k.lathe(g, [Vector2(0.29, 0.0), Vector2(0.29, 0.025), Vector2(0.2, 0.04)], Vector3(0.03, 1.635, 0), Kit.YELLOW, 0.6, Vector3.ZERO, 12)
+	k.tube(g, arc(Vector3(-0.21, 1.68, 0), Vector3(0.21, 1.68, 0), Vector3(0, 0.34, 0), 6), 0.025, Vector3.ZERO, Kit.GOLD, 0.4, 4)
+	k.lathe(g, [Vector2(0.04, 0.0), Vector2(0.07, 0.03), Vector2(0.075, 0.09)], Vector3(0.18, 1.75, 0), Kit.IRON, 0.3, Vector3(0, 0, -PI / 2.0), 8)
+	k.lathe(g, [Vector2(0.06, 0.0), Vector2(0.06, 0.015)], Vector3(0.272, 1.75, 0), Kit.CREAM, 0.0, Vector3(0, 0, -PI / 2.0), 8, 1.0)
+	k.glow(g, Vector3(0.4, 1.75, 0), 0.8, Kit.LAMP, 0.5)
+	# Maschera con due filtri e occhiali.
+	k.blob(g, [[0.0, 0.1, 0.11, 0.0, 0.0], [0.08, 0.085, 0.1, 0.0, 0.0], [0.14, 0.05, 0.06, 0.0, 0.0]], Vector3(0.1, 1.5, 0),
+		Kit.IRON, 0.3, Vector3(0, 0, -PI / 2.0), 8)
+	for z: float in [-1.0, 1.0]:
+		k.lathe(g, [Vector2(0.04, 0.0), Vector2(0.065, 0.02), Vector2(0.065, 0.1), Vector2(0.05, 0.12)], Vector3(0.17, 1.46, z * 0.09),
+			Kit.STEEL_DARK, 0.4, Vector3(z * 1.1, 0, -0.9), 8)
+		k.lathe(g, [Vector2(0.065, 0.0), Vector2(0.065, 0.05), Vector2(0.05, 0.06)], Vector3(0.12, 1.6, z * 0.075), Kit.IRON, 0.0, Vector3(0, 0, -PI / 2.0), 8)
+		k.lathe(g, [Vector2(0.045, 0.0), Vector2(0.045, 0.015)], Vector3(0.175, 1.6, z * 0.075), Color("ffd070"), 0.0, Vector3(0, 0, -PI / 2.0), 8, 1.0)
+	# Sciarpa rossa.
+	k.lathe(g, [Vector2(0.15, 0.0), Vector2(0.19, 0.04), Vector2(0.18, 0.1), Vector2(0.13, 0.13)], Vector3(0, 1.36, 0),
+		Kit.CORAL, 0.3, Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
+	k.tube(g, PackedVector3Array([Vector3(-0.1, 1.42, -0.16), Vector3(-0.2, 1.3, -0.24), Vector3(-0.22, 1.1, -0.27), Vector3(-0.3, 0.94, -0.3)]),
+		[0.06, 0.07, 0.06, 0.03], Vector3.ZERO, Kit.CORAL, 0.3, 5, 0.0, Kit.RUST_DARK)
+	# Zaino, coperta, bombola e tubo.
+	k.loft(g, [[Kit.rrect(0.22, 0.36, 0.06), 0.9], [Kit.rrect(0.26, 0.4, 0.07), 1.2], [Kit.rrect(0.2, 0.36, 0.07), 1.36]],
+		Vector3(-0.26, 0, 0), Kit.RUST, 0.5, Vector3.ZERO, true, 0.0, Kit.RUST_DARK)
+	k.lathe(g, [Vector2(0.04, -0.24), Vector2(0.11, -0.2), Vector2(0.11, 0.2), Vector2(0.04, 0.24)], Vector3(-0.26, 1.46, 0),
+		Kit.CLOTH_DARK, 0.4, Kit.Z_AXIS, 8)
+	k.lathe(g, [Vector2(0.03, 0.0), Vector2(0.09, 0.05), Vector2(0.09, 0.44), Vector2(0.05, 0.5), Vector2(0.03, 0.56)],
+		Vector3(-0.43, 0.86, 0.1), Kit.YELLOW, 0.6, Vector3.ZERO, 8)
+	k.tube(g, PackedVector3Array([Vector3(-0.43, 1.42, 0.1), Vector3(-0.36, 1.56, 0.2), Vector3(-0.1, 1.5, 0.26), Vector3(0.12, 1.44, 0.18),
+		Vector3(0.19, 1.46, 0.08)]), 0.028, Vector3.ZERO, Kit.RUBBER, 0.0, 5)
+	# Cintura con borsa e ceppo alla caviglia.
+	k.blob(g, [[0.84, 0.2, 0.25, 0.0, 0.0], [0.92, 0.2, 0.25, 0.0, 0.0]], Vector3.ZERO, Kit.LEATHER, 0.2)
+	k.loft(g, [[Kit.rrect(0.13, 0.11, 0.03, 2), 0.66], [Kit.rrect(0.14, 0.12, 0.03, 2), 0.84]], Vector3(0.05, 0, 0.28), Kit.LEATHER.darkened(0.2), 0.3)
+	k.ring(g, 0.13, 0.035, Vector3(-0.02, 0.1, 0.12), Kit.IRON, Vector3.ZERO, 0.0, 0.4)
+	for i in 4:
+		k.ring(g, 0.05, 0.016, Vector3(-0.16 - i * 0.075, 0.06 - i * 0.03, 0.17 + i * 0.03), Kit.IRON,
+			Vector3(PI / 2.0, i * 1.2, 0) if i % 2 == 0 else Vector3(0, i * 1.2, 0))
+
+
 # --- Carrello --------------------------------------------------------------
 
 ## Ruote da rotaia tornite (con bordino, mozzo e razze), assi e balestre curve.
