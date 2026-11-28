@@ -43,6 +43,8 @@ const VEHICLES := {
 		"name": "ATSniffer42b",
 		"style": "Trasforma la velocità in scudo.",
 		"hp": 40,
+		## Velocità di partenza: la casella da cui comincia ogni scontro in corsa.
+		"start_speed": 4,
 		"cards": ["frenata", "frenata", "spinta_frenetica", "spinta_frenetica", "slancio_in_curva", "carica_euforica"],
 		"object": {
 			"rail": "Ogni volta che perdi velocità, ottieni il doppio in scudo.",
@@ -53,6 +55,7 @@ const VEHICLES := {
 		"name": "TurboDiesel69",
 		"style": "Trasforma la velocità in danni.",
 		"hp": 30,
+		"start_speed": 2,
 		"cards": ["sgasata_nera", "sgasata_nera", "schianto_in_derapata", "schianto_in_derapata",
 			"accelerata_appariscente", "inchiodata_emergenza"],
 		"object": {
@@ -90,3 +93,8 @@ static func deck(character: String, vehicle: String) -> Array[String]:
 ## Vita unica = vita del personaggio + vita del mezzo.
 static func max_hp(character: String, vehicle: String) -> int:
 	return int(CHARACTERS[character]["hp"]) + int(VEHICLES[vehicle]["hp"])
+
+
+## Velocità con cui il mezzo comincia uno scontro in corsa.
+static func start_speed(vehicle: String) -> int:
+	return int(VEHICLES[vehicle].get("start_speed", 0))

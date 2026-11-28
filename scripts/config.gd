@@ -100,7 +100,8 @@ const AMBIENCE_VOLUME := 0.45
 ## "rail": scontro in corsa sui binari, con la velocità.
 ## "foot": scontro a piedi contro un mostro, senza velocità.
 const ENEMIES := {
-	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS},
+	## "speed": velocità di partenza del nemico. Segnaposto.
+	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS, "speed": 3},
 	"foot": {
 		"name": "Creatura dello strato",
 		"hp": 70,

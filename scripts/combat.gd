@@ -93,7 +93,8 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	player_max_hp = Roster.max_hp(character, vehicle)
 	player_hp = player_max_hp if start_hp < 0 else clampi(start_hp, 1, player_max_hp)
 	player_block = 0
-	speed = clampi(bonus_speed, 0, Config.TRACK_CELLS - 1) if use_speed else 0
+	# Ogni mezzo parte dalla sua casella; il bonus di un evento si somma.
+	speed = clampi(Roster.start_speed(vehicle) + bonus_speed, 0, Config.TRACK_CELLS - 1) if use_speed else 0
 	player_lane = 0
 	enemy_lane = 1
 	strength = 0
@@ -101,7 +102,7 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	enemy_max_hp = enemy["hp"]
 	enemy_hp = enemy_max_hp
 	enemy_block = 0
-	enemy_speed = 0
+	enemy_speed = clampi(int(enemy.get("speed", 0)), 0, Config.TRACK_CELLS - 1) if use_speed else 0
 	enemy_fragile = 0
 	enemy_burn = 0
 	enemy_intent_index = 0
