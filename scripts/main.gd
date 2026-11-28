@@ -274,17 +274,8 @@ func _new_combat() -> void:
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
 	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
-	# La telecamera si sposta fra le inquadrature delle scenografie fatte per
-	# questo tipo di scontro, partendo da quella in uso.
-	var cameras: Array = []
-	if set_data.has("camera"):
-		cameras.append(set_data["camera"])
-	for name in WorkshopData.set_names():
-		var other := WorkshopData.load_set(name)
-		if name != scene_set and str(other.get("base", "")) == scenario and other.has("camera"):
-			cameras.append(other["camera"])
-	stage.tour = cameras
-	stage._tour_time = 0.0
+	# La telecamera si sposta fra le inquadrature della scenografia in uso.
+	stage.restart_tour()
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp

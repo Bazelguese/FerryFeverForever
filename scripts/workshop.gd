@@ -21,6 +21,7 @@ const Config := preload("res://scripts/config.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
 const UI := preload("res://scripts/ui.gd")
+const HudView := preload("res://scripts/hud_view.gd")
 const Palette := preload("res://scripts/palette.gd")
 
 signal closed
@@ -98,6 +99,10 @@ var set_tab := "oggetti"
 var prop_sel := -1
 var actor_sel := ""
 var add_type := 0
+## L'inquadratura scelta nella scheda CAMERA.
+var shot_sel := 0
+## Mostra sopra la scena gli ingombri dell'interfaccia dello scontro.
+var _frame_on := false
 var _dirty_set := false
 
 # Trascinamento nella scena.
@@ -331,6 +336,9 @@ func _step_back(from: Array, to: Array, undoing: bool) -> void:
 			stage.apply_set(doc)
 		if prop_sel >= _props().size():
 			prop_sel = -1
+		shot_sel = clampi(shot_sel, 0, _shots().size() - 1)
+		stage.shot_index = shot_sel
+		stage.apply_set(doc, false)
 	_say("ANNULLATO" if undoing else "RIPETUTO")
 	_rebuild()
 
@@ -363,6 +371,8 @@ func _show_model() -> void:
 	stage.set_scenario(str(frame[0]))
 	stage.segment = "Rettilineo"
 	# Senza arredo: il modello si vede pulito, con la sola luce del sole.
+	stage.shot_index = 0
+	stage.tour_preview = false
 	stage.apply_set({"base": str(frame[0]), "decor": false, "props": []})
 	stage.refresh_models()
 	var root: Node3D = _shown()["root"]
@@ -378,6 +388,10 @@ func _show_model() -> void:
 func _show_set() -> void:
 	prop_sel = -1
 	actor_sel = ""
+	shot_sel = 0
+	stage.shot_index = 0
+	stage.tour_preview = false
+	stage.tour_paused = false
 	if set_name != "":
 		_remember("set:" + set_name)
 	if set_name == "":
@@ -1115,6 +1129,7 @@ func _rename_set(text: String) -> void:
 
 
 func _set_set_tab(tab: String) -> void:
+	_stop_tour()
 	set_tab = tab
 	_rebuild()
 
@@ -1371,38 +1386,146 @@ func _actor_start(key: String) -> Vector3:
 
 # --- Telecamera ----------------------------------------------------------------
 
-func _cam_slider(label: String, key: String, lo: float, hi: float, start: float, degrees: bool) -> void:
-	var data := _sd()
+func _shots() -> Array:
+	return _sd()["shots"]
+
+
+## L'inquadratura su cui si sta lavorando.
+func _shot() -> Dictionary:
+	shot_sel = clampi(shot_sel, 0, _shots().size() - 1)
+	return _shots()[shot_sel]
+
+
+func _select_shot(index: int) -> void:
+	_stop_tour()
+	shot_sel = clampi(index, 0, _shots().size() - 1)
+	stage.shot_index = shot_sel
+	stage.apply_set(_sd(), false)
+	_rebuild()
+
+
+func _shot_slider(label: String, key: String, lo: float, hi: float, start: float, degrees: bool, step: float = 0.01,
+		decimals: int = 2) -> void:
 	var k := rad_to_deg(1.0) if degrees else 1.0
-	_slider(label, lo, hi, 1.0 if degrees else 0.01, start * k,
-		func() -> float: return float((data.get("camera", {}) as Dictionary).get(key, start)) * k,
+	_slider(label, lo, hi, 1.0 if degrees else step, start * k,
+		func() -> float: return float(_shot().get(key, start)) * k,
 		func(v: float) -> void:
-			if not data.has("camera"):
-				data["camera"] = {}
-			_put(data["camera"], key, v / k, start)
-			if (data["camera"] as Dictionary).is_empty():
-				data.erase("camera")
-			_touch_set(), 0 if degrees else 2)
+			_stop_tour(false)
+			_put(_shot(), key, v / k, start)
+			_touch_set(), 0 if degrees else decimals)
+
+
+func _shot_rows() -> Array:
+	var rows: Array = []
+	var shots := _shots()
+	for i in shots.size():
+		var shot: Dictionary = shots[i]
+		rows.append("%d  GIRA %d  INCLINA %d" % [i + 1, roundi(rad_to_deg(float(shot.get("yaw", Stage3D.CAM_YAW)))),
+			roundi(rad_to_deg(float(shot.get("pitch", Stage3D.CAM_PITCH))))])
+	return rows
 
 
 func _build_camera_tab() -> void:
-	_title("INQUADRATURA")
-	_cam_slider("GIRA", "yaw", -80, 80, Stage3D.CAM_YAW, true)
-	_cam_slider("INCLINA", "pitch", 8, 85, Stage3D.CAM_PITCH, true)
-	_cam_slider("DISTANZA", "zoom", 0.5, 2.0, 1.0, false)
-	_cam_slider("CENTRO X", "x", -8.0, 8.0, 0.0, false)
-	_cam_slider("CENTRO Y", "y", -4.0, 6.0, 0.0, false)
-	_buttons([["AZZERA", func() -> void:
-		_sd().erase("camera")
-		_touch_set()]])
-	if str(_sd()["base"]) == "rail":
-		_gap()
-		_title("TRATTO IN ANTEPRIMA", UI.CREAM)
-		_chooser(stage.segment, func(direction: int) -> void:
-			stage.segment = SEGMENTS[posmod(SEGMENTS.find(stage.segment) + direction, SEGMENTS.size())]
-			_rebuild())
-	_gap()
-	_note("VISTA PIENA (o il tasto Tab) toglie il pannello: la scena si vede come nello scontro.")
+	var data := _sd()
+	var list := Widgets.PickList.new()
+	list.position = Vector2(PX, _cy)
+	list.size = Vector2(PW, 3 * Widgets.PickList.ROW + 2.0)
+	list.items = _shot_rows()
+	list.selected = shot_sel
+	list.reveal(shot_sel)
+	list.picked.connect(_select_shot)
+	_panel.add_child(list)
+	_cy += list.size.y + 2.0
+	_buttons([["AGGIUNGI", _add_shot], ["TOGLI", _remove_shot], ["SU", _move_shot.bind(-1)], ["GIU", _move_shot.bind(1)]])
+	_shot_slider("GIRA", "yaw", -180, 180, Stage3D.CAM_YAW, true)
+	_shot_slider("INCLINA", "pitch", 5, 89, Stage3D.CAM_PITCH, true)
+	_shot_slider("DISTANZA", "zoom", 0.4, 2.5, 1.0, false)
+	_shot_slider("CENTRO X", "x", -8.0, 8.0, 0.0, false)
+	_shot_slider("CENTRO Y", "y", -4.0, 6.0, 0.0, false)
+	# Tempi del giro: quanto resta qui, e quanto impiega per la successiva
+	# (zero: stacco netto).
+	_shot_slider("FERMA", "hold", 0.0, 30.0, Stage3D.TOUR_HOLD, false, 0.5, 1)
+	_shot_slider("VIAGGIO", "move", 0.0, 30.0, Stage3D.TOUR_MOVE, false, 0.5, 1)
+	var giro := str(data.get("giro", "tondo"))
+	_buttons([["IN TONDO", _set_giro.bind("tondo"), giro != "tondo"], ["VA E VIENI", _set_giro.bind("va_e_vieni"), giro != "va_e_vieni"],
+		["FERMA", _set_giro.bind("fermo"), giro != "fermo"]])
+	_buttons([["FERMA LA PROVA" if stage.tour_preview else "PROVA IL GIRO", _toggle_tour],
+		["CORNICE: " + ("SI" if _frame_on else "NO"), func() -> void:
+			_frame_on = not _frame_on
+			_rebuild()]])
+	if stage.tour_length() > 0.0:
+		_slider("TEMPO", 0.0, stage.tour_length(), 0.1, 0.0,
+			func() -> float: return fposmod(stage._tour_time, maxf(0.1, stage.tour_length())) if stage.tour_preview else 0.0,
+			func(v: float) -> void:
+				stage.tour_preview = true
+				stage.tour_paused = true
+				stage._tour_time = v, 1)
+
+
+## Una nuova inquadratura, uguale a quella scelta, subito dopo di lei.
+func _add_shot() -> void:
+	_stop_tour()
+	_shots().insert(shot_sel + 1, _shot().duplicate(true))
+	shot_sel += 1
+	stage.shot_index = shot_sel
+	_touch_set()
+	_rebuild()
+
+
+func _remove_shot() -> void:
+	if _shots().size() <= 1:
+		_say("NE SERVE ALMENO UNA")
+		return
+	_stop_tour()
+	_shots().remove_at(shot_sel)
+	shot_sel = mini(shot_sel, _shots().size() - 1)
+	stage.shot_index = shot_sel
+	_touch_set()
+	_rebuild()
+
+
+func _move_shot(direction: int) -> void:
+	var to := shot_sel + direction
+	if to < 0 or to >= _shots().size():
+		return
+	_stop_tour()
+	var shots := _shots()
+	var moved: Dictionary = shots[shot_sel]
+	shots[shot_sel] = shots[to]
+	shots[to] = moved
+	shot_sel = to
+	stage.shot_index = shot_sel
+	_touch_set()
+	_rebuild()
+
+
+func _set_giro(value: String) -> void:
+	_sd()["giro"] = value
+	_touch_set()
+	_rebuild()
+
+
+func _toggle_tour() -> void:
+	if stage.tour_preview:
+		_stop_tour()
+	elif stage.tour_length() <= 0.0:
+		_say("SERVONO DUE INQUADRATURE")
+		return
+	else:
+		stage.tour_preview = true
+		stage.tour_paused = false
+		stage.restart_tour()
+	_rebuild()
+
+
+## Ferma la prova del giro e torna sull'inquadratura scelta.
+func _stop_tour(refresh: bool = true) -> void:
+	if not stage.tour_preview:
+		return
+	stage.tour_preview = false
+	stage.tour_paused = false
+	if refresh and set_name != "":
+		stage.apply_set(_sd(), false)
 
 
 # --- Luce ----------------------------------------------------------------------
@@ -1429,7 +1552,11 @@ func _build_light_tab() -> void:
 		data["decor"] = not decor
 		_touch_set()
 		_rebuild()]])
-	_note("Senza arredo di base restano pavimento e binario: il resto lo metti tu con gli oggetti.")
+	if str(data["base"]) == "rail":
+		_title("TRATTO IN ANTEPRIMA", UI.CREAM)
+		_chooser(stage.segment, func(direction: int) -> void:
+			stage.segment = SEGMENTS[posmod(SEGMENTS.find(stage.segment) + direction, SEGMENTS.size())]
+			_rebuild())
 
 
 # === Uscita ==================================================================
@@ -1517,7 +1644,9 @@ func _on_scene_input(event: InputEvent) -> void:
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			_wheel(1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0, event.shift_pressed)
 	elif event is InputEventMouseMotion:
-		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			_pan(event.relative)
+		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 			_turn(event.relative)
 		elif event.button_mask & MOUSE_BUTTON_MASK_LEFT and _drag != "":
 			_move(event.position, event.relative, event.shift_pressed)
@@ -1645,9 +1774,32 @@ func _turn(relative: Vector2) -> void:
 	if mode == "models":
 		stage.edit_yaw -= relative.x * 0.012
 		stage.edit_pitch = clampf(stage.edit_pitch + relative.y * 0.008, 0.05, 1.45)
-	elif prop_sel >= 0:
+	elif set_name == "":
+		return
+	elif prop_sel >= 0 and set_tab != "camera":
 		var spec: Dictionary = _props()[prop_sel]
 		spec["yaw"] = snappedf(wrapf(float(spec.get("yaw", 0.0)) + relative.x * 0.03, -PI, PI), 0.001)
+		_touch_set()
+	else:
+		# Niente oggetto scelto: il tasto destro gira e inclina l'inquadratura.
+		_stop_tour(false)
+		var shot := _shot()
+		_put(shot, "yaw", wrapf(float(shot.get("yaw", Stage3D.CAM_YAW)) - relative.x * 0.01, -PI, PI), Stage3D.CAM_YAW)
+		_put(shot, "pitch", clampf(float(shot.get("pitch", Stage3D.CAM_PITCH)) + relative.y * 0.008, deg_to_rad(5), deg_to_rad(89)),
+			Stage3D.CAM_PITCH)
+		_touch_set()
+
+
+## Tasto centrale: sposta il centro dell'inquadratura (nei modelli, il punto guardato).
+func _pan(relative: Vector2) -> void:
+	var world := (-stage.camera.global_basis.x * relative.x + stage.camera.global_basis.y * relative.y) * _texel()
+	if mode == "models":
+		stage.edit_focus += world
+	elif set_name != "":
+		_stop_tour(false)
+		var shot := _shot()
+		_put(shot, "x", clampf(float(shot.get("x", 0.0)) + world.x, -8.0, 8.0), 0.0)
+		_put(shot, "y", clampf(float(shot.get("y", 0.0)) + world.y, -4.0, 6.0), 0.0)
 		_touch_set()
 
 
@@ -1658,9 +1810,17 @@ func _wheel(direction: float, shift: bool) -> void:
 			_part_set(part_sel, "scale", _part_get(part_sel, "scale") * factor)
 		else:
 			stage.edit_size = clampf(stage.edit_size / factor, 0.8, 16.0)
-	elif prop_sel >= 0:
+	elif set_name == "":
+		return
+	elif prop_sel >= 0 and set_tab != "camera":
 		var spec: Dictionary = _props()[prop_sel]
 		spec["scale"] = Data.arr((Data.vec(spec.get("scale"), Vector3.ONE) * factor).clampf(0.1, 12.0))
+		_touch_set()
+	else:
+		# Niente oggetto scelto: la rotella avvicina e allontana l'inquadratura.
+		_stop_tour(false)
+		var shot := _shot()
+		_put(shot, "zoom", clampf(float(shot.get("zoom", 1.0)) / factor, 0.4, 2.5), 1.0)
 		_touch_set()
 
 
@@ -1674,6 +1834,8 @@ func _draw_overlay() -> void:
 		return
 	if set_name == "":
 		return
+	if _frame_on:
+		_draw_combat_frame()
 	var props := _props()
 	for i in mini(props.size(), stage.set_holders.size()):
 		var holder: Node3D = stage.set_holders[i][0]
@@ -1693,6 +1855,32 @@ func _draw_overlay() -> void:
 			for x: float in [-9.0, 6.0]:
 				_overlay.draw_rect(Rect2(at + Vector2(x, 0), Vector2(4, 1)), UI.YELLOW)
 			_overlay.draw_rect(Rect2(at + Vector2(0, -4), Vector2(1, 9)), UI.YELLOW)
+
+
+## Gli ingombri dell'interfaccia dello scontro, per capire cosa resterà coperto.
+## Le misure ricalcano hud_view.gd e main.gd: se là cambiano, vanno riviste.
+func _draw_combat_frame() -> void:
+	var shift := stage.view_shift.round()
+	var rail := stage.scenario == "rail"
+	var zones: Array = [["CARTE", Rect2(126, 212, 262, 58)], ["PLANCIA", HudView.BOARD], ["ENERGIA", Rect2(39, 250, 88, 16)],
+		["TURNO", Rect2(4, 3, 70, 15)]]
+	if rail:
+		zones.append(["PERCORSO", Rect2(78, 3, 300, 30)])
+		zones.append(["TACHIMETRO", Rect2(HudView.DIAL - Vector2(27, 27), Vector2(55, 55))])
+	# Vita del giocatore, e nome, vita e intenzione del nemico: seguono i modelli.
+	var player := stage.screen_position(stage.player_anchor()).round()
+	zones.append(["VITA", Rect2(player - shift - Vector2(HudView.BAR_W / 2.0 + 1, 2), Vector2(HudView.BAR_W + 26, 7))])
+	var enemy := stage.screen_position(stage.enemy_anchor()).round() - shift
+	enemy = Vector2(clampf(enemy.x, 52.0, 428.0), maxf(enemy.y, 64.0))
+	zones.append(["NEMICO", Rect2(enemy - Vector2(48, 30), Vector2(108, 38))])
+	for zone: Array in zones:
+		var rect := Rect2((zone[1] as Rect2).position + shift, (zone[1] as Rect2).size)
+		_overlay.draw_rect(rect, Color(UI.NAVY, 0.55))
+		_frame(rect, UI.CORAL)
+		UI.text(_overlay, UI.small(), Rect2(rect.position + Vector2(2, 0), Vector2(rect.size.x - 2, 8)), str(zone[0]), UI.SMALL,
+			UI.CORAL, HORIZONTAL_ALIGNMENT_LEFT)
+	# Il bordo dello schermo di gioco.
+	_frame(Rect2(shift, UI.SCREEN), UI.CREAM)
 
 
 ## Il contorno di un pezzo: gli otto spigoli della sua scatola, a pixel interi.
