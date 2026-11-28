@@ -200,7 +200,7 @@ func _draw() -> void:
 	_draw_corner_right()
 	draw_set_transform(Vector2.ZERO)
 	if not combat.summons.is_empty():
-		_small(6, summons_top(), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.AMBER)
+		_small(summons_left(), summons_top(), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.AMBER)
 	_draw_banner()
 
 
@@ -226,7 +226,12 @@ func _mono(x: float, y: float, value: String, color: Color, font_size: int = UI.
 
 ## Dove comincia l'elenco delle evocazioni, a sinistra.
 func summons_top() -> float:
-	return 70.0 if combat != null and combat.use_speed else 40.0
+	return 24.0 if combat != null and combat.use_speed else 40.0
+
+
+## In corsa a sinistra c'è il percorso: le evocazioni gli stanno accanto.
+func summons_left() -> float:
+	return ROUTE.end.x + 4.0 if combat != null and combat.use_speed else 6.0
 
 
 ## Cornice rossa a retinatura lungo i bordi dello schermo.
@@ -252,24 +257,42 @@ func _draw_top() -> void:
 	if not combat.use_speed:
 		_small(turn.end.x + 6.0, 6, "SCONTRO A PIEDI", UI.DIM)
 		return
-	# Il percorso: una striscia di binario divisa in tratti. Quello in cui
-	# sei è grande, a sinistra; gli altri arrivano da destra. Ogni tratto
-	# dice il suo nome e la velocità massima consentita.
-	var panel := Rect2(78, 3, 300, 30)
-	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
+	_draw_route()
+
+
+## Il percorso, in verticale a sinistra: si corre verso l'alto.
+## A sinistra i tratti in arrivo, uno sopra l'altro: quello in cui sei è in
+## basso, i prossimi scendono dall'alto. A destra i binari affiancati: una
+## colonna di caselle per binario, e chi ha più velocità sta più in alto.
+## Le caselle oltre il limite del tratto fanno danno a fine turno; chi viene
+## spinto oltre il fondo prende danno.
+const ROUTE := Rect2(4, 21, 78, 170)
+const CELL_H := 14.0
+const TILE_H := 28.0
+
+func _draw_route() -> void:
 	var small := UI.small()
-	# Al cambio di turno i tratti scorrono di un posto verso sinistra.
-	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, false)) * 54.0)
-	var x := panel.position.x + 3.0 + slide
+	var panel := ROUTE
+	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
+	var cells := Config.TRACK_CELLS
+	var top := panel.position.y + 14.0
+	var bottom := top + cells * CELL_H
+	var limit: int = combat.current_segment()["limit"]
+	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 2, 40, 9), "PERCORSO", UI.SMALL, UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, small, Rect2(panel.position.x + 44, panel.position.y + 2, 32, 9), "DAVANTI", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(self, small, Rect2(panel.position.x + 44, bottom + 3.0, 32, 9), "DIETRO", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	# I tratti: al cambio di turno scendono di un posto.
+	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, false)) * TILE_H)
+	var tile_w := 40.0
 	for k in 5:
 		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
-		var limit: int = segment["limit"]
+		var seg_limit: int = segment["limit"]
 		var current := k == 0
-		var w := 78.0 if current else 51.0
-		var tile := Rect2(x, panel.position.y + 3.0, w, 18.0)
-		# Quello che esce dal pannello a destra non si disegna.
-		if tile.end.x > panel.end.x - 2.0:
-			break
+		var tile := Rect2(panel.position.x + 3.0, bottom - (k + 1) * TILE_H + 2.0 - slide, tile_w, TILE_H - 2.0)
+		# Quello che esce dal pannello in alto non si disegna.
+		if tile.position.y < top - 1.0:
+			continue
 		var over := current and combat.overspeed_damage() > 0
 		if current:
 			var pulse := 0.5 + 0.5 * sin(time * 4.0)
@@ -277,78 +300,50 @@ func _draw_top() -> void:
 			UI.frame_box(self, tile, UI.RED if over else UI.AMBER, Color(0, 0, 0, 0))
 		else:
 			UI.frame_box(self, tile, UI.FAINT, Color(0, 0, 0, 0))
-		# Riga sopra: quando ci arrivi. Riga sotto: il nome del tratto.
-		UI.text(self, small, Rect2(tile.position.x + 4, tile.position.y, 40, 9), "SEI QUI" if current else "TRA %d" % k, UI.SMALL,
+		UI.text(self, small, Rect2(tile.position.x + 3, tile.position.y + 1, 26, 9), "SEI QUI" if current else "TRA %d" % k, UI.SMALL,
 			UI.AMBER if current else UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
-		UI.text(self, small, Rect2(tile.position.x + 4, tile.position.y + 8, w - 6, 9), str(segment["name"]).to_upper(), UI.SMALL,
+		var label := str(segment["name"]).to_upper()
+		if UI.width(small, label, UI.SMALL) > tile_w - 5.0:
+			label = label.substr(0, 8) + "."
+		UI.text(self, small, Rect2(tile.position.x + 3, tile.position.y + 15, tile_w - 4, 9), label, UI.SMALL,
 			UI.BONE if current else UI.DIM, HORIZONTAL_ALIGNMENT_LEFT)
 		# Cartello del limite: disco rosso col numero, come sulla strada.
-		var sign := Vector2(tile.end.x - 7.0, tile.position.y + 6.0)
-		if limit >= 0:
+		var sign := Vector2(tile.end.x - 7.0, tile.position.y + 7.0)
+		if seg_limit >= 0:
 			var blink := over and fmod(time, 0.5) < 0.25
 			_disc(sign, 5, UI.BONE if blink else UI.RED)
 			_disc(sign, 3, UI.RED if blink else UI.BONE)
-			UI.text(self, small, Rect2(sign.x - 6, sign.y - 5, 13, 9), str(limit), UI.SMALL, UI.BLACK)
+			UI.text(self, small, Rect2(sign.x - 6, sign.y - 5, 13, 9), str(seg_limit), UI.SMALL, UI.BLACK)
 		else:
 			draw_rect(Rect2(sign.x - 3, sign.y, 7, 1), UI.FAINT)
-		x += w + 3.0
-	# Il binario sotto i tratti: le traversine scorrono più in fretta se corri.
-	var rail_y := panel.end.y - 6.0
-	draw_rect(Rect2(panel.position.x + 3, rail_y, panel.size.x - 6, 1), UI.DIM)
-	draw_rect(Rect2(panel.position.x + 3, rail_y + 3, panel.size.x - 6, 1), UI.DIM)
-	var shift := fmod(_scroll, 8.0)
-	var sx := panel.end.x - 4.0 - shift
-	while sx > panel.position.x + 3.0:
-		draw_rect(Rect2(roundf(sx), rail_y - 1, 2, 6), UI.FAINT)
-		sx -= 8.0
-	_draw_lanes()
-	# Il tuo mezzo sul binario, sotto il tratto in cui sei.
-	# Sobbalza sulle traversine, e fa un salto quando cambia tratto.
-	var hop := roundf(sin(_track_slide * PI) * 4.0) + (1.0 if fmod(_scroll, 16.0) < 2.0 else 0.0)
-	var cart := Vector2(panel.position.x + 42.0, rail_y - hop)
-	draw_rect(Rect2(cart.x - 5, cart.y - 3, 11, 4), UI.AMBER)
-	draw_rect(Rect2(cart.x - 4, cart.y + 1, 2, 2), UI.BONE)
-	draw_rect(Rect2(cart.x + 3, cart.y + 1, 2, 2), UI.BONE)
 
-
-## I binari affiancati: una fila di caselle per binario. Chi ha più velocità
-## sta più a destra. Le caselle oltre il limite del tratto fanno danno a fine
-## turno; chi viene spinto oltre il bordo sinistro prende danno.
-const LANES_PANEL := Rect2(78, 35, 300, 31)
-
-func _draw_lanes() -> void:
-	var small := UI.small()
-	var panel := LANES_PANEL
-	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
-	var cells := Config.TRACK_CELLS
-	var cell_w := 24.0
-	var left := panel.position.x + 54.0
-	var limit: int = combat.current_segment()["limit"]
-	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 2, 48, 9), "BINARI", UI.SMALL, UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 11, 48, 9), "DIETRO <", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 20, 48, 9), "> DAVANTI", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
+	# I binari: due colonne di caselle. Le traversine scorrono verso il basso,
+	# più in fretta se corri.
+	var lane_w := 15.0
+	var lanes_left := panel.position.x + 46.0
+	var shift := fmod(_scroll, 7.0)
 	for lane in Config.LANES:
-		var y := panel.position.y + 3.0 + lane * 13.0
+		var x := lanes_left + lane * (lane_w + 1.0)
+		var sy := top + shift
+		while sy < bottom - 1.0:
+			draw_rect(Rect2(x + 2.0, roundf(sy), lane_w - 4.0, 1), Color(UI.FAINT, 0.5))
+			sy += 7.0
 		for i in cells:
-			var cell := Rect2(left + i * cell_w, y, cell_w - 2.0, 11.0)
+			var cell := Rect2(x, bottom - (i + 1) * CELL_H, lane_w, CELL_H - 1.0)
 			var danger := limit >= 0 and i > limit
 			if danger:
-				var blink := 0.16 + 0.08 * sin(time * 4.0 + i)
-				draw_rect(cell, Color(UI.RED, blink))
+				draw_rect(cell, Color(UI.RED, 0.16 + 0.08 * sin(time * 4.0 + i)))
 			UI.frame_box(self, cell, UI.RED if danger else UI.FAINT, Color(0, 0, 0, 0))
-			if lane == 0:
-				UI.text(self, small, Rect2(cell.position.x, y + 1.0, cell.size.x, 9), str(i), UI.SMALL,
-					Color(UI.RED if danger else UI.FAINT, 0.7))
 	# Le due pedine: tu in ambra, il nemico in rosso.
-	_lane_token(left, cell_w, panel.position.y, combat.player_lane, combat.speed, UI.AMBER, "TU")
+	_lane_token(lanes_left, lane_w, bottom, combat.player_lane, combat.speed, UI.AMBER, "TU")
 	if combat.enemy_hp > 0:
-		_lane_token(left, cell_w, panel.position.y, combat.enemy_lane, combat.enemy_speed, UI.RED, "LUI")
+		_lane_token(lanes_left, lane_w, bottom, combat.enemy_lane, combat.enemy_speed, UI.RED, "LUI")
 
 
-func _lane_token(left: float, cell_w: float, top: float, lane: int, cell: int, color: Color, label: String) -> void:
-	var rect := Rect2(left + cell * cell_w + 1.0, top + 4.0 + lane * 13.0, cell_w - 4.0, 9.0)
+func _lane_token(left: float, lane_w: float, bottom: float, lane: int, cell: int, color: Color, label: String) -> void:
+	var rect := Rect2(left + lane * (lane_w + 1.0) + 1.0, bottom - (cell + 1) * CELL_H + 1.0, lane_w - 2.0, CELL_H - 3.0)
 	draw_rect(rect, color)
-	UI.text(self, UI.small(), Rect2(rect.position.x, rect.position.y, rect.size.x, 9), label, UI.SMALL, UI.BLACK)
+	UI.text(self, UI.small(), Rect2(rect.position.x - 2.0, rect.position.y + 1.0, rect.size.x + 4.0, 9), label, UI.SMALL, UI.BLACK)
 
 
 func _disc(center: Vector2, radius: int, color: Color) -> void:

@@ -142,9 +142,9 @@ func _build() -> void:
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
 	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
-	lane_button = LineButton.create("CAMBIA BINARIO (%d)" % Config.SWITCH_COST, UI.SMALL)
-	lane_button.position = Vector2(HudView.LANES_PANEL.end.x + 4.0, HudView.LANES_PANEL.position.y + 9.0)
-	lane_button.size = Vector2(92, 13)
+	lane_button = LineButton.create("CAMBIA BINARIO", UI.SMALL)
+	lane_button.position = Vector2(HudView.ROUTE.position.x, HudView.ROUTE.end.y + 2.0)
+	lane_button.size = Vector2(HudView.ROUTE.size.x, 13)
 	lane_button.pressed.connect(func() -> void: combat.switch_lane())
 	add_child(lane_button)
 	_build_piles()
@@ -330,15 +330,17 @@ func _process(delta: float) -> void:
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
+	var point := stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
+	# In corsa a sinistra c'è il percorso: la barra della vita gli sta accanto.
+	if scenario == "rail":
+		point.x = maxf(point.x, HudView.ROUTE.end.x + HudView.BAR_W / 2.0 + 6.0)
+	return point
 
 
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
 	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	# In corsa sotto il percorso c'è anche il pannello dei binari.
-	var top := HudView.LANES_PANEL.end.y + 30.0 if scenario == "rail" else 64.0
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, top))
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 40.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -380,7 +382,7 @@ func _rebuild_summons() -> void:
 			button.fill_color = UI.CORAL
 			button.muted = false
 			button.disabled = false
-		button.position = Vector2(6, hud.summons_top() + 10.0 + i * 13)
+		button.position = Vector2(hud.summons_left(), hud.summons_top() + 10.0 + i * 13)
 		button.size = Vector2(80, 12)
 		var lines: Array[String] = ["Ogni turno:"]
 		lines.append_array(CardDB.effect_lines(summon["effects"]))
@@ -408,7 +410,8 @@ func _rebuild_objects() -> void:
 		var unit := Roster.get_unit(ids[i])
 		var button: PlateButton = LineButton.create("", UI.SMALL)
 		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
-		button.position = Vector2(4 + i * 19, 21)
+		# In alto a destra; sotto i pulsanti di prova, quando ci sono.
+		button.position = Vector2(UI.SCREEN.x - 23.0 - i * 19, 4.0 if embedded else 19.0)
 		button.size = Vector2(17, 14)
 		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
@@ -566,7 +569,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 	if face.get("consume", false):
 		_float_text(Vector2(240, 150), "Consumata", UI.CORAL, false)
 	if face.has("summon"):
-		_float_text(Vector2(46, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
+		_float_text(Vector2(hud.summons_left() + 40.0, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
 			"damage", "damage_per_consumed", "block_to_damage":
