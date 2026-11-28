@@ -104,6 +104,20 @@ var _dirty_set := false
 var _drag := ""
 var _drag_offset := Vector3.ZERO
 
+# Annulla e ripeti. Ogni passo è una copia di un "documento" (i ritocchi di un
+# modello o una scenografia) com'era prima di un gesto: {"doc", "data"}.
+# Un trascinamento intero, o una raffica di scatti di rotella, è un passo solo.
+const UNDO_LIMIT := 100
+var _undo: Array = []
+var _redo: Array = []
+## Com'era ogni documento all'ultimo passo chiuso.
+var _snaps := {}
+## Documenti toccati dal gesto in corso, e da quanto non vengono toccati.
+var _touched := {}
+var _quiet := 0.0
+var _undo_button: PlateButton
+var _redo_button: PlateButton
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -175,11 +189,23 @@ func _process(delta: float) -> void:
 			_bar_back.queue_redraw()
 	if mode == "models":
 		stage.scroll += stage.speed_visual * delta * 4.0
+	_quiet += delta
+	if not _touched.is_empty() and _quiet > 0.35 and Input.get_mouse_button_mask() == 0:
+		_close_step()
 	_overlay.queue_redraw()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.pressed or event.echo:
+		return
+	if event.ctrl_pressed or event.meta_pressed:
+		if event.keycode == KEY_Z and not event.shift_pressed:
+			undo()
+		elif event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed):
+			redo()
+		else:
+			return
+		accept_event()
 		return
 	match event.keycode:
 		KEY_TAB:
@@ -201,6 +227,112 @@ func _say(text: String) -> void:
 	_status_time = 3.0
 	if _bar_back != null:
 		_bar_back.queue_redraw()
+
+
+# === Annulla e ripeti ========================================================
+
+func _doc(key: String) -> Dictionary:
+	var name := key.get_slice(":", 1)
+	return Data.model(name) if key.begins_with("model:") else Data.load_set(name)
+
+
+## Ricorda com'è un documento adesso, se non lo si conosce già.
+func _remember(key: String) -> void:
+	if not _snaps.has(key):
+		_snaps[key] = _doc(key).duplicate(true)
+
+
+## Dimentica la storia di un documento (eliminato, rinominato, riletto dal file).
+func _forget(key: String) -> void:
+	_snaps.erase(key)
+	_touched.erase(key)
+	_undo = _undo.filter(func(step: Dictionary) -> bool: return step["doc"] != key)
+	_redo = _redo.filter(func(step: Dictionary) -> bool: return step["doc"] != key)
+	_sync_undo_buttons()
+
+
+## Un documento è appena cambiato: il passo si chiude quando il gesto finisce.
+func _touch_doc(key: String) -> void:
+	_remember(key)
+	_touched[key] = true
+	_quiet = 0.0
+
+
+## Chiude il gesto in corso: ciò che è cambiato diventa un passo da annullare.
+func _close_step() -> void:
+	for key: String in _touched:
+		var now := _doc(key)
+		var before: Dictionary = _snaps.get(key, {})
+		if JSON.stringify(now) != JSON.stringify(before):
+			_undo.append({"doc": key, "data": before})
+			if _undo.size() > UNDO_LIMIT:
+				_undo.pop_front()
+			_redo.clear()
+			_snaps[key] = now.duplicate(true)
+	_touched.clear()
+	_sync_undo_buttons()
+
+
+func _sync_undo_buttons() -> void:
+	if is_instance_valid(_undo_button):
+		_undo_button.disabled = _undo.is_empty() and _touched.is_empty()
+	if is_instance_valid(_redo_button):
+		_redo_button.disabled = _redo.is_empty()
+
+
+func undo() -> void:
+	_close_step()
+	_step_back(_undo, _redo, true)
+
+
+func redo() -> void:
+	_close_step()
+	_step_back(_redo, _undo, false)
+
+
+## Riporta un documento a uno stato messo da parte, e mette da parte quello
+## attuale sull'altra pila. Se serve, cambia banco per mostrare cosa è cambiato.
+func _step_back(from: Array, to: Array, undoing: bool) -> void:
+	if _confirm.visible:
+		return
+	if from.is_empty():
+		_say("NIENTE DA " + ("ANNULLARE" if undoing else "RIPETERE"))
+		return
+	var step: Dictionary = from.pop_back()
+	var key := str(step["doc"])
+	var doc := _doc(key)
+	to.append({"doc": key, "data": doc.duplicate(true)})
+	doc.clear()
+	doc.merge((step["data"] as Dictionary).duplicate(true))
+	_snaps[key] = doc.duplicate(true)
+	var name := key.get_slice(":", 1)
+	_drag = ""
+	if key.begins_with("model:"):
+		_dirty_models[name] = true
+		if mode != "models" or model_id != name:
+			mode = "models"
+			model_id = name
+			stage.edit_view = true
+			_show_model()
+		else:
+			stage.refresh_models()
+		if part_sel >= _parts().size() + _added().size():
+			part_sel = -1
+	else:
+		_dirty_set = true
+		if mode != "sets" or set_name != name:
+			_leave_set()
+			mode = "sets"
+			set_name = name
+			stage.edit_view = false
+			_show_set()
+		else:
+			stage.set_scenario(str(doc["base"]))
+			stage.apply_set(doc)
+		if prop_sel >= _props().size():
+			prop_sel = -1
+	_say("ANNULLATO" if undoing else "RIPETUTO")
+	_rebuild()
 
 
 # === Banchi ==================================================================
@@ -240,11 +372,14 @@ func _show_model() -> void:
 	stage.edit_pitch = 0.42
 	part_sel = -1
 	color_sel = -1
+	_remember("model:" + model_id)
 
 
 func _show_set() -> void:
 	prop_sel = -1
 	actor_sel = ""
+	if set_name != "":
+		_remember("set:" + set_name)
 	if set_name == "":
 		stage.set_scenario("rail")
 		stage.apply_set({})
@@ -296,7 +431,7 @@ func _rebuild_bar() -> void:
 		back.draw_rect(Rect2(0, BAR_H - 1, UI.SCREEN.x, 1), UI.GOLD)
 		UI.text(back, UI.medium(), Rect2(5, -1, 60, BAR_H), "OFFICINA", UI.MEDIUM, UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
 		var text := _status if _status != "" else _hint
-		UI.text(back, UI.small(), Rect2(196, 0, 166, BAR_H - 1), text, UI.SMALL, UI.TEAL if _status != "" else UI.STEEL,
+		UI.text(back, UI.small(), Rect2(194, 0, 110, BAR_H - 1), text, UI.SMALL, UI.TEAL if _status != "" else UI.STEEL,
 			HORIZONTAL_ALIGNMENT_LEFT))
 	_bar.add_child(back)
 	_bar_back = back
@@ -304,9 +439,12 @@ func _rebuild_bar() -> void:
 	models.muted = mode != "models"
 	var sets := _button(_bar, "SCENOGRAFIE", Rect2(120, 2, 70, BTN), _enter_mode.bind("sets"))
 	sets.muted = mode != "sets"
-	_button(_bar, "PANNELLO" if _panel_hidden else "VISTA PIENA", Rect2(366, 2, 62, BTN), _toggle_panel)
-	_button(_bar, "ESCI", Rect2(432, 2, 44, BTN), _ask_exit)
-	_hint = "SIN SPOSTA  DES GIRA  ROTELLA " + ("ZOOM" if mode == "models" else "SCALA")
+	_undo_button = _button(_bar, "ANNULLA", Rect2(306, 2, 40, BTN), undo)
+	_redo_button = _button(_bar, "RIPETI", Rect2(348, 2, 34, BTN), redo)
+	_sync_undo_buttons()
+	_button(_bar, "PANNELLO" if _panel_hidden else "VISTA PIENA", Rect2(386, 2, 56, BTN), _toggle_panel)
+	_button(_bar, "ESCI", Rect2(446, 2, 30, BTN), _ask_exit)
+	_hint = "CTRL+Z ANNULLA  CTRL+Y RIPETI"
 
 
 func _button(layer: Control, text: String, rect: Rect2, action: Callable) -> PlateButton:
@@ -452,6 +590,7 @@ func _kind() -> String:
 func _touch_model() -> void:
 	_dirty_models[model_id] = true
 	_mark_dirty()
+	_touch_doc("model:" + model_id)
 	stage.refresh_models()
 
 
@@ -490,7 +629,7 @@ func _build_models_panel() -> void:
 		"pose":
 			_build_pose_tab()
 	_cy = PANEL.end.y - BTN - 4.0
-	_save_button = _buttons([["SALVA", _save_models], ["ANNULLA", _revert_model]])[0]
+	_save_button = _buttons([["SALVA", _save_models], ["RICARICA", _revert_model]])[0]
 	if not _dirty_models.is_empty():
 		_mark_dirty()
 
@@ -501,7 +640,7 @@ func _save_models() -> void:
 		ok = Data.save_model(id) and ok
 	if ok:
 		_dirty_models.clear()
-		_say("SALVATO NELLA " + Data.save_place())
+		_say("SALVATO")
 	else:
 		_say("NON RIESCO A SALVARE")
 	_rebuild()
@@ -514,7 +653,9 @@ func _revert_model() -> void:
 	part_sel = -1
 	color_sel = -1
 	stage.refresh_models()
-	_say("MODIFICHE ANNULLATE")
+	_forget("model:" + model_id)
+	_remember("model:" + model_id)
+	_say("RILETTO DAL FILE")
 	_rebuild()
 
 
@@ -892,6 +1033,7 @@ func _props() -> Array:
 func _touch_set(rebuild: bool = false) -> void:
 	_dirty_set = true
 	_mark_dirty()
+	_touch_doc("set:" + set_name)
 	stage.apply_set(_sd(), rebuild)
 
 
@@ -918,7 +1060,7 @@ func _new_set(base: String) -> void:
 	set_name = Data.free_name("binari" if base == "rail" else "sala")
 	Data.save_set(set_name, Data.empty_set(base))
 	_show_set()
-	_say("NUOVA SCENOGRAFIA: " + set_name.to_upper())
+	_say("NUOVA: " + set_name.to_upper())
 	_rebuild()
 
 
@@ -934,6 +1076,7 @@ func _copy_set() -> void:
 
 
 func _delete_set() -> void:
+	_forget("set:" + set_name)
 	Data.delete_set(set_name)
 	_dirty_set = false
 	set_name = "" if Data.set_names().is_empty() else Data.set_names()[0]
@@ -947,7 +1090,7 @@ func _save_set() -> void:
 		return
 	if Data.save_set(set_name, _sd()):
 		_dirty_set = false
-		_say("SALVATO NELLA " + Data.save_place())
+		_say("SALVATO")
 	else:
 		_say("NON RIESCO A SALVARE")
 	_rebuild()
@@ -962,8 +1105,10 @@ func _rename_set(text: String) -> void:
 		_say("NOME GIA' USATO")
 		_rebuild()
 		return
+	_forget("set:" + set_name)
 	Data.rename_set(set_name, wanted)
 	set_name = wanted
+	_remember("set:" + set_name)
 	_dirty_set = false
 	_say("RINOMINATA")
 	_rebuild()
