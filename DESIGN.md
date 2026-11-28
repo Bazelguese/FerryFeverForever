@@ -43,6 +43,76 @@
 - **Vita unica**: è la somma della vita del lavoratore e di quella del carretto.
 - Si parte con **una sola corporazione**. Se aggiungerne altre lo si valuta dopo, in base al valore aggiunto rispetto all'impegno.
 
+Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, così come "mezzo" e "carretto".
+
+**Chi porta cosa**
+- **La corporazione dà il tema.** I suoi personaggi e i suoi mezzi lo declinano in modi diversi.
+- **Il personaggio ha uno stile di gioco suo**, che non dipende dalla velocità (esempi: pistole da caricare, magia occulta, tank fisico, evocatore).
+- **Il mezzo fa la sua cosa usando la velocità**, e ogni mezzo la trasforma in qualcosa di diverso (esempi: scudo, danni).
+- **Lo stile di gioco finale nasce dalla coppia**: lo stesso personaggio cambia mestiere a seconda del mezzo.
+
+**Protagonista e supporto**
+- **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
+- **Sul mezzo (in corsa)**: il mezzo è il protagonista; il personaggio è a bordo e lo aiuta.
+
+**Oggetto di partenza**
+- Il personaggio e il mezzo hanno **ciascuno un proprio oggetto di partenza**, come la reliquia iniziale degli eroi di Slay the Spire.
+
+**Meta progressione**
+- Una parte riguarda il personaggio, una parte il mezzo. I contenuti sono da definire.
+
+### 4.1 Prima corporazione: Absolute Treasure Corp.
+
+Nomi introdotti da Davide come esempio e usati come base di lavoro. Tema: rottami e rifiuti.
+
+| | Nome | Stile |
+|---|---|---|
+| Personaggio | **Junkiddo** | Agile: gioca tante carte e le consuma |
+| Personaggio | **Junking** | Evocatore: evoca creature fatte di spazzatura |
+| Mezzo | **ATSniffer42b** | Genera scudo usando la velocità |
+| Mezzo | **TurboDiesel69** | Genera danni usando la velocità |
+
+Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 potenzia anche i danni delle creature evocate.
+
+Carte e oggetti di Junking e del TurboDiesel69 sono ancora da definire.
+
+### 4.2 Coppia di partenza: Junkiddo + ATSniffer42b
+
+**Oggetti di partenza**
+- **Junkiddo**: ogni volta che consuma una carta, un'altra carta costa 1 in meno (minimo 0).
+- **ATSniffer42b**: ogni volta che perdi velocità, per qualunque motivo (carte proprie o colpi nemici), ottieni il doppio in scudo.
+
+**Carte dell'ATSniffer42b** (ogni faccia ha il suo nome)
+
+| In corsa | Effetto | A piedi | Effetto |
+|---|---|---|---|
+| **Frenata** | Perdi velocità, ottieni scudo | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Carica euforica** | Perdi velocità, trasformi scudo in danno | **Paraurti rimovibile** | Trasformi scudo in danno (meno) |
+| **Slancio in curva** | Scudo pari alla velocità, senza consumarla | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Spinta frenetica** | Aumenti velocità, peschi | **Abbaglianti** | Danno (poco) a tutti i nemici |
+
+**Carte di Junkiddo**
+
+| Carta | In corsa | A piedi |
+|---|---|---|
+| **Iniezione** | Aumenta la velocità, infligge poco danno | Si consuma (nessun altro effetto: è voluto) |
+| **Vandalismo** | Diminuisce la velocità, infligge danno | Si consuma, infligge molto danno |
+| **Rifiuto affidabile** | Si consuma, ottieni velocità | Infligge danno |
+| **Estasi** | Si consuma, ottieni velocità | Infligge danno per ogni carta consumata |
+
+I doppioni (due "Portellone corazzato"; Rifiuto affidabile ed Estasi uguali in corsa) sono voluti.
+
+**Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
+
+| Junkiddo | Copie | ATSniffer42b | Copie |
+|---|---|---|---|
+| Iniezione | 2 | Frenata / Portellone corazzato | 2 |
+| Rifiuto affidabile | 2 | Spinta frenetica / Abbaglianti | 2 |
+| Vandalismo | 1 | Slancio in curva / Portellone corazzato | 1 |
+| Estasi | 1 | Carica euforica / Paraurti rimovibile | 1 |
+
+Costi in energia e valori numerici delle carte non sono ancora decisi.
+
 ---
 
 ## 5. I due mazzi (ispirato a Shroom and Gloom)
@@ -50,6 +120,15 @@
 - **Mazzo da scontro**: usato nei combattimenti.
 - **Mazzo eventi esterni**: usato negli eventi fuori dagli scontri.
 - Negli scontri si usa **solo** il mazzo da scontro.
+- Entrambi i mazzi contengono carte sia del personaggio sia del mezzo.
+
+**Le due facce di una carta**
+- Ogni carta ha **due effetti**: uno **"in corsa"** e uno **"a piedi"**. Vale quello dello scontro in cui ci si trova.
+- Non è una regola che uno dei due sia la versione ridotta dell'altro: possono essere due effetti diversi, entrambi interessanti.
+- Le due facce possono avere nomi diversi.
+
+**Consumare**
+- Una carta consumata **non è più giocabile fino alla fine dello scontro**.
 
 ---
 
@@ -104,9 +183,10 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 - Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
-- Identità della prima corporazione, dei suoi lavoratori e dei suoi carretti.
-- Struttura della mappa e contenuti della meta progressione.
-- Se esiste un terzo elemento passivo (tipo reliquia iniziale) legato alla corporazione.
+- Carte e oggetti di partenza di Junking e del TurboDiesel69.
+- Costi in energia delle carte della coppia Junkiddo + ATSniffer42b.
+- Carte da trovare in partita e carte da evento.
+- Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).
 - Tipi di evento e come si risolvono nel dettaglio con le carte.
 
 ---
