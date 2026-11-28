@@ -424,11 +424,15 @@ func _open_pile(index: int) -> void:
 var _info_owner: Control
 
 func _attach_info(control: Control, sections: Array) -> void:
+	# Il puntatore può trovarsi già sopra il controllo mentre lo scontro si sta
+	# ancora costruendo, prima che il riquadro esista: allora non si mostra nulla.
 	control.mouse_entered.connect(func() -> void:
+		if info == null:
+			return
 		_info_owner = control
 		info.show_sections(sections, Rect2(control.position, control.size)))
 	control.mouse_exited.connect(func() -> void:
-		if _info_owner == control:
+		if _info_owner == control and info != null:
 			info.visible = false)
 
 
