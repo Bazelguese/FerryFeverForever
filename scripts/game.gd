@@ -33,7 +33,7 @@ func _ready() -> void:
 	add_child(map)
 	map.node_chosen.connect(_on_node_chosen)
 	fade = ColorRect.new()
-	fade.color = Color("0b0e2a")
+	fade.color = Color("08060c")
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.modulate.a = 0.0

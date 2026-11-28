@@ -135,6 +135,10 @@ stessa griglia: un pixel ha la stessa misura ovunque.
 
 ![Scontro a piedi](anteprima/stile-piedi.png)
 
+![Scelta della squadra](anteprima/stile-menu.png)
+
+![Mappa](anteprima/stile-mappa.png)
+
 Aspetto di personaggi e ambienti: proposte, non decisioni.
 
 ## Come si apre

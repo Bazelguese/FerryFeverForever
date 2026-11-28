@@ -1,16 +1,23 @@
 extends Control
-## Tutto ciò che si legge sopra la scena: percorso, intenzione del nemico,
-## vita, energia, velocità. Griglia a 480x270.
+## Tutto ciò che si legge durante lo scontro. Griglia a 480x270.
 ##
-## Stile: testo a spaziatura fissa con le parole chiave colorate, riquadri
-## sottili con una linea che indica l'oggetto, aloni a retinatura attorno a
-## ciò che è acceso.
+## Ogni informazione ha un posto fisso, e la scena resta libera al centro:
+##   - barra in alto: turno e percorso;
+##   - subito sotto, al centro: cosa sta per fare il nemico;
+##   - angolo in alto a sinistra: la tua scheda (vita e stati);
+##   - angolo in alto a destra: la scheda del nemico;
+##   - pannello in basso: energia e velocità a sinistra, la mano al centro,
+##     mazzo, oggetti e fine turno a destra.
+## Le due schede sono collegate alle unità da una linea sottile.
 
 const Config := preload("res://scripts/config.gd")
 const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
 
 const SPEED_MAX := 10
+const BAR_H := 22.0
+const PANEL_TOP := 176.0
+const SHEET_TOP := 26.0
 
 var combat: Combat
 var time := 0.0
@@ -32,48 +39,65 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if combat == null:
 		return
-	draw_texture(UI.vignette(), Vector2.ZERO)
-	_draw_header()
-	_draw_units()
+	_draw_top()
+	_draw_intent()
+	_draw_sheets()
+	# Pannello in basso: fondo pieno, così mano e numeri non si leggono sopra la scena.
+	draw_rect(Rect2(0, PANEL_TOP, UI.SCREEN.x, UI.SCREEN.y - PANEL_TOP), UI.BLACK)
+	draw_rect(Rect2(0, PANEL_TOP, UI.SCREEN.x, 1), UI.FAINT)
 	_draw_energy()
 	if combat.use_speed:
 		_draw_speed()
-	UI.mono_text(self, 400, 219, "MAZZO %d" % combat.draw_pile.size(), UI.DIM)
-	UI.mono_text(self, 400, 230, "SCARTI %d" % combat.discard_pile.size(), UI.DIM)
-	UI.mono_text(self, 400, 241, "CONSUMATE %d" % combat.consumed_pile.size(),
-		UI.DIM if combat.consumed_pile.size() > 0 else UI.FAINT)
-	UI.text(self, UI.small(), Rect2(398, 171, 78, 9), "OGGETTI DI PARTENZA", UI.SMALL, UI.DIM)
-	if not combat.summons.is_empty():
-		UI.text(self, UI.small(), Rect2(6, 84, 90, 9), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.SMALL,
-			UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
+	var small := UI.small()
+	UI.text(self, small, Rect2(398, 179, 78, 9), "OGGETTI DI PARTENZA", UI.SMALL, UI.DIM)
+	UI.text(self, small, Rect2(398, 221, 78, 9), "MAZZO %d   SCARTI %d" % [combat.draw_pile.size(), combat.discard_pile.size()],
+		UI.SMALL, UI.BONE)
+	UI.text(self, small, Rect2(398, 230, 78, 9), "CONSUMATE %d" % combat.consumed_pile.size(), UI.SMALL,
+		UI.BONE if combat.consumed_pile.size() > 0 else UI.FAINT)
 
 
-# --- In alto: percorso, turno, intenzione ----------------------------------
+# --- Barra in alto: turno e percorso ---------------------------------------
 
-func _draw_header() -> void:
-	var info := "TURNO %d" % combat.turn
-	var y := 20.0
-	if combat.use_speed:
-		# I prossimi tratti: una fila di rombi. Pieno quello attuale, rossi
-		# quelli con un limite.
-		for k in 5:
-			var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
-			var limit: int = segment["limit"]
-			var center := Vector2(196 + k * 22, 12)
-			_diamond(center, k == 0, UI.AMBER if k == 0 else (UI.RED if limit >= 0 else UI.DIM))
-			if limit >= 0:
-				UI.mono_text(self, center.x - 3, center.y + 15, str(limit), UI.AMBER if k == 0 else UI.DIM)
-		for k in 3:
-			draw_rect(Rect2(308 + k * 9, 12, 5, 1), UI.FAINT)
-		var now := combat.current_segment()
-		info += " · %s · %s" % [str(now["name"]).to_upper(), "LIMITE %d" % now["limit"] if int(now["limit"]) >= 0 else "LIBERO"]
-		y = 42.0
-	else:
-		info += " · A PIEDI"
-	UI.rich(self, 240, y, [[info, UI.DIM]])
+func _draw_top() -> void:
+	draw_rect(Rect2(0, 0, UI.SCREEN.x, BAR_H), UI.BLACK)
+	draw_rect(Rect2(0, BAR_H, UI.SCREEN.x, 1), UI.FAINT)
+	UI.mono_text(self, 8, 15, "TURNO %d" % combat.turn, UI.BONE, UI.MONO, false)
+	if not combat.use_speed:
+		UI.mono_text(self, 96, 15, "A PIEDI", UI.DIM, UI.MONO, false)
+		return
+	# I prossimi tratti: una fila di rombi, ognuno col suo limite accanto.
+	# Pieno quello attuale, rossi quelli con un limite.
+	for k in 5:
+		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
+		var limit: int = segment["limit"]
+		var center := Vector2(100 + k * 26, 11)
+		_diamond(center, k == 0, UI.AMBER if k == 0 else (UI.RED if limit >= 0 else UI.DIM))
+		if limit >= 0:
+			UI.mono_text(self, center.x + 6, 15, str(limit), UI.AMBER if k == 0 else UI.DIM, UI.MONO, false)
+	var now := combat.current_segment()
+	var x := UI.mono_text(self, 236, 15, str(now["name"]).to_upper(), UI.AMBER, UI.MONO, false)
+	var limit_now: int = now["limit"]
+	x = UI.mono_text(self, x, 15, " · ", UI.FAINT, UI.MONO, false)
+	UI.mono_text(self, x, 15, "LIMITE %d" % limit_now if limit_now >= 0 else "LIBERO",
+		UI.RED if combat.overspeed_damage() > 0 else UI.DIM, UI.MONO, false)
+
+
+func _diamond(center: Vector2, current: bool, color: Color) -> void:
+	for i in 4:
+		if current:
+			draw_rect(Rect2(center.x - i, center.y - 3 + i, i * 2 + 1, 1), color)
+			draw_rect(Rect2(center.x - i, center.y + 3 - i, i * 2 + 1, 1), color)
+		else:
+			for side: int in [-1, 1]:
+				draw_rect(Rect2(center.x + side * i, center.y - 3 + i, 1, 1), color)
+				draw_rect(Rect2(center.x + side * i, center.y + 3 - i, 1, 1), color)
+
+
+# --- Sotto la barra: cosa sta per fare il nemico ---------------------------
+
+func _draw_intent() -> void:
 	if combat.finished or combat.enemy_hp <= 0:
 		return
-	# L'intenzione del nemico è una frase, col numero in evidenza.
 	var intent: Dictionary = combat.current_intent()
 	var parts: Array = []
 	if intent["type"] == "attack":
@@ -86,37 +110,38 @@ func _draw_header() -> void:
 			parts.append([combat.intent_target_name(), UI.AMBER])
 	else:
 		parts = [["Il nemico si ripara: ", UI.BONE], [str(intent["amount"]), UI.SKY]]
-	UI.rich(self, 240, y + 15.0, parts)
-	var over := combat.overspeed_damage()
-	if over > 0:
-		var red := UI.RED if fmod(time, 0.6) < 0.4 else UI.INK_RED
-		UI.rich(self, 240, y + 29.0, [["Troppo veloce: ", UI.BONE], ["-%d vita" % over, red], [" a fine turno", UI.BONE]])
+	var w := 0.0
+	for part: Array in parts:
+		w += UI.mono_width(part[0])
+	var plate := Rect2(roundf(240.0 - w / 2.0) - 8.0, BAR_H + 1.0, w + 16.0, 15.0)
+	draw_rect(plate, Color(UI.BLACK, 0.84))
+	draw_rect(Rect2(plate.position.x, plate.end.y, plate.size.x, 1), UI.RED if intent["type"] == "attack" else UI.SKY)
+	UI.rich(self, 240, BAR_H + 12.0, parts)
 
 
-func _diamond(center: Vector2, current: bool, color: Color) -> void:
-	if current:
-		UI.glow(self, center, 11, Color(color, 0.55))
-	for i in 4:
-		if current:
-			draw_rect(Rect2(center.x - i, center.y - 3 + i, i * 2 + 1, 1), color)
-			draw_rect(Rect2(center.x - i, center.y + 3 - i, i * 2 + 1, 1), color)
-		else:
-			for side: int in [-1, 1]:
-				draw_rect(Rect2(center.x + side * i, center.y - 3 + i, 1, 1), color)
-				draw_rect(Rect2(center.x + side * i, center.y + 3 - i, 1, 1), color)
+# --- Le due schede: tu a sinistra, il nemico a destra ----------------------
 
-
-# --- Vita e stati: una didascalia per parte --------------------------------
-
-func _draw_units() -> void:
-	var mine: Array = []
+func player_lines() -> Array:
+	var lines: Array = []
 	if combat.player_block > 0:
-		mine.append(["SCUDO %d" % combat.player_block, UI.SKY])
+		lines.append(["SCUDO %d" % combat.player_block, UI.SKY])
 	if combat.strength > 0:
-		mine.append(["FORZA +%d" % combat.strength, UI.AMBER])
+		lines.append(["FORZA +%d" % combat.strength, UI.AMBER])
 	if combat.turn_damage > 0:
-		mine.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
-	_note(cart_anchor, "VITA", player_hp_visual, combat.player_max_hp, combat.player_hp, mine)
+		lines.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
+	return lines
+
+
+## Dove comincia l'elenco delle evocazioni: subito sotto la tua scheda.
+func summons_top() -> float:
+	return SHEET_TOP + 20.0 + player_lines().size() * 9.0 + 5.0
+
+
+func _draw_sheets() -> void:
+	_sheet(cart_anchor, "VITA", player_hp_visual, combat.player_max_hp, combat.player_hp, player_lines(), false)
+	if not combat.summons.is_empty():
+		UI.text(self, UI.small(), Rect2(6, summons_top(), 90, 9), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)",
+			UI.SMALL, UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
 	if combat.enemy_hp <= 0:
 		return
 	var marks: Array = []
@@ -130,46 +155,39 @@ func _draw_units() -> void:
 		marks.append(["FRAGILE %d" % combat.enemy_fragile, UI.RED])
 	if combat.enemy_burn > 0:
 		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
-	_note(enemy_anchor, combat.enemy_name.to_upper(), enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, marks, true)
+	_sheet(enemy_anchor, combat.enemy_name.to_upper(), enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, marks, true)
 
 
-## Riquadro sottile con nome, vita e stati; una linea arriva fino all'unità.
-## Quello del giocatore sta sopra il mezzo; quello del nemico sta di lato, sul
-## bordo destro, perché sopra il nemico c'è già il testo in alto.
-func _note(anchor: Vector2, title: String, shown: float, maximum: int, value: int, lines: Array, aside: bool = false) -> void:
+## Scheda compatta con nome, vita e stati, in un angolo: occupa poco, così
+## copre il meno possibile della scena. Una linea la collega all'unità.
+func _sheet(anchor: Vector2, title: String, shown: float, maximum: int, value: int, lines: Array, right: bool) -> void:
+	var small := UI.small()
 	var hp := "%d/%d" % [value, maximum]
-	var w := maxf(96.0, UI.mono_width(title) + 10.0)
-	for line: Array in lines:
-		w = maxf(w, UI.mono_width(line[0]) + 10.0)
-	var h := 26.0 + lines.size() * 11.0
-	var rect := Rect2(clampf(roundf(anchor.x - w / 2.0), 2.0, UI.SCREEN.x - w - 2.0), maxf(76.0, roundf(anchor.y + 8.0 - h)), w, h)
-	var target := Vector2(clampf(anchor.x, rect.position.x + 4.0, rect.end.x - 5.0), rect.end.y + 12.0)
-	var from := Vector2(target.x, rect.end.y - 1.0)
-	if aside:
-		rect.position = Vector2(UI.SCREEN.x - w - 4.0, 124.0)
-		target = anchor + Vector2(0, 30)
-		from = Vector2(clampf(target.x, rect.position.x + 4.0, rect.end.x - 5.0), rect.position.y)
+	var hp_w := UI.mono_width(hp)
+	var w := maxf(104.0, UI.width(small, title, UI.SMALL) + hp_w + 18.0)
+	var rect := Rect2(UI.SCREEN.x - w - 4.0 if right else 4.0, SHEET_TOP, w, 20.0 + lines.size() * 9.0)
+	# La linea parte dall'angolo interno della scheda e si ferma poco sopra l'unità.
+	var from := Vector2(rect.position.x + 8.0 if right else rect.end.x - 9.0, rect.end.y - 1.0)
+	var target := Vector2(anchor.x, clampf(anchor.y + 22.0, rect.end.y + 6.0, PANEL_TOP - 12.0))
 	UI.pixel_line(self, from, target, UI.DIM)
 	draw_rect(Rect2(target - Vector2(1, 1), Vector2(3, 3)), UI.BONE)
-	UI.frame_box(self, rect, UI.DIM)
+	UI.frame_box(self, rect, UI.DIM, Color(UI.BLACK, 0.9))
 	var x := rect.position.x + 5.0
-	UI.mono_text(self, x, rect.position.y + 11.0, title, UI.DIM, UI.MONO, false)
-	var hp_w := UI.mono_width(hp)
-	UI.mono_text(self, rect.end.x - 5.0 - hp_w, rect.position.y + 22.0, hp, UI.BONE, UI.MONO, false)
-	var bar_w := w - 14.0 - hp_w
-	draw_rect(Rect2(x, rect.position.y + 17.0, bar_w, 2), UI.FAINT)
-	draw_rect(Rect2(x, rect.position.y + 17.0, roundf(bar_w * clampf(shown / maximum, 0.0, 1.0)), 2), UI.RED)
+	UI.text(self, small, Rect2(x, rect.position.y + 2.0, w, 9), title, UI.SMALL, UI.DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.mono_text(self, rect.end.x - 5.0 - hp_w, rect.position.y + 11.0, hp, UI.BONE, UI.MONO, false)
+	draw_rect(Rect2(x, rect.position.y + 14.0, w - 10.0, 2), UI.FAINT)
+	draw_rect(Rect2(x, rect.position.y + 14.0, roundf((w - 10.0) * clampf(shown / maximum, 0.0, 1.0)), 2), UI.RED)
 	for i in lines.size():
-		UI.mono_text(self, x, rect.position.y + 33.0 + i * 11.0, lines[i][0], lines[i][1], UI.MONO, false)
+		UI.text(self, small, Rect2(x, rect.position.y + 18.0 + i * 9.0, w, 9), lines[i][0], UI.SMALL, lines[i][1], HORIZONTAL_ALIGNMENT_LEFT)
 
 
-# --- In basso a sinistra: energia e velocità -------------------------------
+# --- Pannello in basso, a sinistra: energia e velocità ---------------------
 
 func _draw_energy() -> void:
-	var y := 194.0 if combat.use_speed else 258.0
-	UI.mono_text(self, 10, y, "ENERGIA", UI.DIM)
+	var y := 192.0
+	UI.mono_text(self, 8, y, "ENERGIA", UI.DIM, UI.MONO, false)
 	for i in Config.ENERGY_PER_TURN:
-		var center := Vector2(72 + i * 12, y - 4.0)
+		var center := Vector2(70 + i * 12, y - 4.0)
 		if i < combat.energy:
 			UI.glow(self, center, 8, Color(UI.AMBER, 0.5))
 			draw_rect(Rect2(center - Vector2(2, 2), Vector2(5, 5)), UI.AMBER)
@@ -180,13 +198,13 @@ func _draw_energy() -> void:
 
 func _draw_speed() -> void:
 	var limit: int = combat.current_segment()["limit"]
-	var over := combat.overspeed_damage() > 0
-	var x := 10.0
-	var y := 212.0
-	UI.mono_text(self, x, y, "VELOCITÀ", UI.DIM)
-	if over:
+	var over := combat.overspeed_damage()
+	var x := 8.0
+	var y := 207.0
+	UI.mono_text(self, x, y, "VELOCITÀ", UI.DIM, UI.MONO, false)
+	if over > 0:
 		UI.glow(self, Vector2(x + 16, y + 20), 22, Color(UI.RED, 0.4))
-	UI.mono_text(self, x, y + 30, "%02d" % combat.speed, UI.RED if over else UI.BONE, UI.MONO_BIG)
+	UI.mono_text(self, x, y + 30, "%02d" % combat.speed, UI.RED if over > 0 else UI.BONE, UI.MONO_BIG, false)
 	# Barre crescenti: piene fino alla velocità attuale, rosse oltre il limite.
 	var shown := int(roundf(clampf(speed_visual, 0.0, SPEED_MAX)))
 	for i in SPEED_MAX:
@@ -196,4 +214,6 @@ func _draw_speed() -> void:
 		draw_rect(Rect2(x + 40 + i * 5, y + 28 - i * 2, 3, 3 + i * 2), color)
 	if limit >= 0:
 		draw_rect(Rect2(x + 40 + limit * 5 - 1, y + 6, 1, 26), UI.RED)
-	UI.mono_text(self, x, y + 44, "LIMITE %d" % limit if limit >= 0 else "LIBERO", UI.RED if over else UI.DIM)
+	UI.mono_text(self, x, y + 44, "LIMITE %d" % limit if limit >= 0 else "LIBERO", UI.RED if over > 0 else UI.DIM, UI.MONO, false)
+	if over > 0 and fmod(time, 0.6) < 0.4:
+		UI.text(self, UI.small(), Rect2(x, y + 47, 96, 9), "-%d VITA A FINE TURNO" % over, UI.SMALL, UI.RED, HORIZONTAL_ALIGNMENT_LEFT)
