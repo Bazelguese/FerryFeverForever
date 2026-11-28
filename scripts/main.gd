@@ -16,6 +16,7 @@ const PlateButton := preload("res://scripts/plate_button.gd")
 const LineButton := preload("res://scripts/line_button.gd")
 const Showcase := preload("res://scripts/showcase3d.gd")
 const PileView := preload("res://scripts/pile_view.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 ## Icone segnaposto delle reliquie di partenza, una per personaggio o mezzo.
 const RELIC_ICONS := {
@@ -139,12 +140,14 @@ func _build() -> void:
 	end_turn_button = LineButton.create("FINE TURNO")
 	end_turn_button.position = HudView.BOARD.position + Vector2(3, 19)
 	end_turn_button.size = Vector2(82, 19)
+	end_turn_button.sound = "end_turn"
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
 	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
 	lane_button = LineButton.create("CAMBIA BINARIO", UI.SMALL)
 	lane_button.position = Vector2(HudView.ROUTE.position.x, HudView.ROUTE.end.y + 2.0)
 	lane_button.size = Vector2(60, 12)
+	lane_button.sound = "switch"
 	lane_button.pressed.connect(func() -> void: combat.switch_lane())
 	add_child(lane_button)
 	_build_piles()
@@ -245,6 +248,7 @@ func _show_menu() -> void:
 	menu.scenario = scenario
 	menu.rebuild()
 	menu.visible = true
+	Sound.ambience("menu")
 
 
 func _on_team_confirmed(character_id: String, vehicle_id: String, scenario_name: String) -> void:
@@ -284,7 +288,7 @@ func _new_combat() -> void:
 		combat.rng.seed = int(OS.get_environment("FFF_SEED"))
 	combat.logged.connect(_on_logged)
 	combat.changed.connect(_refresh)
-	combat.turn_started.connect(func(_turn: int) -> void: deal_next_refresh = true)
+	combat.turn_started.connect(_on_turn_started)
 	combat.card_played.connect(_on_card_played)
 	combat.enemy_hit.connect(_on_enemy_hit)
 	combat.enemy_acted.connect(_on_enemy_acted)
@@ -299,6 +303,8 @@ func _new_combat() -> void:
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
 	# La telecamera si sposta fra le inquadrature della scenografia in uso.
 	stage.restart_tour()
+	Sound.ambience(scenario)
+	Sound.play("fight")
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
@@ -317,7 +323,9 @@ func _process(delta: float) -> void:
 	if combat.finished and not combat.victory:
 		scroll_speed = 0.0
 	if scenario == "rail":
-		stage.scroll += scroll_speed * delta * 0.045
+		var advance := scroll_speed * delta * 0.045
+		stage.scroll += advance
+		Sound.roll(advance, speed_visual)
 	stage.speed_visual = speed_visual
 	hud.speed_visual = speed_visual
 	# L'immagine della scena segue la frazione di pixel che la telecamera,
@@ -399,6 +407,8 @@ func _rebuild_summons() -> void:
 			lines.append("Premi: %d energia per attivarlo ora." % Config.JUNKING_ACTIVATE_COST)
 		elif targeted:
 			lines.append("Il nemico sta per colpirlo.")
+		# Suona solo se il pezzo si attiva davvero (vedi _on_summon_pressed).
+		button.sound = ""
 		button.pressed.connect(_on_summon_pressed.bind(i))
 		_attach_info(button, [{"title": str(summon["name"]).to_upper(), "lines": lines, "dim": false}])
 		summon_layer.add_child(button)
@@ -407,6 +417,7 @@ func _rebuild_summons() -> void:
 func _on_summon_pressed(index: int) -> void:
 	if combat.activate_summon(index):
 		stage.play_swing()
+		Sound.play("summon", 1.3)
 
 
 ## Oggetti di partenza del personaggio e del mezzo: il testo si legge
@@ -419,6 +430,7 @@ func _rebuild_objects() -> void:
 		var unit := Roster.get_unit(ids[i])
 		var button: PlateButton = LineButton.create("", UI.SMALL)
 		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
+		button.sound = ""
 		# In alto a destra; sotto i pulsanti di prova, quando ci sono.
 		button.position = Vector2(UI.SCREEN.x - 23.0 - i * 19, 4.0 if embedded else 19.0)
 		button.size = Vector2(17, 14)
@@ -434,6 +446,7 @@ func _build_piles() -> void:
 	for i in 3:
 		var button: PlateButton = LineButton.create("0", UI.SMALL)
 		button.icon = PILE_ICONS[i]
+		button.sound = "page"
 		button.position = HudView.BOARD.position + Vector2(3 + i * 28, 3)
 		button.size = Vector2(26, 13)
 		button.pressed.connect(_open_pile.bind(i))
@@ -491,6 +504,7 @@ func _rebuild_hand(deal: bool) -> void:
 		if deal and is_instance_valid(view):
 			# Turno nuovo: le carte rimaste vanno nel mucchio degli scarti.
 			_send_to_pile(view, 1, wait)
+			Sound.play("discard", 1.0, wait)
 			wait += 0.04
 		else:
 			view.queue_free()
@@ -517,6 +531,7 @@ func _rebuild_hand(deal: bool) -> void:
 			view.rotation = -0.9
 			view.moving = true
 			var delay := wait + i * 0.07
+			Sound.play("deal", 1.0, delay)
 			Motion.turn(view, view.rest_rotation, 0.38, delay)
 			Motion.fly(view, target, 0.38, delay).tween_callback(func() -> void: view.moving = false)
 		else:
@@ -574,11 +589,14 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
 		Motion.vanish(view, 0.22, 0.34)
 	info.visible = false
+	Sound.play("card_play")
 	var face := CardDB.face(id, scenario)
 	if face.get("consume", false):
 		_float_text(Vector2(240, 150), "Consumata", UI.CORAL, false)
+		Sound.play("consume", 1.0, 0.12)
 	if face.has("summon"):
 		_float_text(Vector2(hud.summons_left() + 40.0, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
+		Sound.play("summon", 1.0, 0.08)
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
 			"damage", "damage_per_consumed", "block_to_damage":
@@ -587,8 +605,11 @@ func _on_card_played(id: String, hand_index: int) -> void:
 				var amount: int = effect["amount"]
 				_float_text(Vector2(96, 214), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
 					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), false)
+				if combat.use_speed and amount != 0:
+					Sound.play("speed_up" if amount > 0 else "speed_down", 1.0, 0.06)
 			"block":
 				_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
+				Sound.play("shield", 1.0, 0.06)
 
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
@@ -600,15 +621,27 @@ func _on_enemy_hit(amount: int, absorbed: int) -> void:
 	var where := enemy_anchor() + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
 	if amount > 0:
 		_float_text(where, "-%d" % amount, Color(1.0, 0.85, 0.3), true)
+		# Più il colpo è forte, più il suono è grave.
+		Sound.play("hit", clampf(1.2 - amount * 0.02, 0.75, 1.2))
 	elif absorbed > 0:
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
+	if absorbed > 0:
+		Sound.play("clang", 1.0, 0.0, 1.0 if amount <= 0 else 0.6)
 
 
 func _on_enemy_acted(intent: Dictionary) -> void:
-	if intent["type"] == "attack":
-		stage.play_lunge()
-	else:
-		_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
+	match intent["type"]:
+		"attack":
+			stage.play_lunge()
+			Sound.play("lunge_rail" if scenario == "rail" else "lunge_foot")
+		"block":
+			_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
+			Sound.play("enemy_shield")
+		"speed":
+			# Il nemico accelera: lo stesso suono del giocatore, più grave.
+			Sound.play("speed_up", 0.75)
+		"switch":
+			Sound.play("switch", 0.7)
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
@@ -628,17 +661,26 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 			"ram":
 				label += " tamponato!"
 		_float_text(where, label, Color(1.0, 0.35, 0.25), kind == "attack")
+		# Un colpo, un tamponamento o l'ultima casella fanno male allo stesso
+		# modo; la troppa velocità ha il suo allarme.
+		Sound.play("overspeed" if kind == "overspeed" else "hurt")
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
+		Sound.play("clang")
 	if speed_loss > 0:
 		_float_text(Vector2(96, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
+		Sound.play("speed_down", 1.0, 0.15)
 
 
 func _on_noted(text: String, side: String) -> void:
 	if side == "enemy":
 		_float_text(enemy_anchor() + Vector2(0, 36), text, UI.CORAL, false)
+		Sound.play("debuff", 1.0, 0.1)
 	else:
 		_float_text(cart_anchor() + Vector2(0, 34), text, UI.SHIELD, false)
+		# Fra gli avvisi del giocatore ce n'è uno brutto: un'evocazione persa.
+		var lost := text.contains("distrutto") or text.contains("para il colpo")
+		Sound.play("summon_lost" if lost else "buff", 1.0, 0.1)
 
 
 func _on_ended(victory: bool) -> void:
@@ -648,6 +690,9 @@ func _on_ended(victory: bool) -> void:
 	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
 	overlay.visible = true
+	# Prima lo schianto, poi il motivetto, quando compare la scritta.
+	Sound.play("explode" if victory else "crash")
+	Sound.play("victory" if victory else "defeat", 1.0, 1.0)
 	# L'interfaccia esce di scena: la mano cade, i pannelli rientrano nei bordi.
 	hud.leave(0.7)
 	_slide_board(false)
@@ -671,6 +716,13 @@ func _on_ended(victory: bool) -> void:
 
 func _on_logged(_text: String) -> void:
 	pass
+
+
+## Turno nuovo: le carte vengono distribuite, e suona l'avviso. Aspetta un
+## attimo, perché prima si senta l'inizio dello scontro o la mossa del nemico.
+func _on_turn_started(turn: int) -> void:
+	deal_next_refresh = true
+	Sound.play("turn", 1.0, 0.5 if turn <= 1 else 0.35)
 
 
 ## Scritta che sale e svanisce. "big" per i danni, il resto più piccolo.

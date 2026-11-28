@@ -8,6 +8,7 @@ const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
 const Workshop := preload("res://scripts/workshop.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
+const Sound := preload("res://scripts/sound.gd")
 const COMBAT_SCENE := preload("res://main.tscn")
 
 var data: MapData
@@ -59,6 +60,7 @@ func new_run() -> void:
 	menu.vehicle = vehicle
 	menu.rebuild()
 	menu.visible = true
+	Sound.ambience("menu")
 
 
 func _on_team_confirmed(character_id: String, vehicle_id: String, _face: String) -> void:
@@ -72,12 +74,16 @@ func _on_team_confirmed(character_id: String, vehicle_id: String, _face: String)
 	map.set_data(data)
 	map.busy = false
 	_sync_map()
+	Sound.ambience("map")
 
 
 func _open_workshop() -> void:
 	character = menu.character
 	vehicle = menu.vehicle
+	# L'officina è uno strumento di lavoro: lì dentro non suona nulla.
+	Sound.ambience("")
 	await _fade_to(1.0)
+	Sound.enabled = false
 	menu.visible = false
 	workshop = Workshop.new()
 	workshop.character = character
@@ -96,6 +102,8 @@ func _close_workshop() -> void:
 	# Le vetrine del menu rifanno i modelli, con i ritocchi appena fatti.
 	menu.refresh_models()
 	menu.visible = true
+	Sound.enabled = true
+	Sound.ambience("menu")
 	await _fade_to(0.0)
 
 
@@ -107,6 +115,8 @@ func _test_set(set_name: String) -> void:
 	player_max_hp = Roster.max_hp(character, vehicle)
 	player_hp = player_max_hp
 	workshop.visible = false
+	# Lo scontro di prova invece si sente, come quelli veri.
+	Sound.enabled = true
 	_start_combat(str(WorkshopData.load_set(set_name)["base"]), set_name)
 
 
@@ -152,9 +162,12 @@ func _on_combat_finished(victory: bool, hp: int) -> void:
 	# La mappa torna visibile anche dopo una prova dall'officina: lì resta
 	# coperta dall'officina, ma serve quando poi si comincia una discesa.
 	map.visible = true
+	Sound.ambience("map")
 	if testing:
 		testing = false
 		workshop.visible = true
+		Sound.enabled = false
+		Sound.ambience("")
 		await _fade_to(0.0)
 		return
 	if not victory:
