@@ -226,7 +226,7 @@ func _mono(x: float, y: float, value: String, color: Color, font_size: int = UI.
 
 ## Dove comincia l'elenco delle evocazioni, a sinistra.
 func summons_top() -> float:
-	return 40.0
+	return 70.0 if combat != null and combat.use_speed else 40.0
 
 
 ## Cornice rossa a retinatura lungo i bordi dello schermo.
@@ -301,6 +301,7 @@ func _draw_top() -> void:
 	while sx > panel.position.x + 3.0:
 		draw_rect(Rect2(roundf(sx), rail_y - 1, 2, 6), UI.FAINT)
 		sx -= 8.0
+	_draw_lanes()
 	# Il tuo mezzo sul binario, sotto il tratto in cui sei.
 	# Sobbalza sulle traversine, e fa un salto quando cambia tratto.
 	var hop := roundf(sin(_track_slide * PI) * 4.0) + (1.0 if fmod(_scroll, 16.0) < 2.0 else 0.0)
@@ -308,6 +309,46 @@ func _draw_top() -> void:
 	draw_rect(Rect2(cart.x - 5, cart.y - 3, 11, 4), UI.AMBER)
 	draw_rect(Rect2(cart.x - 4, cart.y + 1, 2, 2), UI.BONE)
 	draw_rect(Rect2(cart.x + 3, cart.y + 1, 2, 2), UI.BONE)
+
+
+## I binari affiancati: una fila di caselle per binario. Chi ha più velocità
+## sta più a destra. Le caselle oltre il limite del tratto fanno danno a fine
+## turno; chi viene spinto oltre il bordo sinistro prende danno.
+const LANES_PANEL := Rect2(78, 35, 300, 31)
+
+func _draw_lanes() -> void:
+	var small := UI.small()
+	var panel := LANES_PANEL
+	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
+	var cells := Config.TRACK_CELLS
+	var cell_w := 24.0
+	var left := panel.position.x + 54.0
+	var limit: int = combat.current_segment()["limit"]
+	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 2, 48, 9), "BINARI", UI.SMALL, UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 11, 48, 9), "DIETRO <", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, small, Rect2(panel.position.x + 4, panel.position.y + 20, 48, 9), "> DAVANTI", UI.SMALL, UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
+	for lane in Config.LANES:
+		var y := panel.position.y + 3.0 + lane * 13.0
+		for i in cells:
+			var cell := Rect2(left + i * cell_w, y, cell_w - 2.0, 11.0)
+			var danger := limit >= 0 and i > limit
+			if danger:
+				var blink := 0.16 + 0.08 * sin(time * 4.0 + i)
+				draw_rect(cell, Color(UI.RED, blink))
+			UI.frame_box(self, cell, UI.RED if danger else UI.FAINT, Color(0, 0, 0, 0))
+			if lane == 0:
+				UI.text(self, small, Rect2(cell.position.x, y + 1.0, cell.size.x, 9), str(i), UI.SMALL,
+					Color(UI.RED if danger else UI.FAINT, 0.7))
+	# Le due pedine: tu in ambra, il nemico in rosso.
+	_lane_token(left, cell_w, panel.position.y, combat.player_lane, combat.speed, UI.AMBER, "TU")
+	if combat.enemy_hp > 0:
+		_lane_token(left, cell_w, panel.position.y, combat.enemy_lane, combat.enemy_speed, UI.RED, "LUI")
+
+
+func _lane_token(left: float, cell_w: float, top: float, lane: int, cell: int, color: Color, label: String) -> void:
+	var rect := Rect2(left + cell * cell_w + 1.0, top + 4.0 + lane * 13.0, cell_w - 4.0, 9.0)
+	draw_rect(rect, color)
+	UI.text(self, UI.small(), Rect2(rect.position.x, rect.position.y, rect.size.x, 9), label, UI.SMALL, UI.BLACK)
 
 
 func _disc(center: Vector2, radius: int, color: Color) -> void:
@@ -369,8 +410,12 @@ func _draw_units() -> void:
 		parts = [["ATTACCO ", UI.BONE], [amount, UI.RED]]
 		if combat.intent_target_name() != "":
 			parts.append([" SU " + combat.intent_target_name().to_upper(), UI.AMBER])
-	else:
+	elif intent["type"] == "block":
 		parts = [["DIFESA ", UI.BONE], [str(intent["amount"]), UI.SKY]]
+	if intent["type"] == "speed":
+		parts = [["ACCELERA ", UI.BONE], ["+%d" % intent["amount"], UI.AMBER]]
+	elif intent["type"] == "switch":
+		parts = [["CAMBIA BINARIO", UI.AMBER]]
 	var w := 0.0
 	var key := ""
 	for part: Array in parts:
