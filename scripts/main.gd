@@ -20,10 +20,10 @@ const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
-const HAND_CENTER_X := 250.0
-const HAND_TOP := 222.0
+const HAND_CENTER_X := 264.0
+const HAND_TOP := 210.0
 const SCENE_SHIFT := Vector2.ZERO
-const DECK_POS := Vector2(20, 280)
+const DECK_POS := Vector2(410, 280)
 
 var combat: Combat
 var speed_visual := 0.0
@@ -156,13 +156,13 @@ func _build() -> void:
 
 	# Pulsanti di prova, nella barra in alto.
 	var switch: PlateButton = LineButton.create("SCENARIO", UI.SMALL)
-	switch.position = Vector2(382, 3)
+	switch.position = Vector2(382, 4)
 	switch.size = Vector2(44, 12)
 	switch.pressed.connect(_switch_scenario)
 	add_child(switch)
 	move_child(switch, overlay.get_index())
 	var pick: PlateButton = LineButton.create("SQUADRA", UI.SMALL)
-	pick.position = Vector2(430, 3)
+	pick.position = Vector2(430, 4)
 	pick.size = Vector2(44, 12)
 	pick.pressed.connect(_show_menu)
 	add_child(pick)
@@ -253,6 +253,8 @@ func _new_combat() -> void:
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
+	hud._player_ghost = combat.player_hp
+	hud._enemy_ghost = combat.enemy_hp
 
 
 func _process(delta: float) -> void:
@@ -284,7 +286,8 @@ func cart_anchor() -> Vector2:
 
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 44.0))
+	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 64.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -368,40 +371,51 @@ func _attach_info(control: Control, sections: Array) -> void:
 			info.visible = false)
 
 
+## La carta sotto il puntatore si alza: le vicine le fanno posto.
 func _on_card_hover(view: Control, inside: bool) -> void:
-	if inside and not view.moving:
-		_info_owner = view
-		info.show_other_face(view.card_id, scenario, Rect2(view.rest_position - Vector2(0, view.lift()), CardView.SIZE))
-	elif _info_owner == view:
-		info.visible = false
+	var index := card_views.find(view)
+	for i in card_views.size():
+		var other := card_views[i]
+		if other == view or not is_instance_valid(other):
+			continue
+		other.nudge = 0.0
+		if inside and index >= 0:
+			other.nudge = (14.0 if i > index else -14.0) / maxf(1.0, absf(i - index))
+		other.settle()
 
 
+## La mano sta a ventaglio in fondo allo schermo: di ogni carta si vedono
+## costo, illustrazione e nome; il resto esce quando la si alza.
 func _rebuild_hand(deal: bool) -> void:
 	for view in card_views:
 		view.queue_free()
 	card_views.clear()
 	var count := combat.hand.size()
-	var spacing := minf(56.0, 230.0 / maxf(1.0, count - 1.0))
+	var spacing := minf(44.0, 176.0 / maxf(1.0, count - 1.0))
 	for i in count:
 		var view := CardView.new()
 		hand_layer.add_child(view)
 		var card: Dictionary = combat.hand[i]
-		view.compact = true
+		view.in_hand = true
 		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
 		view.chosen.connect(_on_card_chosen)
 		view.hover_changed.connect(_on_card_hover)
 		var offset := i - (count - 1) / 2.0
-		# Niente rotazioni: a questa risoluzione una carta storta si sgrana.
-		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP)
+		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP + roundf(offset * offset * 1.5))
 		view.rest_position = target
+		view.rest_rotation = offset * 0.03
 		if deal:
+			# Ogni carta arriva dal mazzo, una dopo l'altra, girando su sé stessa.
 			view.position = DECK_POS
+			view.rotation = -0.9
 			view.moving = true
-			var tween := view.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tween.tween_property(view, "position", target, 0.35).set_delay(i * 0.06)
-			tween.tween_callback(func() -> void: view.moving = false)
+			var tween := view.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tween.tween_property(view, "position", target, 0.38).set_delay(i * 0.07)
+			tween.tween_property(view, "rotation", view.rest_rotation, 0.38).set_delay(i * 0.07)
+			tween.chain().tween_callback(func() -> void: view.moving = false)
 		else:
 			view.position = target
+			view.rotation = view.rest_rotation
 		card_views.append(view)
 
 
@@ -421,9 +435,13 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		view.moving = true
 		view.reparent(fx_layer)
+		# La carta giocata va al centro, si ingrandisce un attimo e svanisce.
+		view.pivot_offset = CardView.SIZE / 2.0
 		var tween := view.create_tween().set_parallel()
-		tween.tween_property(view, "position", Vector2(209, 84), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tween.tween_property(view, "modulate:a", 0.0, 0.3).set_delay(0.25)
+		tween.tween_property(view, "position", Vector2(204, 62), 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(view, "rotation", 0.0, 0.2)
+		tween.tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.2)
+		tween.tween_property(view, "modulate:a", 0.0, 0.22).set_delay(0.26)
 		tween.chain().tween_callback(view.queue_free)
 	info.visible = false
 	var face := CardDB.face(id, scenario)
@@ -437,7 +455,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 				stage.play_swing()
 			"speed":
 				var amount: int = effect["amount"]
-				_float_text(Vector2(55, 214), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
+				_float_text(Vector2(96, 214), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
 					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), false)
 			"block":
 				_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
@@ -445,6 +463,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
 	stage.play_enemy_hit()
+	hud.enemy_shake = 1.0
 	stage.shake = maxf(stage.shake, 0.5)
 	var where := enemy_anchor() + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
 	if amount > 0:
@@ -464,13 +483,14 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 	var where := cart_anchor() + Vector2(0, 18)
 	if lost_hp > 0:
 		stage.play_player_hit()
+		hud.hit_flash = 1.0
 		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
 		var label := "-%d" % lost_hp if kind == "attack" else "-%d troppo veloce!" % lost_hp
 		_float_text(where, label, Color(1.0, 0.35, 0.25), kind == "attack")
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
 	if speed_loss > 0:
-		_float_text(Vector2(55, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
+		_float_text(Vector2(96, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
 
 
 func _on_noted(text: String, side: String) -> void:

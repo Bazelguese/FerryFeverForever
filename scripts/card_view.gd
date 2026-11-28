@@ -18,9 +18,8 @@ const SIZE := Vector2(72, 108)
 const ART_HEIGHT := 42.0
 ## Il testo sta a sinistra, entro questa larghezza: in mano le carte si
 ## coprono, e di ognuna resta visibile solo la parte sinistra.
-## In mano la carta è una tessera bassa, con nome e regole: copre poco della
-## scena. Sotto il puntatore sale la carta intera.
-const TILE_H := 46.0
+## Trascinata sopra questa altezza (il centro della carta), viene giocata.
+const PLAY_LINE := 172.0
 const TEXT_LEFT := 4.0
 const TEXT_WIDTH := 52.0
 
@@ -64,11 +63,20 @@ var scenario := "rail"
 var cost := 0
 var playable := true
 var hovered := false
-## Dove sta la carta quando è ferma in mano: sotto il puntatore si alza.
+## Dove sta la carta quando è ferma: posizione e inclinazione. In mano le
+## carte stanno a ventaglio, e sotto il puntatore si alzano e si raddrizzano.
 var rest_position := Vector2.ZERO
+var rest_rotation := 0.0
 var moving := false
-## Vero per le carte in mano: da ferme sono tessere (vedi TILE_H).
-var compact := false
+## Vero per le carte in mano: si possono prendere e trascinare sulla scena.
+var in_hand := false
+## Spostamento di lato quando una carta vicina è sotto il puntatore.
+var nudge := 0.0
+var dragging := false
+
+var _grab := Vector2.ZERO
+var _drag_from := Vector2.ZERO
+var _motion: Tween
 
 
 func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost: int = -1) -> void:
@@ -76,8 +84,10 @@ func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost:
 	scenario = scenario_name
 	cost = CardDB.cost(id, scenario) if shown_cost < 0 else shown_cost
 	playable = can_play
-	custom_minimum_size = Vector2.ZERO
-	size = Vector2(SIZE.x, TILE_H) if compact else SIZE
+	custom_minimum_size = SIZE
+	size = SIZE
+	# Le carte ruotano attorno a un punto sotto di loro, come tenute in mano.
+	pivot_offset = Vector2(SIZE.x / 2.0, SIZE.y + 60.0)
 	mouse_entered.connect(_on_hover.bind(true))
 	mouse_exited.connect(_on_hover.bind(false))
 	queue_redraw()
@@ -89,95 +99,89 @@ func lift() -> float:
 	return maxf(10.0, rest_position.y + SIZE.y + 11.0 - UI.SCREEN.y)
 
 
+## Porta la carta dove deve stare adesso, con un movimento morbido.
+func settle(duration: float = 0.12) -> void:
+	if moving or dragging:
+		return
+	var up := hovered and (playable or in_hand)
+	var target := rest_position + Vector2(nudge, 0.0)
+	if up:
+		target = rest_position - Vector2(0.0, lift())
+	if _motion:
+		_motion.kill()
+	_motion = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_motion.tween_property(self, "position", target, duration)
+	_motion.tween_property(self, "rotation", 0.0 if up else rest_rotation, duration)
+
+
 func _on_hover(value: bool) -> void:
+	if dragging:
+		return
 	hovered = value
 	z_index = 10 if value else 0
-	if compact:
-		# La carta intera prende il posto della tessera e arriva fino al
-		# bordo basso, così il puntatore le resta sopra.
-		if not moving:
-			size = SIZE + Vector2(0, 11) if value else Vector2(SIZE.x, TILE_H)
-			position = rest_position - (Vector2(0, lift()) if value else Vector2.ZERO)
-	elif not moving:
-		position = rest_position + (Vector2(0, -lift()) if value and playable else Vector2.ZERO)
+	settle()
 	queue_redraw()
 	hover_changed.emit(self, value)
 
 
+## In mano la carta si prende e si trascina: lasciata sopra la linea di gioco
+## viene giocata, altrimenti torna al suo posto. Vale anche il clic semplice.
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if playable:
-			chosen.emit(self)
-		elif not moving:
-			# Scossa: questa carta ora non si può giocare.
-			var tween := create_tween()
-			tween.tween_property(self, "position:x", rest_position.x + 2.0, 0.04)
-			tween.tween_property(self, "position:x", rest_position.x - 2.0, 0.06)
-			tween.tween_property(self, "position:x", rest_position.x, 0.04)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			if not playable:
+				if not moving:
+					# Scossa: questa carta ora non si può giocare.
+					var tween := create_tween()
+					tween.tween_property(self, "position:x", position.x + 2.0, 0.04)
+					tween.tween_property(self, "position:x", position.x - 2.0, 0.06)
+					tween.tween_property(self, "position:x", position.x, 0.04)
+			elif in_hand and not moving:
+				dragging = true
+				if _motion:
+					_motion.kill()
+				rotation = 0.0
+				_grab = get_global_mouse_position() - global_position
+				_drag_from = get_global_mouse_position()
+				z_index = 20
+				queue_redraw()
+			elif not in_hand:
+				chosen.emit(self)
+		elif dragging:
+			dragging = false
+			var moved := get_global_mouse_position().distance_to(_drag_from)
+			if moved < 4.0 or over_play_line():
+				chosen.emit(self)
+			else:
+				hovered = get_global_rect().has_point(get_global_mouse_position())
+				z_index = 10 if hovered else 0
+				settle(0.18)
+				queue_redraw()
+	elif event is InputEventMouseMotion and dragging:
+		var target := get_global_mouse_position() - _grab
+		# La carta si inclina nel verso in cui la tiri.
+		rotation = lerpf(rotation, clampf(event.relative.x * 0.03, -0.25, 0.25), 0.3)
+		global_position = target
+		queue_redraw()
 
 
-## La tessera: nome e regole in breve, costo su una linguetta che sporge.
-func _draw_tile() -> void:
-	var w := SIZE.x
-	var h := TILE_H
-	var light := scenario == "foot"
-	var ink := UI.BLACK if light else UI.BONE
-	var soft := Color("7a7262") if light else UI.DIM
-	var small := UI.small()
-	# Linguetta del costo e bandierina della corporazione, sopra il bordo.
-	var discounted := cost < CardDB.cost(card_id, scenario)
-	draw_rect(Rect2(1, -11, 13, 13), UI.BLACK)
-	draw_rect(Rect2(2, -10, 11, 11), UI.TEAL if discounted else UI.AMBER)
-	draw_string(UI.mono(), Vector2(4, -1), str(cost), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.MONO, UI.BLACK)
-	draw_rect(Rect2(16, -5, 6, 6), UI.BLACK)
-	draw_rect(Rect2(17, -4, 4, 4), UI.YELLOW)
-	draw_rect(Rect2(-1, -1, w + 2, h + 2), UI.BLACK)
-	draw_rect(Rect2(0, 0, w, h), UI.BLACK if light else UI.DIM)
-	draw_rect(Rect2(1, 1, w - 2, h - 2), UI.BONE if light else UI.BLACK)
-	var y := 2.0
-	var name_lines := _wrap(CardDB.face_name(card_id, scenario).to_upper(), small, TEXT_WIDTH)
-	for i in name_lines.size():
-		UI.text(self, small, Rect2(TEXT_LEFT, y + i * 8, w, 9), name_lines[i], UI.SMALL, ink, HORIZONTAL_ALIGNMENT_LEFT)
-	y += 8.0 * name_lines.size() + 2.0
-	draw_rect(Rect2(TEXT_LEFT, y, 20, 1), soft)
-	var rows: Array = []
-	for rule in _tile_rules():
-		var key := _key_color(rule, light)
-		for piece in _wrap(rule.to_upper(), small, TEXT_WIDTH):
-			rows.append([piece, key])
-	var fits := int((h - 2.0 - y - 2.0) / 8.0)
-	if rows.size() > fits:
-		rows = rows.slice(0, fits - 1)
-		rows.append(["...", soft])
-	for i in rows.size():
-		_rule_line(y + 9.0 + i * 8.0, rows[i][0], ink, rows[i][1])
-	if not playable:
-		draw_rect(Rect2(-1, -11, w + 2, h + 12), Color(UI.BLACK, 0.62))
-
-
-## Regole in breve per la tessera: le evocazioni stanno su due righe.
-func _tile_rules() -> Array[String]:
-	var face: Dictionary = CardDB.face(card_id, scenario)
-	if not face.has("summon"):
-		return CardDB.face_lines(card_id, scenario)
-	var summon: Dictionary = face["summon"]
-	var lines: Array[String] = ["Pezzo x%d" % summon["charges"] if summon.has("charges") else "Creatura: %d" % summon["hp"]]
-	lines.append_array(CardDB.effect_lines(summon["effects"]))
-	return lines
+## Vero se la carta è stata portata abbastanza in alto da essere giocata.
+func over_play_line() -> bool:
+	return global_position.y + SIZE.y / 2.0 < PLAY_LINE
 
 
 func _draw() -> void:
-	if compact and not hovered:
-		_draw_tile()
-		return
 	var w := SIZE.x
 	var h := SIZE.y
 	var light := scenario == "foot"
 	var paper := UI.BONE if light else UI.BLACK
 	var ink := UI.BLACK if light else UI.BONE
 	var soft := Color("7a7262") if light else UI.DIM
-	var lit := hovered and (playable or compact)
-	if lit:
+	var lit := (hovered and (playable or in_hand)) or dragging
+	if dragging and over_play_line():
+		# Pronta: lasciandola adesso viene giocata.
+		UI.glow(self, SIZE / 2.0, 72, Color(UI.AMBER, 0.7))
+	elif lit:
 		UI.glow(self, SIZE / 2.0, 60, Color(UI.AMBER, 0.45))
 
 	# Linguetta dell'altra faccia, che sporge sotto.
