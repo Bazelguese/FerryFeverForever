@@ -49,10 +49,16 @@ var enemy_x := ENEMY_X
 # --- Binari affiancati (DESIGN.md §6.2) --------------------------------------
 ## Distanza tra un binario e l'altro. Il secondo sta verso la telecamera.
 const LANE_GAP := 2.6
-## Spazio tra i due quando sono in fila sullo stesso binario: il nemico ha la
-## punta rivolta all'indietro, quindi gliene serve di più.
-const SAME_LANE_GAP_ENEMY := 4.6
-const SAME_LANE_GAP_PLAYER := 3.0
+## Lunghezza di una casella sul binario. È abbastanza per un mezzo intero:
+## così due in fila su caselle vicine si toccano senza entrarsi dentro, e la
+## distanza a schermo è sempre quella delle caselle.
+const CELL_STEP := 3.6
+## Il modello del nemico è più lungo da una parte: lo si sposta di tanto
+## perché il suo centro cada sul centro della casella.
+const ENEMY_CENTER := -0.7
+## Di quanto al massimo si allontana la telecamera: oltre, i modelli
+## diventerebbero troppo piccoli per leggerli.
+const MAX_LANE_ZOOM := 2.8
 ## Dove sono giocatore e nemico: casella (la velocità) e binario. Li imposta
 ## la schermata di scontro; qui i modelli ci scivolano sopra.
 var player_cell := 0
@@ -60,34 +66,85 @@ var enemy_cell := 0
 var player_lane := 0
 var enemy_lane := 1
 var cells := 10
-var _player_at := Vector2.ZERO  # x e z a schermo, che inseguono la casella
+## Limite del tratto: le caselle oltre questo numero sono segnate in rosso.
+var limit := -1
+var _player_at := Vector2.ZERO  # x e z nella scena
 var _enemy_at := Vector2.ZERO
+var _player_cell_shown := 0.0   # casella mostrata, che insegue quella vera
+var _enemy_cell_shown := 0.0
+var _player_z := 0.0
+var _enemy_z := LANE_GAP
+var _mid := 0.0                 # casella a metà tra i due: sta al centro
+var _lane_zoom := 1.0           # quanto si allarga l'inquadratura
 var _lanes_ready := false
+var _lane_grid: Node3D
+var _danger: Array = []         # per ogni casella, i segni rossi dei due binari
 
 
-## Posizione nella scena di una casella: l'ultima casella dietro sta dove la
-## scenografia mette il giocatore, la prima davanti dove mette il nemico.
-func cell_position(cell: int, lane: int) -> Vector2:
-	return Vector2(lerpf(cart_x, enemy_x, float(cell) / maxf(1.0, cells - 1.0)), lane * LANE_GAP)
+## Posizione lungo il binario di una casella. Il punto a metà tra i due sta
+## sempre al centro della scena: si vede la distanza, e la telecamera si
+## allarga quando cresce.
+func _cell_x(cell: float) -> float:
+	return (cart_x + enemy_x) / 2.0 + (cell - _mid) * CELL_STEP
 
 
 func _update_lanes(delta: float) -> void:
-	var player_goal := cell_position(player_cell, player_lane)
-	var enemy_goal := cell_position(enemy_cell, enemy_lane)
-	# Sullo stesso binario i modelli sono più lunghi di una casella: chi sta
-	# davanti si scosta quanto basta per non finire dentro l'altro.
-	if player_lane == enemy_lane:
-		if enemy_cell > player_cell:
-			enemy_goal.x = maxf(enemy_goal.x, player_goal.x + SAME_LANE_GAP_ENEMY)
-		else:
-			player_goal.x = maxf(player_goal.x, enemy_goal.x + SAME_LANE_GAP_PLAYER)
+	var goal_mid := (player_cell + enemy_cell) / 2.0
 	if not _lanes_ready:
-		_player_at = player_goal
-		_enemy_at = enemy_goal
+		_mid = goal_mid
+		_player_cell_shown = player_cell
+		_enemy_cell_shown = enemy_cell
+		_player_z = player_lane * LANE_GAP
+		_enemy_z = enemy_lane * LANE_GAP
 		_lanes_ready = true
 	var step := minf(1.0, delta * 5.0)
-	_player_at = _player_at.lerp(player_goal, step)
-	_enemy_at = _enemy_at.lerp(enemy_goal, step)
+	_mid = lerpf(_mid, goal_mid, minf(1.0, delta * 3.0))
+	_player_cell_shown = lerpf(_player_cell_shown, player_cell, step)
+	_enemy_cell_shown = lerpf(_enemy_cell_shown, enemy_cell, step)
+	_player_z = lerpf(_player_z, player_lane * LANE_GAP, step)
+	_enemy_z = lerpf(_enemy_z, enemy_lane * LANE_GAP, step)
+	_player_at = Vector2(_cell_x(_player_cell_shown), _player_z)
+	_enemy_at = Vector2(_cell_x(_enemy_cell_shown), _enemy_z)
+	# La griglia delle caselle scorre con la finestra; il rosso segue il limite.
+	if _lane_grid != null:
+		_lane_grid.position.x = _cell_x(0.0)
+		for i in _danger.size():
+			for mark: Node3D in _danger[i]:
+				mark.visible = limit >= 0 and i > limit
+	# Inquadratura: abbastanza larga da tenere dentro entrambi.
+	var span := absf(_player_at.x - _enemy_at.x) + 9.0
+	var visible := CAM_SIZE * cam_zoom * float(RENDER_SIZE.x) / float(RENDER_SIZE.y) * 0.8
+	_lane_zoom = lerpf(_lane_zoom, clampf(span / visible, 1.0, MAX_LANE_ZOOM), minf(1.0, delta * 2.5))
+
+
+## Le caselle disegnate a terra: una riga tra una e l'altra, i due bordi in
+## evidenza, e un segno rosso su quelle oltre il limite.
+func _build_lane_grid() -> void:
+	_lane_grid = k.group(_rail)
+	_danger.clear()
+	var depth := LANE_GAP + 2.4
+	var middle := LANE_GAP / 2.0
+	for i in cells + 1:
+		var edge := i == 0 or i == cells
+		var x := (i - 0.5) * CELL_STEP
+		# Appena sopra le rotaie, altrimenti traversine e pietrisco le coprono.
+		k.box(_lane_grid, Vector3(0.2 if edge else 0.1, 0.04, depth), Vector3(x, 0.25, middle),
+			Kit.CORAL if edge else Kit.CREAM, 0.0, Vector3.ZERO, 1.0)
+		if edge:
+			# Il bordo: oltre non si va. Due paletti e una luce.
+			for z: float in [-1.3, LANE_GAP + 1.3]:
+				k.box(_lane_grid, Vector3(0.16, 1.6, 0.16), Vector3(x, 0.8, z), Kit.IRON, 0.3)
+				k.box(_lane_grid, Vector3(0.24, 0.24, 0.24), Vector3(x, 1.7, z), Kit.CORAL, 0.0, Vector3.ZERO, 1.0)
+	for i in cells:
+		var marks: Array = []
+		for lane in 2:
+			var mark := k.box(_lane_grid, Vector3(CELL_STEP - 0.4, 0.04, 0.7), Vector3(i * CELL_STEP, 0.24, lane * LANE_GAP),
+				Color("b3202e"), 0.0, Vector3.ZERO, 1.0)
+			mark.visible = false
+			marks.append(mark)
+		_danger.append(marks)
+
+
 var foot_player := FOOT_PLAYER
 var foot_enemy := FOOT_ENEMY
 var parked_pos := Vector3(-6.9, -Models.RAIL_TOP, -1.3)
@@ -486,7 +543,7 @@ func player_anchor() -> Vector3:
 
 func enemy_anchor() -> Vector3:
 	if scenario == "rail":
-		return Vector3(_enemy_at.x - 1.2, 3.3, _enemy_at.y)
+		return Vector3(_enemy_at.x, 3.3, _enemy_at.y)
 	return foot_enemy + Vector3(-0.6, 3.9, 0)
 
 
@@ -643,18 +700,22 @@ func _process_rail(delta: float) -> void:
 
 	var enemy: Node3D = _drill["root"]
 	if enemy_dead:
-		enemy.position = Vector3(_enemy_at.x + _death * 9.0, -_death * _death * 2.0, _enemy_at.y - _death * 2.0)
+		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + _death * 9.0, -_death * _death * 2.0, _enemy_at.y - _death * 2.0)
 		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
 		_smoke.emitting = false
 	else:
-		enemy.position = Vector3(_enemy_at.x - _lunge * Data.anim("trivella", "lunge", 3.0),
-			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), _enemy_at.y)
+		# Il nemico corre nella tua stessa direzione, con la punta in avanti;
+		# quando attacca si butta verso di te.
+		var toward := (_player_at - _enemy_at).normalized() * _lunge * Data.anim("trivella", "lunge", 3.0) * 0.5
+		enemy.rotation = Vector3(0, PI, 0)
+		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + toward.x,
+			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), _enemy_at.y + toward.y)
 		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
 		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
 		for gear: Dictionary in _drill["gears"]:
 			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
-	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, enemy.position.z)
+	_enemy_shield.position = Vector3(_enemy_at.x, 1.5, _enemy_at.y + 1.4)
 	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
 
 
@@ -832,6 +893,8 @@ func _update_camera(delta: float) -> void:
 		size *= 1.0 - smoothstep(0.0, 1.0, _closeup) * 0.14 - _punch * 0.045
 		if scenario == "rail":
 			size *= 1.0 + minf(speed_visual, 10.0) * 0.006
+			# Si allontana quanto serve per tenere dentro entrambi.
+			size *= _lane_zoom
 	# Altezza inquadrata proporzionale ai pixel resi, margine compreso.
 	camera.size = size * float(RENDER_SIZE.y) / 270.0
 	var texel := camera.size / float(RENDER_SIZE.y)
@@ -855,14 +918,16 @@ func _build_rail() -> void:
 	for lane in 2:
 		var lane_z := lane * LANE_GAP
 		for z: float in [-0.5, 0.5]:
-			k.box(_rail, Vector3(70, 0.12, 0.1), Vector3(0, Models.RAIL_TOP - 0.06, lane_z + z), Kit.STEEL, 0.4)
-		for i in range(-30, 32):
+			k.box(_rail, Vector3(160, 0.12, 0.1), Vector3(0, Models.RAIL_TOP - 0.06, lane_z + z), Kit.STEEL, 0.4)
+		for i in range(-70, 72):
 			k.box(sleepers, Vector3(0.26, 0.1, 1.5), Vector3(i, 0.06, lane_z), Kit.WOOD_DARK, 0.4, Vector3.ZERO, 0.0, Kit.FLOOR)
 
 	_build_rail_ground()
 	_build_bridge()
 	_build_tunnel()
 	_build_curve()
+
+	_build_lane_grid()
 
 	_streaks = k.group(_rail)
 	var lines := _loop(24.0, 2.6, _streaks)
@@ -911,9 +976,10 @@ func _build_rail() -> void:
 
 func _build_rail_ground() -> void:
 	_ground = k.group(_rail)
-	k.box(_ground, Vector3(70, 1.0, 20), Vector3(0, -0.5, 0), Kit.FLOOR, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
+	# Largo abbastanza da riempire l'inquadratura anche quando si allontana.
+	k.box(_ground, Vector3(160, 1.0, 80), Vector3(0, -0.5, 0), Kit.FLOOR, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
 	for lane in 2:
-		k.box(_ground, Vector3(70, 0.08, 2.4), Vector3(0, 0.03, lane * LANE_GAP), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+		k.box(_ground, Vector3(160, 0.08, 2.4), Vector3(0, 0.03, lane * LANE_GAP), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
 	# Gli oggetti di una scenografia scorrono col terreno.
 	_rail_set_loop = _loop(SET_PERIOD, 1.0, _ground)
 	# Tutto il resto è arredo: una scenografia può toglierlo.
