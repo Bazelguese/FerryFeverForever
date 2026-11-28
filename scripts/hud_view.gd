@@ -453,6 +453,10 @@ func _draw_units() -> void:
 		mine.append(["FORZA +%d" % combat.strength, UI.AMBER])
 	if combat.turn_damage > 0:
 		mine.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
+	if combat.turbo > 0:
+		mine.append(["TURBO %d" % combat.turbo, UI.AMBER])
+	if combat.guasto > 0:
+		mine.append(["GUASTO %d" % combat.guasto, UI.RED])
 	_bump_now = _player_bump
 	_break_now = _player_break
 	_life(cart_anchor, "", player_hp_visual, _player_ghost, combat.player_max_hp, combat.player_hp, mine)
@@ -469,6 +473,8 @@ func _draw_units() -> void:
 		marks.append(["FRAGILE %d" % combat.enemy_fragile, UI.RED])
 	if combat.enemy_burn > 0:
 		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
+	if combat.enemy_fiacco > 0:
+		marks.append(["FIACCO %d" % combat.enemy_fiacco, UI.SKY])
 	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake), 0.0)
 	_bump_now = _enemy_bump
 	_break_now = _enemy_break

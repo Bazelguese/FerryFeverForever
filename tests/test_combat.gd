@@ -28,13 +28,14 @@ func _init() -> void:
 	test_turbo_object()
 	test_block_to_damage()
 	test_statuses()
-	test_creatures_on_foot()
-	test_pieces_on_rail()
-	test_junking_objects()
 	test_enemy_speed()
 	test_lanes()
 	test_big_enemy()
 	test_enemy_drive()
+	test_collisions()
+	test_turbo_and_guasto()
+	test_junking()
+	test_zero_speed()
 	test_random_playthroughs()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -102,7 +103,7 @@ func test_roster() -> void:
 
 
 func test_card_data() -> void:
-	check(CardDB.CARDS.size() == 16, "16 carte diverse")
+	check(CardDB.CARDS.size() == 18, "18 carte diverse")
 	for id: String in CardDB.CARDS:
 		var card := CardDB.get_card(id)
 		check(Roster.CHARACTERS.has(card["owner"]) or Roster.VEHICLES.has(card["owner"]), "proprietario noto: " + id)
@@ -110,8 +111,7 @@ func test_card_data() -> void:
 			check(card.has(scenario) and str(card[scenario]["name"]) != "", "faccia con nome: %s %s" % [id, scenario])
 			check(CardDB.cost(id, scenario) >= 0, "costo valido: %s %s" % [id, scenario])
 		check(CardDB.describe(id) != "", "la carta ha un testo: " + id)
-		check(CardDB.is_summon(id, "rail") == CardDB.is_summon(id, "foot"), "un'evocazione lo è su entrambe le facce: " + id)
-		check(CardDB.is_summon(id, "rail") == (card["owner"] == "junking"), "le evocazioni sono di Junking: " + id)
+		check(not CardDB.is_summon(id, "rail") and not CardDB.is_summon(id, "foot"), "nessuna evocazione: " + id)
 
 
 func test_start() -> void:
@@ -160,13 +160,14 @@ func test_speed_cards() -> void:
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
 	var hp := c.enemy_hp
 	check(play_only(c, "iniezione"), "Iniezione giocabile")
-	check(c.speed == 1 and c.enemy_hp == hp - 3, "Iniezione: +1 velocità e 3 danni")
+	check(c.speed == 1 and c.enemy_hp == hp, "Iniezione in corsa: +1 velocità, niente danno (è una carta da pilota)")
 	c = new_combat()
 	c.speed = 4
 	check(play_only(c, "slancio_in_curva"), "Slancio in curva giocabile")
 	check(c.speed == 4 and c.player_block == 4, "Slancio in curva: scudo pari alla velocità, senza consumarla")
 	c = new_combat()
 	c.energy = 0
+	c.speed = 3
 	check(not play_only(c, "frenata"), "senza energia non si gioca")
 	check(play_only(c, "iniezione"), "una carta a costo zero si gioca anche senza energia")
 	c = new_combat()
@@ -369,135 +370,21 @@ func test_statuses() -> void:
 	play_only(c, "sgasata_nera")
 	check(c.enemy_hp == hp - 6, "Forza: +2 danni alle carte")
 
-	c = new_combat("rail", "junking", "turbodiesel69")
-	play_only(c, "rottamedraco")
+	c = new_combat("foot", "junking", "turbodiesel69")
+	play_only(c, "sputafuoco")
 	hp = c.enemy_hp
 	skip_turn(c)
-	check(c.enemy_hp == hp - 3 and c.enemy_burn == 2, "Bruciatura: 3 danni a inizio turno nemico, poi cala di 1")
+	check(c.enemy_hp == hp - 4 and c.enemy_burn == 3, "Bruciatura: 4 danni a inizio turno nemico, poi cala di 1")
 
-
-func test_creatures_on_foot() -> void:
-	var c := new_combat("foot", "junking", "turbodiesel69")
-	check(play_only(c, "rottamuccello"), "Rottamuccello evocabile")
-	check(c.summons.size() == 1 and c.summons[0]["hp"] == 8, "la creatura resta in campo con la sua vita")
-	check(c.discard_pile.is_empty(), "la carta resta con la creatura")
-	var hp := c.enemy_hp
-	skip_turn(c)
-	check(c.enemy_hp == hp - 4, "la creatura agisce da sola a ogni turno")
-	# La Forza vale anche per le creature.
-	c = new_combat("foot", "junking", "turbodiesel69")
-	play_only(c, "rottamuccello")
-	c.strength = 2
-	hp = c.enemy_hp
-	c.intent_target = -1
-	skip_turn(c)
-	check(c.enemy_hp == hp - 6, "Forza: +2 danni anche alle creature")
-	# Le creature possono essere colpite e distrutte.
-	c = new_combat("foot", "junking", "turbodiesel69")
-	play_only(c, "rottamuccello")
-	c.intent_target = c.summons[0]["uid"]
-	var creature_card: Dictionary = c.summons[0]["card"]
-	check(c.intent_target_name() == "Rottamuccello", "il bersaglio dell'attacco è visibile")
-	hp = c.player_hp
-	c.hand.clear()
-	c.end_turn()  # attacco da 10 sulla creatura da 8
-	check(c.player_hp == hp, "l'attacco sulla creatura non tocca il personaggio")
-	check(c.summons.is_empty(), "la creatura è distrutta")
-	var returned := false
-	for pile: Array in [c.hand, c.draw_pile, c.discard_pile]:
-		for card: Dictionary in pile:
-			returned = returned or is_same(card, creature_card)
-	check(returned, "la sua carta torna in gioco")
-	# Numero massimo.
-	c = new_combat("foot", "junking", "turbodiesel69")
-	c.energy = 10
-	for i in Config.MAX_SUMMONS:
-		check(play_only(c, "rottamante"), "evocazione entro il massimo")
-	check(not play_only(c, "rottamante"), "oltre il massimo non si evoca")
-	# Le creature a piedi non hanno durata.
-	for i in 6:
-		c.intent_target = -1
-		skip_turn(c)
-		c.intent_target = -1
-	check(c.summons.size() == Config.MAX_SUMMONS, "a piedi le creature restano finché non sono distrutte")
-
-
-func test_pieces_on_rail() -> void:
-	var c := new_combat("rail", "junking", "atsniffer42b")
-	play_only(c, "rottamante")
-	check(c.summons.size() == 1 and c.summons[0]["charges"] == 3, "pezzo montato con 3 cariche")
-	var piece_card: Dictionary = c.summons[0]["card"]
-	var hp := c.enemy_hp
-	skip_turn(c)
-	check(c.enemy_hp == hp - 5 and c.summons[0]["charges"] == 2, "il pezzo lavora da solo e consuma una carica")
+	# Fiacco: il nemico colpisce meno forte.
+	c = new_combat("foot", "junkiddo", "atsniffer42b")
+	var full: int = c.enemy_attack_damage(c.current_intent())
+	play_only(c, "spinta_frenetica")
+	check(c.enemy_fiacco == 2, "Abbaglianti: Fiacco 2")
+	check(c.enemy_attack_damage(c.current_intent()) == int(floorf(full * Config.FIACCO_MULTIPLIER)), "Fiacco: il nemico fa meno danno")
 	skip_turn(c)
 	skip_turn(c)
-	check(c.summons.is_empty(), "finite le cariche il pezzo si smonta")
-	var back := false
-	for pile: Array in [c.hand, c.draw_pile, c.discard_pile]:
-		for card: Dictionary in pile:
-			back = back or is_same(card, piece_card)
-	check(back, "la carta del pezzo torna in gioco")
-	# I nemici non rompono i pezzi.
-	c = new_combat("rail", "junking", "atsniffer42b")
-	play_only(c, "rottamuccello")
-	c.hand.clear()
-	c.end_turn()
-	check(c.summons.size() == 1, "i pezzi montati non vengono colpiti")
-	# Rottamefante: rallenta entrambi e rompe lo scudo nemico.
-	c = new_combat("rail", "junking", "turbodiesel69")
-	play_only(c, "rottamefante")
-	c.speed = 3
-	c.enemy_speed = 3
-	c.enemy_block = 10
-	c._summon_acts(c.summons[0])
-	check(c.speed == 2 and c.enemy_speed == 2 and c.enemy_block == 2, "Rottamefante in corsa: -1 velocità a entrambi, -8 scudo nemico")
-
-
-func test_junking_objects() -> void:
-	# In corsa: attivare un pezzo spendendo energia, una volta per turno.
-	var c := new_combat("rail", "junking", "atsniffer42b")
-	play_only(c, "rottamante")
-	var hp := c.enemy_hp
-	var energy := c.energy
-	check(c.can_activate_summon(0), "il pezzo si può attivare")
-	check(c.activate_summon(0), "attivazione riuscita")
-	check(c.enemy_hp == hp - 5 and c.energy == energy - Config.JUNKING_ACTIVATE_COST, "l'attivazione costa energia e fa l'effetto")
-	check(c.summons[0]["charges"] == 2, "l'attivazione consuma una carica")
-	check(not c.activate_summon(0), "una sola attivazione per turno")
-	skip_turn(c)
-	check(c.can_activate_summon(0), "al turno dopo si può di nuovo")
-	c = new_combat("rail", "junkiddo", "atsniffer42b")
-	check(not c.can_activate_summon(0), "senza Junking niente attivazione")
-	c = new_combat("foot", "junking", "atsniffer42b")
-	play_only(c, "rottamante")
-	check(not c.can_activate_summon(0), "a piedi l'oggetto di Junking fa altro")
-
-	# A piedi: 50% di parare un colpo mortale, la creatura muore.
-	var parried := 0
-	var died := 0
-	for seed_value in 200:
-		c = new_combat("foot", "junking", "atsniffer42b", seed_value + 1)
-		play_only(c, "rottamante")
-		c.player_hp = 1
-		c.intent_target = -1
-		c.hand.clear()
-		c.end_turn()
-		if c.finished and not c.victory:
-			died += 1
-			check(c.summons.size() == 1, "senza parata la creatura resta")
-		else:
-			parried += 1
-			check(c.player_hp == 1 and c.summons.is_empty(), "con la parata il colpo è annullato e la creatura muore")
-	check(parried > 60 and died > 60, "la parata scatta circa metà delle volte (%d su 200)" % parried)
-	# Mai più di 2 volte di fila.
-	c = new_combat("foot", "junking", "atsniffer42b")
-	play_only(c, "rottamante")
-	c.parry_streak = Config.JUNKING_PARRY_MAX_STREAK
-	check(not c._try_parry(), "non più di 2 parate di fila")
-	# Senza creature niente parata.
-	c = new_combat("foot", "junking", "atsniffer42b")
-	check(not c._try_parry(), "senza creature niente parata")
+	check(c.enemy_fiacco == 0, "Fiacco cala a ogni turno")
 
 
 func test_enemy_speed() -> void:
@@ -558,8 +445,8 @@ func test_lanes() -> void:
 	c.enemy_speed = 4
 	hp = c.enemy_hp
 	c._advance(true, 1)
-	check(c.enemy_hp == hp - Config.RAM_DAMAGE, "tamponare fa danno a chi sta davanti")
-	check(c.speed == 4 and c.enemy_speed == 5, "il tamponato viene spinto avanti e avanzano entrambi")
+	check(c.enemy_hp == hp - Config.COLLISION_DAMAGE, "lo scontro fa danno a chi viene colpito")
+	check(c.speed == 4 and c.enemy_speed == 5, "chi sta davanti viene spinto avanti e avanzano entrambi")
 	# Tamponare chi è sul bordo davanti: lui non avanza, tu scivoli indietro.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemy_lane = c.player_lane
@@ -580,18 +467,6 @@ func test_lanes() -> void:
 	c.speed = 5
 	c.enemy_speed = 3
 	check(c._lose_speed(4) == 1 and c.speed == 4, "non si arretra oltre chi sta dietro")
-	# Cambiare binario costa energia e non si entra in una casella occupata.
-	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	var energy := c.energy
-	c.speed = 2
-	check(c.switch_lane() and c.player_lane == c.enemy_lane, "si cambia binario")
-	check(c.energy == energy - Config.SWITCH_COST, "cambiare binario costa energia")
-	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.speed = 2
-	c.enemy_speed = 2
-	check(not c.can_switch_lane(), "non si entra nella casella dove c'è l'altro")
-	c = new_combat("foot")
-	check(not c.can_switch_lane(), "a piedi non ci sono binari")
 	# La velocità non supera mai l'ultima casella.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c._advance(true, 30)
@@ -613,18 +488,8 @@ func test_big_enemy() -> void:
 	c.speed = 3
 	var hp := c.enemy_hp
 	c._advance(true, 1)
-	check(c.enemy_hp == hp - Config.RAM_DAMAGE, "tamponare la coda fa danno")
+	check(c.enemy_hp == hp - Config.COLLISION_DAMAGE, "scontrarsi con la coda fa danno")
 	check(c.speed == 4 and c.enemy_speed == 6, "il nemico grosso viene spinto avanti tutto intero")
-	# Non si cambia binario dentro una delle sue caselle.
-	c = Combat.new()
-	c.start(0, "rail", "junkiddo", "turbodiesel69")
-	c.enemy_speed = 5
-	c.speed = 4
-	check(not c.can_switch_lane(), "non si entra nella casella della coda")
-	c.speed = 5
-	check(not c.can_switch_lane(), "né in quella del muso")
-	c.speed = 3
-	check(c.can_switch_lane(), "dietro la coda c'è posto")
 	# In fondo ci arriva prima: la coda tocca il bordo quando il muso è a 1.
 	c = Combat.new()
 	c.start(0, "rail", "junkiddo", "turbodiesel69")
@@ -670,6 +535,185 @@ func test_enemy_drive() -> void:
 	check(c.current_drive().is_empty() and c.enemy_size == 1, "a piedi il nemico non guida e occupa un posto solo")
 
 
+func test_collisions() -> void:
+	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
+	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce 0,75.
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 3
+	c.enemy_speed = 4
+	var mine := c.player_hp
+	var theirs := c.enemy_hp
+	c._advance(true, 1)
+	check(c.enemy_hp == theirs - Config.COLLISION_DAMAGE, "scontro: chi viene colpito subisce X")
+	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce 0,75 di X")
+	# Lo scudo assorbe il contraccolpo.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 3
+	c.enemy_speed = 4
+	c.player_block = 20
+	mine = c.player_hp
+	c._advance(true, 1)
+	check(c.player_hp == mine and c.player_block == 20 - recoil, "lo scudo assorbe il contraccolpo")
+	# Vale anche quando è il nemico a venirti addosso.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 4
+	c.enemy_speed = 3
+	mine = c.player_hp
+	theirs = c.enemy_hp
+	c._advance(false, 1)
+	check(c.player_hp == mine - Config.COLLISION_DAMAGE and c.enemy_hp == theirs - recoil, "il nemico che ti viene addosso paga anche lui")
+	# Di fianco, pari taglia: lo scontro c'è, ma chi colpisce resta sul suo binario.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 4
+	c.enemy_speed = 4
+	theirs = c.enemy_hp
+	var lane := c.player_lane
+	c._switch(true, c.enemy_lane)
+	check(c.enemy_hp == theirs - Config.COLLISION_DAMAGE, "scontro di fianco: fa danno")
+	check(c.player_lane == lane, "pari taglia: chi colpisce resta sul suo binario")
+	# Casella libera: si cambia binario e basta.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 2
+	c.enemy_speed = 6
+	theirs = c.enemy_hp
+	c._switch(true, c.enemy_lane)
+	check(c.player_lane == c.enemy_lane and c.enemy_hp == theirs, "casella libera: si cambia binario senza scontro")
+	# Il nemico più grosso ti sbatte contro il muro: danno e 1 velocità in meno.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_size = 2
+	c.speed = 5
+	c.enemy_speed = 5
+	mine = c.player_hp
+	c._switch(false, c.player_lane)
+	check(c.player_hp == mine - Config.COLLISION_DAMAGE - Config.EDGE_DAMAGE, "spinto contro il muro: scontro più danno del muro")
+	check(c.speed == 4, "e 1 velocità in meno")
+	check(not (c.same_lane() and c.enemy_covers(c.speed)), "mai due nella stessa casella dopo lo scontro")
+	# Le carte da pilota cambiano binario.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 3
+	c.enemy_speed = 7
+	lane = c.player_lane
+	check(play_only(c, "vandalismo"), "Vandalismo in corsa giocabile")
+	check(c.speed == 2 and c.player_lane != lane, "Vandalismo in corsa: -1 velocità e cambio binario")
+
+
+func test_turbo_and_guasto() -> void:
+	var c := new_combat("rail", "junking", "turbodiesel69")
+	c.speed = 4
+	c.enemy_speed = 9
+	check(play_only(c, "manovra_esperta"), "Manovra esperta giocabile")
+	check(c.speed == 2 and c.turbo == 3, "Manovra esperta: -2 velocità e Turbo 3")
+	skip_turn(c)
+	check(c.speed == 2 + Config.SPEED_PER_TURN + 3 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
+	# Guasto: il contrario.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.enemy_speed = 9
+	c.speed = 3
+	play_only(c, "fuorigiri")
+	check(c.speed == 5 and c.guasto == 2, "Fuorigiri: +2 velocità e Guasto 2")
+	skip_turn(c)
+	check(c.speed == 5 + Config.SPEED_PER_TURN - 2 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
+	# Insieme si annullano.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.enemy_speed = 9
+	c.speed = 3
+	c.turbo = 2
+	c.guasto = 2
+	skip_turn(c)
+	check(c.speed == 3 + Config.SPEED_PER_TURN, "Turbo e Guasto uguali si annullano")
+	# Guasto a velocità zero: danno.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.enemy_speed = 9
+	skip_turn(c)
+	c.speed = 0
+	c.guasto = 3
+	var hp := c.player_hp
+	c._apply_turbo()
+	check(c.player_hp == hp - Config.EDGE_DAMAGE, "Guasto senza velocità da perdere: danno")
+	# A piedi non c'è velocità: non fanno niente.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	c.turbo = 3
+	skip_turn(c)
+	check(c.speed == 0, "a piedi il Turbo non fa niente")
+
+
+func test_junking() -> void:
+	# In corsa: col Turbo, bruciatura al nemico sullo stesso binario.
+	var c := new_combat("rail", "junking", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 1
+	c.enemy_speed = 8
+	c.turbo = 2
+	c.player_block = 1000
+	c.hand.clear()
+	c.end_turn()
+	check(c.enemy_burn == Config.JUNKING_BURN, "reliquia in corsa: il Turbo brucia il nemico sullo stesso binario")
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.speed = 1
+	c.enemy_speed = 8
+	c.turbo = 2
+	skip_turn(c)
+	check(c.enemy_burn == 0, "su binari diversi niente bruciatura")
+	# Sputafuoco in corsa vuole il nemico sullo stesso binario.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.speed = 1
+	c.enemy_speed = 8
+	check(not play_only(c, "sputafuoco"), "Sputafuoco non si gioca se il nemico è su un altro binario")
+	c.enemy_lane = c.player_lane
+	check(play_only(c, "sputafuoco") and c.enemy_burn == 3, "Sputafuoco: bruciatura sullo stesso binario")
+	# A piedi: dopo aver perso scudo per un danno, la bruciatura vale di più.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	play_only(c, "sputafuoco")
+	check(c.enemy_burn == 4, "senza aver perso scudo la bruciatura è quella della carta")
+	c = new_combat("foot", "junking", "turbodiesel69")
+	c.hand.clear()
+	c.player_block = 5
+	c.end_turn()  # il colpo si mangia lo scudo
+	check(c.burn_boost, "perdere scudo per un danno prepara la reliquia")
+	c.enemy_burn = 0
+	play_only(c, "sputafuoco")
+	check(c.enemy_burn == 4 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
+	# Lo scudo che svanisce da solo non conta.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	c.player_block = 5
+	c.burn_boost = false
+	c._start_player_turn()
+	check(not c.burn_boost and c.player_block == 0, "lo scudo che svanisce da solo non prepara la reliquia")
+	# Paraurti di fortuna e Testacoda.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	c.enemy_speed = 9
+	play_only(c, "paraurti_di_fortuna")
+	check(c.speed == 1 and c.player_block == 3, "Paraurti di fortuna: +1 velocità e un piccolo scudo")
+	var lane := c.player_lane
+	play_only(c, "sorpasso_da_re")
+	check(c.player_lane != lane and c.turbo == 1, "Sorpasso da re: cambio binario e Turbo 1")
+
+
+func test_zero_speed() -> void:
+	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
+	var c := new_combat("rail", "junkiddo", "atsniffer42b")
+	c.speed = 0
+	check(not play_only(c, "frenata"), "a velocità zero una frenata non si attiva")
+	c.speed = 1
+	check(not play_only(c, "frenata"), "né con meno velocità di quella che toglie")
+	c.speed = 2
+	check(play_only(c, "frenata"), "con abbastanza velocità sì")
+	# A piedi la stessa carta non ha questo limite.
+	c = new_combat("foot", "junkiddo", "atsniffer42b")
+	check(play_only(c, "frenata"), "a piedi la faccia della carta non toglie velocità")
+	# Un colpo nemico a velocità zero non fa danno in più.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 0
+	c.enemy_speed = 5
+	var hp := c.player_hp
+	c.hand.clear()
+	c.end_turn()
+	check(c.player_hp == hp - 8, "a velocità zero un colpo nemico fa solo il suo danno")
+
+
 ## Gioca molti scontri a caso con ogni coppia: nessuno deve bloccarsi o
 ## violare le regole base.
 func test_random_playthroughs() -> void:
@@ -697,8 +741,6 @@ func test_random_playthroughs() -> void:
 							c.play_card(playable[picker.randi_range(0, playable.size() - 1)])
 						elif c.can_activate_summon(0):
 							c.activate_summon(0)
-						elif c.can_switch_lane() and picker.randf() < 0.3:
-							c.switch_lane()
 						else:
 							c.end_turn()
 						check(c.speed >= 0 and c.enemy_speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")

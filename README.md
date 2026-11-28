@@ -18,9 +18,7 @@ entrambe le sue facce.
 
 ![Il mazzo di partenza](anteprima/menu-mazzo.png)
 
-![Junking in corsa, con i pezzi montati](anteprima/junking-in-corsa.png)
-
-![Junking a piedi, con le creature](anteprima/junking-a-piedi.png)
+![Junking in corsa, con Turbo e Guasto](anteprima/junking-in-corsa.png)
 
 Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
@@ -246,10 +244,14 @@ Prove da riga di comando:
   sono tutte giocabili.
 - Carte a due facce: la stessa carta ha un effetto in corsa e uno a piedi.
 - Consumare: la carta è fuori gioco fino a fine scontro.
-- Evocazioni di Junking: a piedi creature con una loro vita, che i nemici
-  possono colpire; in corsa pezzi montati con un numero di cariche. Agiscono da
-  sole a fine turno.
-- Effetti di stato: Fragile, Forza, Bruciatura.
+- Carte da Pilota (personaggio) e da Veicolo (mezzo): in corsa le prime
+  spostano il mezzo e cambiano binario, le seconde usano la velocità.
+- Scontri tra mezzi: quando una casella occupata sta per essere occupata da un
+  altro mezzo, chi viene colpito subisce 8 danni e chi colpisce 6. Di fianco,
+  il più grosso sposta l'altro; chi finisce contro il muro prende danno e
+  perde 1 velocità.
+- Una carta che toglie velocità non si può giocare senza abbastanza velocità.
+- Effetti di stato: Fragile, Forza, Bruciatura, Fiacco, Turbo, Guasto.
 - Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
   il limite del tratto.
 
@@ -258,12 +260,11 @@ Prove da riga di comando:
 Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
 provvisorio e serve solo a far girare il prototipo:
 
-- costi in energia, danni, scudo, vita, cariche;
-- numero massimo di evocazioni (3);
-- come il nemico sceglie se colpire una creatura (a caso, una volta su due, e
-  il bersaglio si vede nell'intenzione);
-- la carta di un'evocazione resta con lei e torna negli scarti quando lascia
-  il campo;
+- costi in energia, danni, scudo, vita;
+- danno dello scontro (8, e 6 a chi colpisce) e del muro (6);
+- nomi ed effetti di cinque carte di Junking (tutte tranne Manovra esperta);
+- il bonus dell'oggetto di Junking (+2 bruciatura);
+- i binari sono due;
 - l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
   fine scontro;
 - la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;

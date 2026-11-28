@@ -55,19 +55,17 @@ const CARDS := {
 		"owner": "atsniffer42b", "cost": 1,
 		"rail": {"name": "Spinta frenetica", "effects": [
 			{"type": "speed", "amount": 2}, {"type": "draw", "amount": 1}]},
-		"foot": {"name": "Abbaglianti", "effects": [{"type": "damage", "amount": 4, "all": true}]},
+		"foot": {"name": "Abbaglianti", "effects": [{"type": "status", "status": "fiacco", "amount": 2}]},
 	},
 	# --- Junkiddo -------------------------------------------------------------
 	"iniezione": {
 		"owner": "junkiddo", "cost": 0,
-		"rail": {"name": "Iniezione", "effects": [
-			{"type": "speed", "amount": 1}, {"type": "damage", "amount": 3}]},
+		"rail": {"name": "Iniezione", "effects": [{"type": "speed", "amount": 1}]},
 		"foot": {"name": "Iniezione", "consume": true, "effects": []},
 	},
 	"vandalismo": {
 		"owner": "junkiddo", "cost": 1,
-		"rail": {"name": "Vandalismo", "effects": [
-			{"type": "speed", "amount": -1}, {"type": "damage", "amount": 10}]},
+		"rail": {"name": "Vandalismo", "effects": [{"type": "speed", "amount": -1}, {"type": "switch"}]},
 		"foot": {"name": "Vandalismo", "consume": true, "effects": [{"type": "damage", "amount": 16}]},
 	},
 	"rifiuto_affidabile": {
@@ -107,36 +105,41 @@ const CARDS := {
 		"foot": {"name": "Idraulica d'eccellenza", "cost": 1, "effects": [
 			{"type": "status", "status": "forza", "amount": 2}]},
 	},
-	# --- Junking: evocazioni --------------------------------------------------
-	"rottamuccello": {
+	# --- Junking: pilota dei doppi movimenti ---------------------------------
+	"manovra_esperta": {
 		"owner": "junking", "cost": 1,
-		"rail": {"name": "Rottamuccello", "effects": [],
-			"summon": {"charges": 3, "effects": [{"type": "block", "amount": 4}]}},
-		"foot": {"name": "Rottamuccello", "effects": [],
-			"summon": {"hp": 8, "effects": [{"type": "damage", "amount": 4}]}},
+		"rail": {"name": "Manovra esperta", "effects": [
+			{"type": "speed", "amount": -2}, {"type": "status", "status": "turbo", "amount": 3}]},
+		"foot": {"name": "Manovra esperta", "effects": [{"type": "damage", "amount": 7}]},
 	},
-	"rottamefante": {
+	"sorpasso_da_re": {
 		"owner": "junking", "cost": 1,
-		"rail": {"name": "Rottamefante", "effects": [],
-			"summon": {"charges": 2, "effects": [
-				{"type": "enemy_speed", "amount": -1}, {"type": "speed", "amount": -1},
-				{"type": "enemy_block_damage", "amount": 8}]}},
-		"foot": {"name": "Rottamefante", "effects": [],
-			"summon": {"hp": 16, "effects": [{"type": "block", "amount": 5}]}},
+		"rail": {"name": "Sorpasso da re", "effects": [
+			{"type": "switch"}, {"type": "status", "status": "turbo", "amount": 1}]},
+		"foot": {"name": "Sorpasso da re", "effects": [{"type": "damage", "amount": 7}]},
 	},
-	"rottamedraco": {
-		"owner": "junking", "cost": 2,
-		"rail": {"name": "Rottamedraco", "effects": [],
-			"summon": {"charges": 3, "effects": [{"type": "status", "status": "bruciatura", "amount": 3}]}},
-		"foot": {"name": "Rottamedraco", "effects": [],
-			"summon": {"hp": 10, "effects": [{"type": "damage", "amount": 3, "all": true}]}},
-	},
-	"rottamante": {
+	"sputafuoco": {
 		"owner": "junking", "cost": 1,
-		"rail": {"name": "Rottamante", "effects": [],
-			"summon": {"charges": 3, "effects": [{"type": "damage", "amount": 5}]}},
-		"foot": {"name": "Rottamante", "effects": [],
-			"summon": {"hp": 12, "effects": [{"type": "block", "amount": 4}]}},
+		"rail": {"name": "Sputafuoco", "effects": [
+			{"type": "status", "status": "bruciatura", "amount": 3, "same_lane": true}]},
+		"foot": {"name": "Sputafuoco", "effects": [{"type": "status", "status": "bruciatura", "amount": 4}]},
+	},
+	"paraurti_di_fortuna": {
+		"owner": "junking", "cost": 1,
+		"rail": {"name": "Paraurti di fortuna", "effects": [
+			{"type": "speed", "amount": 1}, {"type": "block", "amount": 3}]},
+		"foot": {"name": "Paraurti di fortuna", "effects": [{"type": "block", "amount": 6}]},
+	},
+	"fuorigiri": {
+		"owner": "junking", "cost": 1,
+		"rail": {"name": "Fuorigiri", "effects": [
+			{"type": "speed", "amount": 2}, {"type": "status", "status": "guasto", "amount": 2}]},
+		"foot": {"name": "Fuorigiri", "effects": [{"type": "damage", "amount": 9}]},
+	},
+	"testacoda": {
+		"owner": "junking", "cost": 1,
+		"rail": {"name": "Testacoda", "effects": [{"type": "speed", "amount": -1}, {"type": "switch"}]},
+		"foot": {"name": "Testacoda", "effects": [{"type": "block", "amount": 7}]},
 	},
 }
 
@@ -174,7 +177,7 @@ static func main_type(id: String, scenario: String) -> String:
 				return "damage"
 			"block", "enemy_block_damage":
 				return "block"
-			"speed", "enemy_speed":
+			"speed", "enemy_speed", "switch":
 				return "speed"
 			"draw":
 				return "draw"
@@ -222,6 +225,16 @@ static func effect_lines(effects: Array) -> Array[String]:
 						lines.append("Forza +%d" % amount)
 					"bruciatura":
 						lines.append("Bruciatura %d" % amount)
+						if effect.get("same_lane", false):
+							lines.append("(stesso binario)")
+					"fiacco":
+						lines.append("Fiacco %d a tutti" % amount)
+					"turbo":
+						lines.append("Turbo %d" % amount)
+					"guasto":
+						lines.append("Guasto %d" % amount)
+			"switch":
+				lines.append("Cambia binario")
 			"enemy_speed":
 				lines.append("%d vel. nemico" % amount)
 			"enemy_block_damage":
@@ -255,3 +268,21 @@ static func describe(id: String) -> String:
 			SCENARIO_LABELS[scenario].to_upper(), face_name(id, scenario), cost(id, scenario),
 			"\n".join(face_lines(id, scenario))])
 	return "\n\n".join(parts)
+
+
+## Quanta velocità toglie al giocatore una faccia: serve per sapere se la
+## carta si può giocare (a velocità zero una frenata non si attiva).
+static func speed_needed(id: String, scenario: String) -> int:
+	var needed := 0
+	for effect: Dictionary in CARDS[id][scenario]["effects"]:
+		if effect["type"] == "speed" and int(effect.get("amount", 0)) < 0:
+			needed += -int(effect["amount"])
+	return needed
+
+
+## Vero se la faccia ha un effetto che vale solo sullo stesso binario del nemico.
+static func needs_same_lane(id: String, scenario: String) -> bool:
+	for effect: Dictionary in CARDS[id][scenario]["effects"]:
+		if effect.get("same_lane", false):
+			return true
+	return false

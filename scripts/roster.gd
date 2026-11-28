@@ -28,12 +28,12 @@ const CHARACTERS := {
 	},
 	"junking": {
 		"name": "Junking",
-		"style": "Evocatore: creature di spazzatura a piedi, pezzi montati in corsa.",
+		"style": "Pilota dei doppi movimenti: si muove ora e prepara la mossa dopo. A piedi scudo e bruciatura.",
 		"hp": 40,
-		"cards": ["rottamuccello", "rottamuccello", "rottamante", "rottamante", "rottamefante", "rottamedraco"],
+		"cards": ["manovra_esperta", "sorpasso_da_re", "sputafuoco", "paraurti_di_fortuna", "fuorigiri", "testacoda"],
 		"object": {
-			"rail": "Una volta per turno: spendi 1 energia per attivare subito un pezzo montato, consumando una sua carica.",
-			"foot": "50% di probabilità che un attacco mortale venga parato da una creatura, che muore. Mai più di 2 volte di fila.",
+			"rail": "Quando ottieni velocità col Turbo, infliggi 2 bruciatura al nemico sullo stesso binario.",
+			"foot": "Quando perdi scudo per un danno, la prossima bruciatura che infliggi ne vale 2 in più.",
 		},
 	},
 }
