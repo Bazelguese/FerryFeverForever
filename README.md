@@ -104,6 +104,9 @@ Limiti da sapere:
   sbagliato e vanno rifatti. Scala, colori e pose non ne risentono.
 - Sui binari gli oggetti scorrono col terreno e si ripetono ogni 24 metri;
   le luci invece restano ferme rispetto all'inquadratura.
+- Un personaggio appeso a uno scheletro (per ora Junkiddo) si ritocca come
+  gli altri in Insieme, Pezzi e Colori, ma la scheda Pose non ha ancora i
+  suoi comandi.
 - La cornice degli ingombri ricalca a mano le misure dell'interfaccia dello
   scontro: se quella cambia, la cornice va aggiornata in `scripts/workshop.gd`.
 - Un nodo senza scenografia assegnata usa la scena di partenza, con la
@@ -211,6 +214,8 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/set_props.gd` | Catalogo degli oggetti di scena di una scenografia |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
+| `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio |
+| `modelli/` | Lo scheletro umano con le sue 76 animazioni (KayKit, licenza CC0, inclusa) e lo strumento che lo ricava |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
 | `scripts/line_button.gd` | Pulsante a bordo sottile dello scontro |
@@ -272,4 +277,7 @@ provvisorio e serve solo a far girare il prototipo:
 - creature e pezzi sono targhe a schermo, non hanno ancora un modello;
 - tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
-  nomi e dagli stili di gioco.
+  nomi e dagli stili di gioco;
+- Junkiddo è appeso a uno scheletro con animazioni registrate (prova da
+  confermare), Junking e i nemici sono ancora mossi da perni; quali
+  animazioni usa Junkiddo, e a che velocità, sta in `scripts/models_atc.gd`.

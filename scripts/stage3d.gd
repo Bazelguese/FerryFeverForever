@@ -742,7 +742,7 @@ func _process_rail(delta: float) -> void:
 	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4) * sway
 	for wheel: Node3D in _cart["wheels"]:
 		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-	ModelsAtc.pose(_cart_worker, _swing, time)
+	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil)
 	ModelsAtc.animate_vehicle(_cart, time, delta)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
@@ -776,7 +776,7 @@ func _process_foot(delta: float) -> void:
 	w.position = foot_player + Vector3(clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25) - _player_recoil * 0.45,
 		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
 	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
-	ModelsAtc.pose(_walker, _swing, time)
+	ModelsAtc.pose(_walker, _swing, time, _player_recoil)
 	ModelsAtc.animate_vehicle(_parked, time, delta)
 	for variant in _walkers:
 		if variant.has("skeleton"):

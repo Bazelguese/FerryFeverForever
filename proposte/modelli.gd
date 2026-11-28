@@ -6,7 +6,10 @@ extends Control
 ##
 ##   godot --path . res://proposte/modelli.tscn -- resa /percorso/uscita.png
 ##
-## Il primo argomento è la tavola: resa, colpo, repertorio oppure film.
+## Il primo argomento è la tavola. Le prime quattro confrontano un modello a
+## codice con uno importato: resa, colpo, repertorio, film. Le altre due
+## confrontano Junkiddo com'era (mosso da perni) con Junkiddo appeso a uno
+## scheletro (puppet.gd): scheletro, film-scheletro.
 ##   godot --path . --write-movie film.avi --fixed-fps 30 res://proposte/modelli.tscn -- film
 ##
 ## I modelli importati di prova NON sono nel repository (la cartella Assets/ è
@@ -19,6 +22,7 @@ const UI := preload("res://scripts/ui.gd")
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
+const Puppet := preload("res://scripts/puppet.gd")
 const Palette := preload("res://scripts/palette.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
@@ -62,6 +66,10 @@ func _ready() -> void:
 			_board_library()
 		"film":
 			_board_film()
+		"scheletro":
+			_board_puppet()
+		"film-scheletro":
+			_board_puppet_film()
 		_:
 			_board_look()
 
@@ -123,6 +131,39 @@ func _board_film() -> void:
 	notes.append(["A CODICE", 100.0, 11.0, UI.BONE])
 	notes.append(["IMPORTATO, RITINTO", 240.0, 11.0, UI.BONE])
 	notes.append(["IMPORTATO + PEZZI A CODICE", 380.0, 11.0, UI.BONE])
+
+
+## Junkiddo com'era e Junkiddo sullo scheletro: fermi, e poi nel colpo.
+func _board_puppet() -> void:
+	notes.append(["JUNKIDDO: GLI STESSI PEZZI, APPESI A UNO SCHELETRO", 240.0, 11.0, UI.AMBER])
+	var big := _row(Rect2(0, 16, 190, 138), SHOWCASE_PPM, 0.34)
+	_place(big, "codice", 50.0)
+	_place(big, "burattino", 140.0)
+	notes.append(["PRIMA", 50.0, 163.0, UI.BONE])
+	notes.append(["DOPO", 140.0, 163.0, UI.BONE])
+	var small := _row(Rect2(0, 172, 190, 80), COMBAT_PPM, 0.3)
+	_place(small, "codice", 50.0)
+	_place(small, "burattino", 140.0)
+	notes.append(["ALLA MISURA DELLO SCONTRO", 95.0, 262.0, UI.DIM])
+	var strike := _row(Rect2(194, 16, 286, 112), 44.0, 0.36)
+	var other := _row(Rect2(194, 140, 286, 112), 44.0, 0.36)
+	var clips := [["Walking_A", 0.3, "CAMMINA"], ["Hit_A", 0.25, "COLPITO"], ["Cheer", 0.5, "ESULTA"], ["Death_A", 0.8, "CADE"]]
+	for i in 4:
+		var x := 36.0 + i * 71.0
+		var a := _place(strike, "burattino", x)
+		_freeze(a, "1H_Melee_Attack_Chop", [0.2, 0.4, 0.5, 0.62][i])
+		var b := _place(other, "burattino", x)
+		_freeze(b, clips[i][0], float(clips[i][1]) * _length(b, clips[i][0]))
+		notes.append([clips[i][2], 194.0 + x, 262.0, UI.BONE])
+	notes.append(["IL COLPO, DOPO: SI MUOVONO ANCHE GAMBE E BACINO", 337.0, 137.0, UI.BONE])
+
+
+func _board_puppet_film() -> void:
+	var row := _row(Rect2(0, 16, 480, 226), 62.0, 0.3)
+	_place(row, "codice", 150.0)
+	_place(row, "burattino", 330.0)
+	notes.append(["PRIMA: MOSSO DA PERNI", 150.0, 11.0, UI.BONE])
+	notes.append(["DOPO: APPESO A UNO SCHELETRO", 330.0, 11.0, UI.BONE])
 
 
 # --- Una riga: scena, luce, telecamera ---------------------------------------
@@ -204,6 +245,9 @@ func _place(row: Dictionary, kind: String, x: float) -> Dictionary:
 	holder.rotation.y = -0.9
 	var f := {"kind": kind, "holder": holder, "swing": 0.0}
 	if kind == "codice":
+		f["model"] = ModelsAtc.junkiddo_perni(k, holder)
+		k.make_unique(f["model"]["root"])
+	elif kind == "burattino":
 		f["model"] = ModelsAtc.character(k, holder, "junkiddo")
 		k.make_unique(f["model"]["root"])
 	elif pack_available():
@@ -266,6 +310,8 @@ func _gear(scene: Node3D) -> void:
 
 
 func _length(f: Dictionary, clip: String) -> float:
+	if f.has("model") and f["model"].has("puppet"):
+		return (f["model"]["puppet"]["source"] as AnimationLibrary).get_animation(clip).length
 	if not f.has("player"):
 		return 1.0
 	return (f["player"] as AnimationPlayer).get_animation(clip).length
@@ -273,6 +319,10 @@ func _length(f: Dictionary, clip: String) -> float:
 
 ## Ferma un personaggio importato in un punto preciso di un'animazione.
 func _freeze(f: Dictionary, clip: String, at: float) -> void:
+	if f.has("model") and f["model"].has("puppet"):
+		Puppet.act(f["model"]["puppet"], clip, 1.0, at, 0.0)
+		f["frozen"] = true
+		return
 	if not f.has("player"):
 		return
 	var player: AnimationPlayer = f["player"]
@@ -287,11 +337,11 @@ func _freeze(f: Dictionary, clip: String, at: float) -> void:
 func _process(delta: float) -> void:
 	frames += 1
 	clock += delta
-	if board == "film":
+	if board.begins_with("film"):
 		_film(delta)
 	for row: Dictionary in rows:
 		for f: Dictionary in row["figures"]:
-			if f["kind"] != "codice":
+			if not f.has("model") or f.has("frozen"):
 				continue
 			# Le stesse mosse che fa la scena dello scontro a piedi.
 			var swing: float = f["swing"]
@@ -299,26 +349,25 @@ func _process(delta: float) -> void:
 			var root: Node3D = f["model"]["root"]
 			root.position.x = clampf(swing, -1.0, 1.6) * 0.25 - recoil * 0.45
 			root.rotation.z = -clampf(swing, -1.0, 1.6) * 0.12 + recoil * 0.22
-			ModelsAtc.pose(f["model"], swing, 1.0 if board == "colpo" else clock)
+			ModelsAtc.pose(f["model"], swing, 1.0 if board == "colpo" else clock, recoil)
 	queue_redraw()
-	if board != "film" and frames == 90 and out_path != "":
+	if not board.begins_with("film") and frames == 90 and out_path != "":
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(out_path)
 		get_tree().quit()
 
 
-## Filmato: le stesse quattro azioni, una dopo l'altra, per tutti e tre.
+## Filmato: le stesse azioni, una dopo l'altra, per tutti i personaggi.
 func _film(delta: float) -> void:
 	var before := film_time
 	film_time += delta
-	var cues := [[1.5, "COLPO"], [4.0, "COLPITO"], [6.0, "CAMMINA"], [9.0, "ESULTA"], [11.5, "CADE"]]
+	var cues := [[1.5, "COLPO"], [3.2, "COLPO"], [5.0, "COLPITO"], [7.0, "CAMMINA"], [10.0, "ESULTA"], [12.0, "CADE"]]
 	for cue: Array in cues:
 		if before < float(cue[0]) and film_time >= float(cue[0]):
 			_cue(cue[1])
-	var figures: Array = rows[0]["figures"]
-	var code: Dictionary = figures[0]
-	code["recoil"] = lerpf(code.get("recoil", 0.0), 0.0, minf(1.0, delta * 7.0))
-	if film_time > 14.0:
+	for f: Dictionary in rows[0]["figures"]:
+		f["recoil"] = lerpf(f.get("recoil", 0.0), 0.0, minf(1.0, delta * 7.0))
+	if film_time > 14.5:
 		get_tree().quit()
 
 
@@ -326,7 +375,8 @@ func _cue(action: String) -> void:
 	film_label = action
 	var clips := {"COLPO": "1H_Melee_Attack_Chop", "COLPITO": "Hit_A", "CAMMINA": "Walking_A", "ESULTA": "Cheer", "CADE": "Death_A"}
 	for f: Dictionary in rows[0]["figures"]:
-		if f["kind"] == "codice":
+		if f.has("model"):
+			# Colpo e contraccolpo arrivano dalla scena, come nello scontro.
 			match action:
 				"COLPO":
 					var tween := create_tween()
@@ -336,6 +386,17 @@ func _cue(action: String) -> void:
 					tween.tween_method(func(v: float) -> void: f["swing"] = v, -0.5, 0.0, 0.25)
 				"COLPITO":
 					f["recoil"] = 0.8
+			if not f["model"].has("puppet"):
+				continue
+			var p: Dictionary = f["model"]["puppet"]
+			match action:
+				"CAMMINA":
+					Puppet.idle(p, "Walking_A")
+					get_tree().create_timer(2.4).timeout.connect(func() -> void: Puppet.idle(p, "Idle", 1.4))
+				"ESULTA":
+					Puppet.act(p, "Cheer")
+				"CADE":
+					Puppet.act(p, "Death_A", 1.0, 0.0, 0.06, true)
 		elif f.has("player"):
 			var player: AnimationPlayer = f["player"]
 			player.play(clips[action], 0.12)
@@ -355,10 +416,10 @@ func _draw() -> void:
 			var w := UI.width(UI.small(), value, UI.SMALL)
 			draw_string(UI.small(), Vector2(roundf(float(note[1]) - w / 2.0), note[2]), value, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				UI.SMALL, note[3])
-	if board == "film":
+	if board.begins_with("film"):
 		var hint := "FERMI" if film_label == "" else film_label
 		if film_label in ["CAMMINA", "ESULTA", "CADE"]:
-			hint += "  (A CODICE QUESTA MOSSA NON ESISTE)"
+			hint += "  (PRIMA QUESTA MOSSA NON ESISTEVA)" if board == "film-scheletro" else "  (A CODICE QUESTA MOSSA NON ESISTE)"
 		UI.mono_text(self, 240.0 - UI.mono_width(hint) / 2.0, 258.0, hint, UI.BONE)
 	if not pack_available():
 		var missing := "MANCANO I FILE DI PROVA IN ASSETS/PROVA_CC0: SI VEDE SOLO IL MODELLO A CODICE"
