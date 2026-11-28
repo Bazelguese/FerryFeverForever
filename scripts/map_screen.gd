@@ -27,10 +27,21 @@ var notice_button: PlateButton
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Il disegno della mappa usa linee e cerchi: lo si rende a 480x270 e poi lo
+	# si ingrandisce, altrimenti verrebbero più fini della griglia.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(UI.SCREEN)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
 	section = MapSection.new()
 	section.data = data
-	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(section)
+	viewport.add_child(section)
+	var screen := TextureRect.new()
+	screen.texture = viewport.get_texture()
+	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	screen.size = UI.SCREEN
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(screen)
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE

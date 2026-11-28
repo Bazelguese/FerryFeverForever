@@ -11,6 +11,7 @@ const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
+const PixelLabel := preload("res://scripts/pixel_label.gd")
 
 const HAND_CENTER_X := 250.0
 const HAND_TOP := 184.0
@@ -27,12 +28,13 @@ var start_hp := -1
 signal combat_finished(victory: bool, player_hp: int)
 
 var stage: Stage3D
+var screen: Sprite2D
 var hud: HudView
 var hand_layer: Control
 var fx_layer: Control
 var end_turn_button: PlateButton
 var overlay: Control
-var overlay_title: Label
+var overlay_title: PixelLabel
 var card_views: Array[CardView] = []
 
 
@@ -49,17 +51,22 @@ func _build() -> void:
 	# La scena 3D è resa alla stessa risoluzione di tutto il resto: un pixel
 	# della scena è un pixel delle scritte e delle carte.
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(UI.SCREEN)
+	viewport.size = Stage3D.RENDER_SIZE
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
 	stage = Stage3D.new()
+	# La scena si aggiorna prima di questa schermata: così lo spostamento
+	# dell'immagine e lo scatto della telecamera cadono nello stesso fotogramma.
+	stage.process_priority = -10
 	viewport.add_child(stage)
-	var screen := TextureRect.new()
+	# Uno sprite e non un riquadro dell'interfaccia: i riquadri vengono
+	# riportati al pixel intero, e qui serve proprio la frazione.
+	screen = Sprite2D.new()
 	screen.texture = viewport.get_texture()
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	screen.size = UI.SCREEN
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.centered = false
+	screen.position = -Stage3D.MARGIN
 	var post := ShaderMaterial.new()
 	post.shader = POST
 	screen.material = post
@@ -92,14 +99,8 @@ func _build() -> void:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
 	add_child(overlay)
-	overlay_title = Label.new()
-	overlay_title.position = Vector2(0, 96)
-	overlay_title.size = Vector2(480, 40)
-	overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	overlay_title.add_theme_font_override("font", UI.medium())
-	overlay_title.add_theme_font_size_override("font_size", UI.HUGE)
-	overlay_title.add_theme_color_override("font_outline_color", UI.NAVY)
-	overlay_title.add_theme_constant_override("outline_size", 4)
+	overlay_title = PixelLabel.make("", UI.YELLOW, UI.HUGE)
+	overlay_title.position = Vector2(240, 104)
 	overlay.add_child(overlay_title)
 	var again: PlateButton = PlateButton.make("NUOVO SCONTRO")
 	again.position = Vector2(184, 150)
@@ -169,17 +170,20 @@ func _process(delta: float) -> void:
 		stage.scroll += scroll_speed * delta * 0.045
 	stage.speed_visual = speed_visual
 	hud.speed_visual = speed_visual
+	# L'immagine della scena segue la frazione di pixel che la telecamera,
+	# muovendosi a scatti, non può rappresentare.
+	screen.position = -Stage3D.MARGIN + stage.pixel_offset
 	hud.cart_anchor = cart_anchor()
 	hud.enemy_anchor = enemy_anchor()
 
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(stage.player_anchor())
+	return stage.screen_position(stage.player_anchor()).round()
 
 
 func enemy_anchor() -> Vector2:
-	var point := stage.screen_position(stage.enemy_anchor())
+	var point := stage.screen_position(stage.enemy_anchor()).round()
 	# Nome e intenzione stanno sopra questo punto: non devono uscire dallo schermo.
 	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 62.0))
 
@@ -287,8 +291,7 @@ func _on_ended(victory: bool) -> void:
 	stage.enemy_dead = victory
 	stage.player_dead = not victory
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
-	overlay_title.add_theme_color_override("font_color",
-		UI.YELLOW if victory else UI.CORAL)
+	overlay_title.color = UI.YELLOW if victory else UI.CORAL
 	overlay.modulate.a = 0.0
 	overlay.visible = true
 	if embedded:
@@ -306,16 +309,9 @@ func _on_logged(_text: String) -> void:
 
 ## Scritta che sale e svanisce. "big" per i danni, il resto più piccolo.
 func _float_text(where: Vector2, text: String, color: Color, big: bool) -> void:
-	var label := Label.new()
-	label.text = text.to_upper()
-	label.add_theme_font_override("font", UI.medium() if big else UI.small())
-	label.add_theme_font_size_override("font_size", UI.MEDIUM if big else UI.SMALL)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", UI.NAVY)
-	label.add_theme_constant_override("outline_size", 2)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label: PixelLabel = PixelLabel.make(text.to_upper(), color, UI.MEDIUM if big else UI.SMALL)
 	fx_layer.add_child(label)
-	label.position = (where - Vector2(label.get_minimum_size().x / 2.0, 0)).round()
+	label.position = where.round()
 	var tween := label.create_tween().set_parallel()
 	tween.tween_property(label, "position:y", label.position.y - 22.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.6)

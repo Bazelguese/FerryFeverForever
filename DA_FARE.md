@@ -38,7 +38,7 @@ Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioc
 
 1. FATTO — Griglia unica per scena, scritte, carte e mappa.
 2. FATTO — Contorno ricavato dalla forma invece che dal colore.
-3. Telecamera agganciata alla griglia: oggi i pixel "strisciano" quando si muove.
+3. FATTO — Telecamera senza prospettiva, agganciata alla griglia, con compensazione della frazione di pixel: i pixel non strisciano più e il movimento resta fluido.
 4. Tavolozza vera con retinatura, al posto della riduzione dei livelli per canale.
 5. Rifinitura: luci, aloni, particelle.
 

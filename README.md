@@ -34,7 +34,10 @@ stessa griglia: un pixel ha la stessa misura ovunque.
 - Il contorno è ricavato dalla forma (`shaders/outline.gdshader`): scuro dove
   un oggetto sta davanti a un altro o dove cambia la vernice, chiaro sugli
   spigoli.
-- Tre caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
+- La telecamera non ha prospettiva e si sposta a scatti di un pixel esatto;
+  la frazione che manca viene restituita spostando l'immagine già resa. Così i
+  pixel non "strisciano" e il movimento resta fluido.
+- Due caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
   esatto sulla griglia (vedi `scripts/ui.gd`).
 
 Aspetto di personaggi e ambienti: proposte, non decisioni.
