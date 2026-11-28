@@ -54,6 +54,17 @@ var parked_yaw := 0.18
 var set_data := {}
 var set_holders: Array = []
 
+# --- Regia --------------------------------------------------------------------
+## Le inquadrature fra cui la telecamera si sposta durante lo scontro: una
+## lista di dizionari "camera" delle scenografie (yaw, pitch, zoom, x, y).
+## Con almeno due, la telecamera resta un po' su una, poi scivola piano fino
+## alla successiva, e così via in tondo. Nessuno stacco: solo movimento.
+var tour: Array = []
+## Secondi ferma su un'inquadratura e secondi per raggiungere la successiva.
+const TOUR_HOLD := 5.0
+const TOUR_MOVE := 8.0
+var _tour_time := 0.0
+
 # --- Officina -----------------------------------------------------------------
 ## Telecamera ferma: niente deriva, scossoni o primi piani.
 var still := false
@@ -664,6 +675,19 @@ func _update_camera(delta: float) -> void:
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
 
+	if tour.size() >= 2 and not (still or edit_view or lineup):
+		_tour_time += delta
+		var leg := TOUR_HOLD + TOUR_MOVE
+		var index := int(_tour_time / leg) % tour.size()
+		var from: Dictionary = tour[index]
+		var to: Dictionary = tour[(index + 1) % tour.size()]
+		# Parte e arriva piano, come un carrello da ripresa.
+		var k := smoothstep(0.0, 1.0, clampf((fmod(_tour_time, leg) - TOUR_HOLD) / TOUR_MOVE, 0.0, 1.0))
+		cam_yaw = lerp_angle(float(from.get("yaw", CAM_YAW)), float(to.get("yaw", CAM_YAW)), k)
+		cam_pitch = lerpf(float(from.get("pitch", CAM_PITCH)), float(to.get("pitch", CAM_PITCH)), k)
+		cam_zoom = lerpf(float(from.get("zoom", 1.0)), float(to.get("zoom", 1.0)), k)
+		cam_target = Vector3(lerpf(float(from.get("x", 0.0)), float(to.get("x", 0.0)), k),
+			lerpf(float(from.get("y", 0.0)), float(to.get("y", 0.0)), k), 0)
 	var yaw := edit_yaw if edit_view else cam_yaw
 	var pitch := edit_pitch if edit_view else cam_pitch
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))

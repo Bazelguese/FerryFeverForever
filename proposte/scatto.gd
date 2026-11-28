@@ -65,5 +65,9 @@ func _film() -> void:
 				main._on_card_chosen(views[mini(1, views.size() - 1)])
 		240, 500:
 			main.combat.end_turn()
+		560:
+			main._open_pile(0)
 		640:
+			main.pile_view.visible = false
+		1100:
 			get_tree().quit()
