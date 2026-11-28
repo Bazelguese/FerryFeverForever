@@ -83,11 +83,19 @@ const ENEMY_HP := 60
 const ENEMY_INTENTS := [
 	{"type": "attack", "amount": 8, "hits": 1},
 	{"type": "attack", "amount": 5, "hits": 2},
-	{"type": "speed", "amount": 2},
-	{"type": "switch"},
 	{"type": "block", "amount": 8},
-	{"type": "speed", "amount": 3},
 	{"type": "attack", "amount": 14, "hits": 1},
+]
+## Un nemico a bordo di un mezzo fa due cose per turno: una da pilota (questa
+## lista: accelera, frena, cambia binario) e una da mezzo (le intenzioni qui
+## sopra: attacca, si difende). Le due liste girano ciascuna per conto suo.
+## "speed" con un numero negativo è una frenata. Segnaposto.
+const ENEMY_DRIVE := [
+	{"type": "speed", "amount": 1},
+	{"type": "switch"},
+	{"type": "speed", "amount": 2},
+	{"type": "speed", "amount": -1},
+	{"type": "switch"},
 ]
 
 # --- Suono -----------------------------------------------------------------
@@ -101,7 +109,8 @@ const AMBIENCE_VOLUME := 0.45
 ## "foot": scontro a piedi contro un mostro, senza velocità.
 const ENEMIES := {
 	## "speed": velocità di partenza del nemico. Segnaposto.
-	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS, "speed": 3},
+	## "size": quante caselle occupa. La trivella è grossa: ne vale due.
+	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS, "drive": ENEMY_DRIVE, "speed": 3, "size": 2},
 	"foot": {
 		"name": "Creatura dello strato",
 		"hp": 70,
