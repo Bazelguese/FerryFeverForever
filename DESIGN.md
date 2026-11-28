@@ -51,6 +51,11 @@ Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, co
 - **Il mezzo fa la sua cosa usando la velocità**, e ogni mezzo la trasforma in qualcosa di diverso (esempi: scudo, danni).
 - **Lo stile di gioco finale nasce dalla coppia**: lo stesso personaggio cambia mestiere a seconda del mezzo.
 
+**Carte da Pilota e carte da Veicolo** (in corsa)
+- Le carte del **personaggio** sono carte da **Pilota**: guidano. Spostano il mezzo (accelerano, frenano, cambiano binario) e preparano le mosse; di norma non fanno danno diretto.
+- Le carte del **mezzo** sono carte da **Veicolo**: sono quello che il mezzo fa con la velocità (scudo, danni).
+- I nemici a bordo di un mezzo seguono la stessa divisione: un'azione da pilota e una da mezzo per turno (§6.2).
+
 **Protagonista e supporto**
 - **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
 - **Sul mezzo (in corsa)**: il mezzo è il protagonista; il personaggio è a bordo e lo aiuta.
@@ -68,11 +73,11 @@ Nomi introdotti da Davide come esempio e usati come base di lavoro. Tema: rottam
 | | Nome | Stile |
 |---|---|---|
 | Personaggio | **Junkiddo** | Agile: gioca tante carte e le consuma |
-| Personaggio | **Junking** | Evocatore: evoca creature fatte di spazzatura |
+| Personaggio | **Junking** | Pilota dei doppi movimenti: si muove ora e prepara la mossa dopo (Turbo); a piedi scudo e bruciatura |
 | Mezzo | **ATSniffer42b** | Genera scudo usando la velocità |
 | Mezzo | **TurboDiesel69** | Genera danni usando la velocità |
 
-Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 potenzia anche i danni delle creature evocate.
+Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 usa il Turbo per arrivare addosso al nemico. (L'esempio originale parlava di creature evocate: l'evocatore è stato tolto, vedi §4.3.)
 
 **Mazzo di partenza di una coppia**: ogni personaggio e ogni mezzo porta sempre le sue 6 carte da scontro, qualunque sia il compagno. Il mazzo di partenza è la somma delle due metà (12 carte). Vale anche per le coppie incrociate: Junkiddo + TurboDiesel69 e Junking + ATSniffer42b.
 
@@ -91,14 +96,14 @@ Le carte e gli oggetti di ciascuno sono in §4.2 e §4.3.
 | **Frenata** | Perdi velocità, ottieni scudo | **Portellone corazzato** | Ottieni scudo (meno) |
 | **Carica euforica** | Perdi velocità, trasformi scudo in danno | **Paraurti rimovibile** | Trasformi scudo in danno (meno) |
 | **Slancio in curva** | Scudo pari alla velocità, senza consumarla | **Portellone corazzato** | Ottieni scudo (meno) |
-| **Spinta frenetica** | Aumenti velocità, peschi | **Abbaglianti** | Danno (poco) a tutti i nemici |
+| **Spinta frenetica** | Aumenti velocità, peschi | **Abbaglianti** | Fiacco a tutti i nemici |
 
 **Carte di Junkiddo**
 
 | Carta | In corsa | A piedi |
 |---|---|---|
-| **Iniezione** | Aumenta la velocità, infligge poco danno | Si consuma (nessun altro effetto: è voluto) |
-| **Vandalismo** | Diminuisce la velocità, infligge danno | Si consuma, infligge molto danno |
+| **Iniezione** | Aumenta la velocità | Si consuma (nessun altro effetto: è voluto) |
+| **Vandalismo** | Diminuisce la velocità, cambia binario | Si consuma, infligge molto danno |
 | **Rifiuto affidabile** | Si consuma, ottieni velocità | Infligge danno |
 | **Estasi** | Si consuma, ottieni velocità | Infligge danno per ogni carta consumata |
 
@@ -117,25 +122,25 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 
 ### 4.3 Seconda coppia: Junking + TurboDiesel69
 
-**Le evocazioni di Junking**
-- Ogni carta di evocazione è **una creatura sola che cambia forma**: a piedi è una creatura in campo, in corsa è un pezzo montato sul mezzo. La coppia creatura/pezzo è fissa.
-- **A piedi**: la creatura resta in campo, ha una sua vita e i nemici possono colpirla. Non ha durata: resta finché non viene distrutta. Fa il suo effetto da sola a ogni turno.
-- **In corsa**: il pezzo resta montato e lavora da solo a ogni turno. I nemici non possono romperlo, ma ha un numero di **cariche**: ogni attivazione ne consuma una, e a cariche finite si smonta.
-- C'è un **numero massimo** di creature in campo e di pezzi montati (valore da decidere).
+**Junking non è più un evocatore** (decisione di Davide). Le creature di rottami e i pezzi montati sono stati tolti. Ora è un pilota che fa **doppi movimenti**: una mossa subito e una preparata per il turno dopo, grazie al **Turbo** (§6.1). A piedi lavora di scudo e bruciatura.
 
 **Oggetti di partenza** (anche gli oggetti possono avere due facce)
-- **Junking, in corsa**: una volta per turno puoi spendere energia per attivare una tua evocazione, consumando una sua carica.
-- **Junking, a piedi**: 50% di probabilità che un attacco mortale venga parato da un'evocazione, che muore all'istante. Non può attivarsi più di 2 volte di fila.
+- **Junking, in corsa**: quando ottieni velocità col Turbo, infliggi bruciatura al nemico se è sul tuo stesso binario.
+- **Junking, a piedi**: quando perdi scudo per un danno (non quando svanisce da solo a inizio turno), la prossima bruciatura che infliggi vale di più.
 - **TurboDiesel69**: ogni volta che una carta di questo mezzo infligge danno oltre lo scudo avversario, ottieni 1 velocità.
 
-**Carte di Junking**
+**Carte di Junking** (6 carte, una copia ciascuna)
 
-| Carta | A piedi (creatura) | In corsa (pezzo montato) | Cariche |
-|---|---|---|---|
-| **Rottamuccello** | Infligge danno | Ottieni scudo | 3 |
-| **Rottamefante** | Ottieni scudo | Diminuisce la velocità avversaria e la tua, danneggia lo scudo nemico | 2 |
-| **Rottamedraco** | Infligge danno a tutti i nemici | Infligge bruciatura | 3 |
-| **Rottamante** | Ottieni scudo | Infligge danno | 3 |
+| Carta | In corsa | A piedi |
+|---|---|---|
+| **Manovra esperta** | Perdi velocità, ottieni Turbo | Infligge danno |
+| **Sorpasso da re** | Cambi binario, ottieni Turbo (poco) | Infligge danno |
+| **Sputafuoco** | Bruciatura al nemico, solo se è sul tuo stesso binario | Infligge bruciatura |
+| **Paraurti di fortuna** | Aumenta la velocità, ottieni scudo (poco) | Ottieni scudo |
+| **Fuorigiri** | Aumenta molto la velocità, ottieni Guasto | Infligge danno |
+| **Testacoda** | Perdi velocità, cambi binario | Ottieni scudo |
+
+"Manovra esperta" è di Davide. Gli altri cinque nomi ed effetti sono **proposte di Claude da confermare**: Davide aveva chiesto di proporli. Delle 8 carte abbozzate da Davide ne sono rimaste 6 (due erano in più).
 
 **Carte del TurboDiesel69** (ogni faccia ha il suo nome)
 
@@ -144,18 +149,20 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 | **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Fragile a tutti i nemici |
 | **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Fragile a tutti i nemici |
 | **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
-| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Forza a te e alle creature |
+| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Ottieni Forza |
 
 **Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
 
 | Junking | Copie | TurboDiesel69 | Copie |
 |---|---|---|---|
-| Rottamuccello | 2 | Sgasata nera / Rombo intimidatorio | 2 |
-| Rottamante | 2 | Schianto in derapata / Idraulica d'eccellenza | 2 |
-| Rottamefante | 1 | Accelerata appariscente / Clacson | 1 |
-| Rottamedraco | 1 | Inchiodata d'emergenza / Clacson | 1 |
+| Manovra esperta | 1 | Sgasata nera / Rombo intimidatorio | 2 |
+| Sorpasso da re | 1 | Schianto in derapata / Idraulica d'eccellenza | 2 |
+| Sputafuoco | 1 | Accelerata appariscente / Clacson | 1 |
+| Paraurti di fortuna | 1 | Inchiodata d'emergenza / Clacson | 1 |
+| Fuorigiri | 1 | | |
+| Testacoda | 1 | | |
 
-Fragile, Forza e Bruciatura sono descritti in §6.1. Costi e valori numerici non sono ancora decisi.
+Fragile, Forza, Bruciatura, Turbo e Guasto sono descritti in §6.1. Costi e valori numerici non sono ancora decisi.
 
 ---
 
@@ -219,11 +226,13 @@ Elenco approvato da Davide. Sono modi alternativi di vincere, oltre al danno dir
 | **Stallo** | Un nemico portato a velocità zero perde o indebolisce la sua azione |
 | **Slancio** | Bonus che cresce finché non perdi velocità; si azzera al primo colpo subito |
 | **Ruggine** | Si accumula sul nemico e gli mangia lo scudo a ogni turno |
-| **Ricarica** | Ridà cariche ai pezzi montati |
-| **Bersaglio** | Il nemico marcato subisce di più da creature e pezzi |
+| **Turbo** | A inizio del tuo prossimo turno ottieni altrettanta velocità, poi si azzera |
+| **Guasto** | Il contrario del Turbo: a inizio turno perdi altrettanta velocità, poi si azzera. Turbo e Guasto si annullano a vicenda |
 | **Scarto** | Bonus che crescono con le carte consumate nello scontro |
 
-Già assegnati: Fragile (Clacson), Forza (Idraulica d'eccellenza), Bruciatura (Rottamedraco in corsa).
+Già assegnati: Fragile (Clacson), Forza (Idraulica d'eccellenza), Bruciatura (Sputafuoco e oggetto di Junking), Fiacco (Abbaglianti), Turbo (Manovra esperta, Sorpasso da re), Guasto (Fuorigiri).
+
+Tolti insieme all'evocatore: Ricarica (ridava cariche ai pezzi montati) e Bersaglio (più danno da creature e pezzi).
 
 ---
 
@@ -237,16 +246,22 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **Chi è già sul bordo davanti e accelera** non avanza: è l'altro a scivolare indietro di una casella.
 - **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
 - **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
-- A volte i due sono **sullo stesso binario**. Chi avanza con l'altro davanti lo **tampona**: gli fa danno e lo spinge avanti, così avanzano entrambi.
-- **La posizione non decide se una carta può colpire**: tutte le carte colpiscono sempre. Aggiungere carte che colpiscono solo da certe posizioni renderebbe il gioco troppo complesso.
-- **I nemici grossi occupano più caselle.** La trivella ne vale due: la sua velocità è la casella del muso, e la coda sta in quella dietro. Sullo stesso binario si tampona la coda.
+- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è fisso per ora. Lo scudo assorbe.
+- **Scontro da dietro**: chi avanza con l'altro davanti sullo stesso binario lo colpisce e lo spinge avanti, così avanzano entrambi.
+- **Scontro di fianco** (cambiando binario dentro una casella occupata): se chi colpisce è **più grosso**, sposta l'altro sul binario accanto e ne prende il posto; se è **pari o più piccolo**, lo scontro avviene ma resta sul suo binario.
+- **Contro il muro**: chi viene spostato di lato e non ha un binario dove andare sbatte contro il muro: prende danno come chi finisce oltre il fondo, e perde 1 velocità.
+- **Velocità zero**: una carta che toglie velocità **non si può attivare** se non hai abbastanza velocità da perdere. Chi perde velocità per altri motivi (Guasto, muro, spinta indietro) quando è già a zero prende danno.
+- **Il retro dei mezzi lunghi conta per la velocità zero**: una trivella da due caselle è "in fondo" quando la sua coda tocca il fondo.
+- **Si cambia binario con le carte** (carte da Pilota). Il pulsante di prova è stato tolto.
+- **La posizione di norma non decide se una carta può colpire.** Unica eccezione ammessa, come compromesso: qualche effetto vale solo **sullo stesso binario** (Sputafuoco, oggetto di Junking). Niente regole più fini di così, per non complicare.
+- **I nemici grossi occupano più caselle.** La trivella ne vale due: la sua velocità è la casella del muso, e la coda sta in quella dietro. Sullo stesso binario ci si scontra con la coda.
 - **Ogni nemico a bordo di un mezzo fa due cose per turno**: una da pilota (accelera, frena o cambia binario) e una da mezzo (attacca, si difende e così via). Entrambe sono visibili prima che le faccia.
 - **La scenografia rispetta i binari**: nella scena ci sono due binari affiancati, e mezzo e nemico stanno ciascuno sulla sua casella e sul suo binario. Ogni casella ha una lunghezza fissa, a terra si vedono solo le caselle dove si prende danno, come riquadri rossi con una grande X chiara che lampeggia, e la telecamera si allontana quanto serve per tenere dentro entrambi.
 - Sullo schermo **i binari stanno in verticale a sinistra**, stretti (si corre verso l'alto). I tratti in arrivo restano nella fascia in alto. Le reliquie a destra.
 
 Ancora da decidere:
-- **Come si cambia binario.** Forse l'effetto di qualche carta. Nel prototipo c'è un pulsante che costa energia, solo per provare.
-- Quanto danno fanno il bordo e il tamponamento, e quando il nemico cambia binario (segnaposto nel prototipo).
+- Quanto danno fanno il bordo e lo scontro (X), e quando il nemico cambia binario (segnaposto nel prototipo).
+- **Quanti binari.** Possono essere più di due; il prototipo ne ha due. Con due soli binari, ogni spinta di lato finisce contro il muro. Con tre o più, le carte che cambiano binario dovranno far scegliere la direzione.
 - Se gli scontri a piedi restano come sono.
 
 ---
