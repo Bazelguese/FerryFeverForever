@@ -26,7 +26,7 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 
 - **La mappa**: FATTO in prima versione. Scelto lo spaccato del pianeta, con rete ramificata; è collegata agli scontri e la vita si porta da uno all'altro.
   - Da confermare: i tipi di nodo, quattro strati in una sola mappa, il nodo finale.
-  - Da fare: le scene di scontro non cambiano ancora in base allo strato; le altre due proposte (diorama, schema) restano visibili in `map_preview.tscn`.
+  - Da fare: le scene di scontro non cambiano ancora in base allo strato.
 - **Gli eventi esterni** e il secondo mazzo: non esistono ancora.
 - **Ricompense** dopo gli scontri e crescita del mazzo.
 - **Meta progressione** tra una partita e l'altra.
