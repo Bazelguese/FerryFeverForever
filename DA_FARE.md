@@ -1,0 +1,53 @@
+# FerryFeverForever — cose di cui occuparci
+
+Lista di lavoro, da aggiornare man mano. Le decisioni prese vanno poi riportate in `DESIGN.md`.
+
+Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntando prima a dargli senso e personalità sul piano visivo. I blocchi 1 e 2 vengono dopo.
+
+---
+
+## 1. Il cuore del gioco: lo scontro — rimandato
+
+- **La velocità è divertente?** Oggi si vince giocando carte a caso: va reso il nemico una minaccia e poi giocato davvero.
+- **Regole ancora aperte**: effetti di stato, tipi di carta, ruolo della posizione.
+- **La punizione per la troppa velocità**: provato solo il limite del tratto.
+- **Lo scontro a piedi**: ora è lo stesso gioco senza velocità. Cosa lo rende interessante al suo posto?
+- **Tutti i numeri**: vita, energia, carte pescate, danni. Sono ancora segnaposto.
+
+## 2. Identità e contenuti — rimandato
+
+- **La prima corporazione**: chi è, che lavoratori e che carretti ha.
+- **Il terzo elemento passivo** (tipo reliquia iniziale): esiste o no.
+- **Nemici**: trivella e mostro sono invenzioni da confermare o sostituire, più tutti gli altri.
+- **Le carte vere**: quelle attuali sono segnaposto, comprese le tre aggiunte per lo scontro a piedi.
+- **Le proposte in sospeso** del documento: avidità come risorsa, aggancio lavoratore-carretto, convogli automatici, servitù per debito.
+
+## 3. Struttura della partita — IN CORSO
+
+- **La mappa**: la rete di binari, come si sceglie il percorso, strati come atti.
+- **Gli eventi esterni** e il secondo mazzo: non esistono ancora.
+- **Ricompense** dopo gli scontri e crescita del mazzo.
+- **Meta progressione** tra una partita e l'altra.
+- **Quando si combatte sui binari e quando a piedi.**
+
+## 4. Aspetto
+
+- **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.
+- **Animazioni**: oggi sono rotazioni fatte a codice, rigide.
+- **Dimensione dei personaggi a schermo** e primi piani sui colpi.
+- **Leggibilità**: in galleria la scena è affollata.
+- **Carte**: hanno icone generiche, non illustrazioni.
+- **Suono e musica**: assenti del tutto.
+
+## 5. Base tecnica
+
+- **Il codice è da prototipo**: carte e nemici sono scritti a mano in un file, va reso facile aggiungerne.
+- **Salvataggi, menu, opzioni, schermate tra uno scontro e l'altro.**
+- **Esportazione** per Windows e pagina Steam.
+- **Prestazioni** su un PC vero: finora provato solo in un ambiente senza scheda grafica.
+
+## 6. Decisioni di fondo
+
+- **Il titolo**: FerryFeverForever significa "traghetto", mentre il gioco parla di carrelli da miniera. È voluto?
+- **Quanto deve essere grande il gioco**: numero di corporazioni, atti, ore di gioco. Con un solo sviluppatore è il vincolo che decide tutto il resto.
+- **Licenze** dei modelli e dei caratteri, se si comprano pacchetti.
