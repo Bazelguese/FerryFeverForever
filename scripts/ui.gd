@@ -64,3 +64,36 @@ static func pixel_icon(ci: CanvasItem, rows: Array, top_left: Vector2, cell: flo
 			var key := row[x]
 			if colors.has(key):
 				ci.draw_rect(Rect2(top_left + Vector2(x, y) * cell, Vector2(cell, cell)), colors[key])
+
+
+## Bottone nello stile delle targhe. Con selected = false è una targa scura:
+## serve per le scelte non attive e per le evocazioni che non si possono usare.
+static func make_button(label: String, font_size: int = 30, selected: bool = true) -> Button:
+	var button := Button.new()
+	button.text = label
+	button.add_theme_font_override("font", title())
+	button.add_theme_font_size_override("font_size", font_size)
+	style_button(button, selected)
+	return button
+
+
+## dim_disabled = false tiene i colori anche da disattivato: serve per le
+## targhe che mostrano qualcosa ma non si premono.
+static func style_button(button: Button, selected: bool = true, accent: Color = YELLOW,
+		dim_disabled: bool = true) -> void:
+	var ink := NAVY if selected else CREAM
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, ink)
+	button.add_theme_color_override("font_hover_color", NAVY)
+	button.add_theme_color_override("font_disabled_color", STEEL_DARK if selected and dim_disabled else ink)
+	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = accent if selected else PANEL
+		if state in ["hover", "pressed"]:
+			box.bg_color = CREAM
+		elif state == "disabled" and dim_disabled:
+			box.bg_color = PANEL
+		box.border_color = NAVY if selected else STEEL_DARK
+		box.set_border_width_all(4)
+		box.anti_aliasing = false
+		button.add_theme_stylebox_override(state, box)

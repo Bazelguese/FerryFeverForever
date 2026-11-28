@@ -9,6 +9,15 @@ Video: `anteprima/anteprima.mp4`
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
+All'avvio si sceglie la squadra: corporazione, personaggio, mezzo e tipo di
+scontro. Il menu mostra gli oggetti di partenza e il mazzo che ne risulta.
+
+![Scelta della squadra](anteprima/menu-squadra.png)
+
+![Junking in corsa, con i pezzi montati](anteprima/junking-in-corsa.png)
+
+![Junking a piedi, con le creature](anteprima/junking-a-piedi.png)
+
 Due scenari, che si alternano col pulsante "Cambia scenario":
 
 - **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
@@ -33,9 +42,11 @@ decisioni.
 
 | File | Contenuto |
 |---|---|
-| `scripts/config.gd` | Tutti i numeri (vita, energia, velocità, tratti, nemico). **Segnaposto, non decisioni.** |
-| `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
+| `scripts/config.gd` | Tutti i numeri (energia, velocità, tratti, nemico, oggetti). **Segnaposto, non decisioni.** |
+| `scripts/roster.gd` | Corporazioni, personaggi, mezzi, oggetti di partenza e mazzi |
+| `scripts/card_db.gd` | Le 16 carte a due facce (in corsa / a piedi) |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
+| `scripts/select_menu.gd` | Menu di scelta della squadra |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
 | `scripts/stage3d.gd` | I due scenari, la telecamera, le animazioni |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
@@ -62,3 +73,31 @@ Prove da riga di comando:
 - Limite del tratto: ogni turno è un tratto di binario, quello attuale e il
   prossimo sono visibili. A fine turno, 3 danni per ogni punto di velocità sopra
   il limite; il blocco non li ferma.
+- Squadra (`DESIGN.md` §4): un personaggio e un mezzo, 6 carte a testa, un
+  oggetto di partenza a testa. Le quattro coppie di Absolute Treasure Corp.
+  sono tutte giocabili.
+- Carte a due facce: la stessa carta ha un effetto in corsa e uno a piedi.
+- Consumare: la carta è fuori gioco fino a fine scontro.
+- Evocazioni di Junking: a piedi creature con una loro vita, che i nemici
+  possono colpire; in corsa pezzi montati con un numero di cariche. Agiscono da
+  sole a fine turno.
+- Effetti di stato: Fragile, Forza, Bruciatura.
+- Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
+  il limite del tratto.
+
+## Cosa è segnaposto
+
+Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
+provvisorio e serve solo a far girare il prototipo:
+
+- costi in energia, danni, scudo, vita, cariche;
+- numero massimo di evocazioni (3);
+- come il nemico sceglie se colpire una creatura (a caso, una volta su due, e
+  il bersaglio si vede nell'intenzione);
+- la carta di un'evocazione resta con lei e torna negli scarti quando lascia
+  il campo;
+- l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
+  fine scontro;
+- la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
+- "a tutti i nemici": per ora il nemico è uno solo;
+- creature e pezzi sono targhe a schermo, non hanno ancora un modello.

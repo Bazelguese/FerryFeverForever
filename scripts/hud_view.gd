@@ -38,8 +38,14 @@ func _draw() -> void:
 		UI.text(self, UI.title(), Rect2(200, 12, 250, 52), "SCONTRO A PIEDI", 28, UI.DARK_RED)
 	_draw_units()
 	_draw_energy()
-	UI.text(self, UI.title(), Rect2(1070, 606, 164, 26), "MAZZO %d   SCARTI %d" % [
-		combat.draw_pile.size(), combat.discard_pile.size()], 20, UI.CREAM)
+	UI.text(self, UI.title(), Rect2(1066, 612, 194, 24), "MAZZO %d  SCARTI %d  CONS. %d" % [
+		combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()], 18, UI.CREAM,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(self, UI.title(), Rect2(1070, 514, 190, 22), "OGGETTI DI PARTENZA", 18, UI.STEEL)
+	if not combat.summons.is_empty():
+		UI.text(self, UI.title(), Rect2(20, 128, 214, 22),
+			"PEZZI MONTATI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", 18, UI.YELLOW,
+			HORIZONTAL_ALIGNMENT_LEFT)
 
 
 # --- Fascia alta: turno e binario in arrivo --------------------------------
@@ -86,9 +92,25 @@ func _draw_top() -> void:
 func _draw_units() -> void:
 	var title := UI.title()
 	_hp_bar(cart_anchor, 190.0, player_hp_visual, combat.player_max_hp, combat.player_hp, combat.player_block)
+	var buffs: Array[String] = []
+	if combat.strength > 0:
+		buffs.append("FORZA +%d" % combat.strength)
+	if combat.turn_damage > 0:
+		buffs.append("+%d DANNI QUESTO TURNO" % combat.turn_damage)
+	_status_line(cart_anchor, buffs, UI.YELLOW)
 	if combat.enemy_hp <= 0:
 		return
 	_hp_bar(enemy_anchor, 220.0, enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, combat.enemy_block)
+	var marks: Array[String] = []
+	if combat.use_speed:
+		marks.append("VELOCITÀ %d" % combat.enemy_speed)
+		if combat.enemy_overspeed_damage() > 0:
+			marks.append("TROPPO VELOCE -%d" % combat.enemy_overspeed_damage())
+	if combat.enemy_fragile > 0:
+		marks.append("FRAGILE %d" % combat.enemy_fragile)
+	if combat.enemy_burn > 0:
+		marks.append("BRUCIATURA %d" % combat.enemy_burn)
+	_status_line(enemy_anchor, marks, UI.CORAL)
 	# Etichetta con il nome, come un cartellino tecnico.
 	var name := combat.enemy_name.to_upper()
 	var name_w := title.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 26.0
@@ -104,14 +126,29 @@ func _draw_units() -> void:
 	var attack: bool = intent["type"] == "attack"
 	var text := "DIFESA %d" % intent["amount"]
 	if attack:
-		text = "ATTACCO %d" % intent["amount"]
+		text = "ATTACCO %d" % combat.enemy_attack_damage(intent)
 		if int(intent.get("hits", 1)) > 1:
 			text += " x %d" % intent["hits"]
+		if combat.intent_target_name() != "":
+			text += " SU " + combat.intent_target_name().to_upper()
 	var w := title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 36.0
 	var bob := roundf(sin(time * 3.0) * 3.0)
 	var rect := Rect2(enemy_anchor.x - w / 2.0, enemy_anchor.y - 92.0 + bob, w, 44.0)
 	UI.plate(self, rect, UI.CREAM, UI.CORAL if attack else UI.SHIELD)
 	UI.text(self, title, rect, text, 32, UI.DARK_RED if attack else UI.STEEL_DARK)
+
+
+## Riga di stati sotto la barra della vita.
+func _status_line(center: Vector2, entries: Array[String], color: Color) -> void:
+	if entries.is_empty():
+		return
+	var title := UI.title()
+	var text := "  ·  ".join(entries)
+	var w := title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 20.0
+	var rect := Rect2(roundf(center.x - w / 2.0), roundf(center.y + 32.0), w, 24.0)
+	draw_rect(rect, UI.NAVY)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 3)), color)
+	UI.text(self, title, rect, text, 20, UI.CREAM)
 
 
 func _hp_bar(center: Vector2, width: float, shown: float, maximum: int, value: int, block: int) -> void:

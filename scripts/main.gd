@@ -10,6 +10,8 @@ const POST := preload("res://shaders/pixel_post.gdshader")
 const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
+const Roster := preload("res://scripts/roster.gd")
+const SelectMenu := preload("res://scripts/select_menu.gd")
 
 ## La scena 3D è resa a questa risoluzione e ingrandita senza sfumare.
 const LOW_RES := Vector2i(427, 240)
@@ -22,7 +24,12 @@ var combat: Combat
 var speed_visual := 0.0
 var deal_next_refresh := false
 var scenario := "rail"
+var character := Roster.DEFAULT_CHARACTER
+var vehicle := Roster.DEFAULT_VEHICLE
 
+var menu: SelectMenu
+var summon_layer: Control
+var object_layer: Control
 var stage: Stage3D
 var hud: HudView
 var hand_layer: Control
@@ -35,7 +42,7 @@ var card_views: Array[CardView] = []
 
 func _ready() -> void:
 	_build()
-	_new_combat()
+	_show_menu()
 
 
 func _build() -> void:
@@ -66,6 +73,16 @@ func _build() -> void:
 	hand_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hand_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hand_layer)
+
+	# Evocazioni in campo e oggetti di partenza.
+	summon_layer = Control.new()
+	summon_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	summon_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(summon_layer)
+	object_layer = Control.new()
+	object_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	object_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(object_layer)
 
 	end_turn_button = _button("FINE TURNO", Color(0.95, 0.72, 0.22))
 	end_turn_button.position = Vector2(1070, 642)
@@ -101,6 +118,11 @@ func _build() -> void:
 	other.size = Vector2(240, 56)
 	other.pressed.connect(_switch_scenario)
 	overlay.add_child(other)
+	var team := _button("SCEGLI SQUADRA", Color.WHITE)
+	team.position = Vector2(520, 590)
+	team.size = Vector2(240, 56)
+	team.pressed.connect(_show_menu)
+	overlay.add_child(team)
 
 	var switch := _button("CAMBIA SCENARIO", Color.WHITE)
 	switch.add_theme_font_size_override("font_size", 22)
@@ -109,11 +131,18 @@ func _build() -> void:
 	switch.pressed.connect(_switch_scenario)
 	add_child(switch)
 	move_child(switch, overlay.get_index())
+	var pick := _button("SCEGLI SQUADRA", Color.WHITE)
+	pick.add_theme_font_size_override("font_size", 22)
+	pick.position = Vector2(1070, 62)
+	pick.size = Vector2(190, 36)
+	pick.pressed.connect(_show_menu)
+	add_child(pick)
+	move_child(pick, overlay.get_index())
 	# Solo se è presente un pacchetto esterno di prova (cartella Assets/).
 	if stage.variant_count() > 1:
 		var who := _button("CAMBIA LAVORATORE", Color.WHITE)
 		who.add_theme_font_size_override("font_size", 22)
-		who.position = Vector2(1070, 62)
+		who.position = Vector2(1070, 106)
 		who.size = Vector2(190, 36)
 		who.pressed.connect(func() -> void:
 			stage.player_variant = (stage.player_variant + 1) % stage.variant_count()
@@ -122,29 +151,30 @@ func _build() -> void:
 		add_child(who)
 		move_child(who, overlay.get_index())
 
+	menu = SelectMenu.new()
+	menu.visible = false
+	menu.confirmed.connect(_on_team_confirmed)
+	add_child(menu)
+
 
 func _button(text: String, _color: Color) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.add_theme_font_override("font", UI.title())
-	button.add_theme_font_size_override("font_size", 30)
-	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(color_name, UI.NAVY)
-	button.add_theme_color_override("font_disabled_color", UI.STEEL_DARK)
-	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = UI.YELLOW
-		if state in ["hover", "pressed"]:
-			box.bg_color = UI.CREAM
-		elif state == "disabled":
-			box.bg_color = UI.PANEL
-		box.border_color = UI.NAVY
-		box.set_border_width_all(4)
-		box.shadow_color = Color(0.01, 0.01, 0.04, 0.75)
-		box.shadow_size = 0
-		box.anti_aliasing = false
-		button.add_theme_stylebox_override(state, box)
-	return button
+	return UI.make_button(text)
+
+
+func _show_menu() -> void:
+	menu.character = character
+	menu.vehicle = vehicle
+	menu.scenario = scenario
+	menu._rebuild()
+	menu.visible = true
+
+
+func _on_team_confirmed(character_id: String, vehicle_id: String, scenario_name: String) -> void:
+	character = character_id
+	vehicle = vehicle_id
+	scenario = scenario_name
+	menu.visible = false
+	_new_combat()
 
 
 func _switch_scenario() -> void:
@@ -164,9 +194,10 @@ func _new_combat() -> void:
 	combat.enemy_acted.connect(_on_enemy_acted)
 	combat.player_hit.connect(_on_player_hit)
 	combat.ended.connect(_on_ended)
+	combat.noted.connect(_on_noted)
 	hud.combat = combat
 	stage.set_scenario(scenario)
-	combat.start(0, scenario)
+	combat.start(0, scenario, character, vehicle)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
 
@@ -208,6 +239,58 @@ func _refresh() -> void:
 	end_turn_button.disabled = combat.finished
 	_rebuild_hand(deal_next_refresh)
 	deal_next_refresh = false
+	_rebuild_summons()
+	_rebuild_objects()
+
+
+## Creature in campo o pezzi montati: una targa ciascuno, a sinistra.
+## Con l'oggetto di Junking in corsa la targa si preme per attivare il pezzo.
+func _rebuild_summons() -> void:
+	for child in summon_layer.get_children():
+		child.queue_free()
+	for i in combat.summons.size():
+		var summon: Dictionary = combat.summons[i]
+		var active := combat.can_activate_summon(i)
+		var text := "%s  %d" % [str(summon["name"]).to_upper(), summon["charges"]]
+		if not combat.use_speed:
+			text = "%s  %d/%d" % [str(summon["name"]).to_upper(), summon["hp"], summon["max_hp"]]
+		var button := UI.make_button(text, 22, active)
+		if combat.intent_target == int(summon["uid"]):
+			UI.style_button(button, true, UI.CORAL, false)
+		button.position = Vector2(20, 152 + i * 44)
+		button.size = Vector2(214, 38)
+		button.disabled = not active
+		var lines: Array[String] = ["Ogni turno:"]
+		lines.append_array(CardDB.effect_lines(summon["effects"]))
+		if combat.use_speed:
+			lines.append("Cariche rimaste: %d" % summon["charges"])
+			if active:
+				lines.append("Premi: spendi %d energia per attivarlo ora." % Config.JUNKING_ACTIVATE_COST)
+		elif combat.intent_target == int(summon["uid"]):
+			lines.append("Il nemico sta per colpirlo.")
+		button.tooltip_text = "\n".join(lines)
+		button.pressed.connect(_on_summon_pressed.bind(i))
+		summon_layer.add_child(button)
+
+
+func _on_summon_pressed(index: int) -> void:
+	if combat.activate_summon(index):
+		stage.play_swing()
+
+
+## Oggetti di partenza del personaggio e del mezzo: il testo completo si legge
+## passandoci sopra.
+func _rebuild_objects() -> void:
+	for child in object_layer.get_children():
+		child.queue_free()
+	var ids := [character, vehicle]
+	for i in ids.size():
+		var unit := Roster.get_unit(ids[i])
+		var button := UI.make_button(str(unit["name"]).to_upper(), 20, false)
+		button.position = Vector2(1070, 538 + i * 36)
+		button.size = Vector2(190, 32)
+		button.tooltip_text = "Oggetto di partenza di %s\n%s" % [unit["name"], unit["object"][scenario]]
+		object_layer.add_child(button)
 
 
 func _rebuild_hand(deal: bool) -> void:
@@ -219,7 +302,8 @@ func _rebuild_hand(deal: bool) -> void:
 	for i in count:
 		var view := CardView.new()
 		hand_layer.add_child(view)
-		view.setup(combat.hand[i], combat.can_play(i))
+		var card: Dictionary = combat.hand[i]
+		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
 		view.chosen.connect(_on_card_chosen)
 		var offset := i - (count - 1) / 2.0
 		var target := Vector2(
@@ -258,15 +342,21 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		tween.tween_property(view, "rotation", 0.0, 0.2)
 		tween.tween_property(view, "modulate:a", 0.0, 0.3).set_delay(0.25)
 		tween.chain().tween_callback(view.queue_free)
-	var card := CardDB.get_card(id)
-	for effect: Dictionary in card["effects"]:
+	var face := CardDB.face(id, scenario)
+	if face.get("consume", false):
+		_float_text(Vector2(640, 420), "Consumata", UI.CORAL, 20)
+	if face.has("summon"):
+		_float_text(Vector2(127, 120), "Evocato" if scenario == "foot" else "Montato", UI.YELLOW, 20)
+	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
-			"damage":
+			"damage", "damage_per_consumed", "block_to_damage":
 				stage.play_swing()
 			"speed":
-				_float_text(Vector2(150, 440), "+%d velocità" % effect["amount"], Color(0.3, 0.95, 0.7), 20)
+				var amount: int = effect["amount"]
+				_float_text(Vector2(150, 440), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
+					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), 20)
 			"block":
-				_float_text(cart_anchor() + Vector2(150, 60), "+blocco", Color(0.45, 0.8, 1.0), 20)
+				_float_text(cart_anchor() + Vector2(150, 60), "+scudo", Color(0.45, 0.8, 1.0), 20)
 
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
@@ -283,7 +373,7 @@ func _on_enemy_acted(intent: Dictionary) -> void:
 	if intent["type"] == "attack":
 		stage.play_lunge()
 	else:
-		_float_text(enemy_anchor() + Vector2(-40, 40), "+%d blocco" % intent["amount"], Color(0.45, 0.8, 1.0), 22)
+		_float_text(enemy_anchor() + Vector2(-40, 40), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), 22)
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
@@ -297,6 +387,13 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 		_float_text(where, "Bloccato", Color(0.45, 0.8, 1.0), 24)
 	if speed_loss > 0:
 		_float_text(Vector2(150, 440), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), 20)
+
+
+func _on_noted(text: String, side: String) -> void:
+	if side == "enemy":
+		_float_text(enemy_anchor() + Vector2(0, 110), text, UI.CORAL, 20)
+	else:
+		_float_text(cart_anchor() + Vector2(0, 100), text, UI.SHIELD, 20)
 
 
 func _on_ended(victory: bool) -> void:

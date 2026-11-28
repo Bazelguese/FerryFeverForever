@@ -5,11 +5,40 @@ extends RefCounted
 ## design (vedi DESIGN.md, sezione 9). Si cambiano qui e da nessun'altra parte.
 
 # --- Giocatore -------------------------------------------------------------
-## Vita unica = vita del lavoratore + vita del carretto (DESIGN.md, sezione 4).
-const WORKER_HP := 40
-const CART_HP := 30
+## La vita (personaggio + mezzo) sta in roster.gd.
 const ENERGY_PER_TURN := 3
 const CARDS_PER_TURN := 5
+
+# --- Oggetti di partenza (DESIGN.md §4.2 e §4.3) ---------------------------
+## ATSniffer42b: scudo ottenuto per ogni punto di velocità perso.
+const ATS_BLOCK_PER_SPEED_LOST := 2
+## TurboDiesel69: velocità ottenuta quando una sua carta supera lo scudo nemico.
+const TURBO_SPEED_GAIN := 1
+## Junkiddo: sconto dato a un'altra carta in mano quando ne consuma una.
+const JUNKIDDO_DISCOUNT := 1
+## Junking in corsa: energia per attivare subito un pezzo montato.
+const JUNKING_ACTIVATE_COST := 1
+## Junking a piedi: probabilità di parata e limite di parate di fila.
+const JUNKING_PARRY_CHANCE := 0.5
+const JUNKING_PARRY_MAX_STREAK := 2
+
+# --- Evocazioni ------------------------------------------------------------
+## Numero massimo di creature in campo o di pezzi montati.
+const MAX_SUMMONS := 3
+## A piedi, probabilità che un attacco del nemico punti una creatura invece
+## del personaggio (se ce ne sono). La regola vera è da decidere.
+const CREATURE_TARGET_CHANCE := 0.5
+
+# --- Effetti di stato (DESIGN.md §6.1) -------------------------------------
+## Fragile: moltiplicatore dei danni subiti dal nemico.
+const FRAGILE_MULTIPLIER := 1.5
+
+# --- Velocità dei nemici in corsa ------------------------------------------
+## I nemici stanno alle stesse regole: salgono da soli, calano se colpiti,
+## si fanno male sopra il limite del tratto. In più, perché la loro velocità
+## conti qualcosa, ogni punto aggiunge danno ai loro attacchi. I dettagli
+## sono da decidere (DESIGN.md §9).
+const ENEMY_DAMAGE_PER_SPEED := 1
 
 # --- Velocità --------------------------------------------------------------
 ## Quanto sale da sola la velocità all'inizio di ogni turno dopo il primo.

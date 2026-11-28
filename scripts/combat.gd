@@ -4,6 +4,7 @@ extends RefCounted
 
 const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
+const Roster := preload("res://scripts/roster.gd")
 
 signal changed
 signal logged(text: String)
@@ -15,12 +16,16 @@ signal enemy_hit(amount: int, absorbed: int)
 signal enemy_acted(intent: Dictionary)
 ## kind: "attack" oppure "overspeed".
 signal player_hit(lost_hp: int, kind: String, speed_loss: int)
+## Avviso breve da mostrare a schermo. side: "player" oppure "enemy".
+signal noted(text: String, side: String)
 
 var rng := RandomNumberGenerator.new()
 
 ## "rail" (in corsa, con la velocità) oppure "foot" (a piedi, senza velocità).
 var scenario := "rail"
 var use_speed := true
+var character := Roster.DEFAULT_CHARACTER
+var vehicle := Roster.DEFAULT_VEHICLE
 var enemy_name := ""
 var enemy_intents: Array = []
 
@@ -33,42 +38,88 @@ var player_max_hp := 0
 var player_block := 0
 var energy := 0
 var speed := 0
+## Forza: danni in più per tutto lo scontro, per le carte e per le evocazioni.
+var strength := 0
+## Danni in più solo per questo turno.
+var turn_damage := 0
 
-var draw_pile: Array[String] = []
-var hand: Array[String] = []
-var discard_pile: Array[String] = []
+## Le carte sono copie: {"id": String, "discount": int}.
+var draw_pile: Array[Dictionary] = []
+var hand: Array[Dictionary] = []
+var discard_pile: Array[Dictionary] = []
+## Carte consumate: fuori gioco fino a fine scontro.
+var consumed_pile: Array[Dictionary] = []
+
+## Creature in campo (a piedi) o pezzi montati (in corsa):
+## {"uid", "card", "name", "effects", "hp", "max_hp", "charges"}.
+var summons: Array[Dictionary] = []
+var summon_activated := false
+var parry_streak := 0
 
 var enemy_hp := 0
 var enemy_max_hp := 0
 var enemy_block := 0
+var enemy_speed := 0
+var enemy_fragile := 0
+var enemy_burn := 0
 var enemy_intent_index := 0
+## uid della creatura puntata dal prossimo attacco, oppure -1 per il giocatore.
+var intent_target := -1
+
+var _next_uid := 1
+var _action_enemy_lost := 0
 
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
 ## partire con un bonus di velocità (DESIGN.md §6); di norma si parte da zero.
-func start(bonus_speed: int = 0, scenario_name: String = "rail") -> void:
+func start(bonus_speed: int = 0, scenario_name: String = "rail",
+		character_id: String = Roster.DEFAULT_CHARACTER, vehicle_id: String = Roster.DEFAULT_VEHICLE) -> void:
 	scenario = scenario_name
 	use_speed = scenario == "rail"
+	character = character_id
+	vehicle = vehicle_id
 	var enemy: Dictionary = Config.ENEMIES[scenario]
 	enemy_name = enemy["name"]
 	enemy_intents = enemy["intents"]
 	turn = 0
 	finished = false
 	victory = false
-	player_max_hp = Config.WORKER_HP + Config.CART_HP
+	player_max_hp = Roster.max_hp(character, vehicle)
 	player_hp = player_max_hp
 	player_block = 0
 	speed = maxi(0, bonus_speed) if use_speed else 0
+	strength = 0
+	turn_damage = 0
 	enemy_max_hp = enemy["hp"]
 	enemy_hp = enemy_max_hp
 	enemy_block = 0
+	enemy_speed = 0
+	enemy_fragile = 0
+	enemy_burn = 0
 	enemy_intent_index = 0
+	intent_target = -1
+	summons.clear()
+	parry_streak = 0
 	hand.clear()
 	discard_pile.clear()
-	draw_pile.assign(CardDB.DECKS[scenario])
+	consumed_pile.clear()
+	draw_pile.clear()
+	for id: String in Roster.deck(character, vehicle):
+		draw_pile.append(make_card(id))
 	_shuffle(draw_pile)
 	logged.emit("Inizia lo scontro contro %s." % enemy_name)
 	_start_player_turn()
+
+
+static func make_card(id: String) -> Dictionary:
+	return {"id": id, "discount": 0}
+
+
+## Sostituisce la mano: serve alle prove.
+func set_hand(ids: Array) -> void:
+	hand.clear()
+	for id: String in ids:
+		hand.append(make_card(id))
 
 
 # --- Informazioni per l'interfaccia ----------------------------------------
@@ -85,22 +136,45 @@ func current_intent() -> Dictionary:
 	return enemy_intents[enemy_intent_index % enemy_intents.size()]
 
 
+## Danno di un colpo del nemico, compresa la sua velocità.
+func enemy_attack_damage(intent: Dictionary) -> int:
+	var bonus := enemy_speed * Config.ENEMY_DAMAGE_PER_SPEED if use_speed else 0
+	return int(intent["amount"]) + bonus
+
+
+## Nome della creatura puntata dal prossimo attacco, oppure "" per il giocatore.
+func intent_target_name() -> String:
+	var summon := _summon_by_uid(intent_target)
+	return "" if summon.is_empty() else str(summon["name"])
+
+
 ## Danno che si subirebbe a fine turno con la velocità attuale.
 func overspeed_damage() -> int:
-	var limit: int = current_segment()["limit"]
-	if not use_speed or limit < 0 or speed <= limit:
-		return 0
-	return (speed - limit) * Config.OVERSPEED_DAMAGE_PER_POINT
+	return _overspeed(speed)
+
+
+## Danno che il nemico subirebbe a fine turno con la sua velocità attuale.
+func enemy_overspeed_damage() -> int:
+	return _overspeed(enemy_speed)
+
+
+func card_cost(card: Dictionary) -> int:
+	return maxi(0, CardDB.cost(card["id"], scenario) - int(card["discount"]))
 
 
 func can_play(hand_index: int) -> bool:
 	if finished or hand_index < 0 or hand_index >= hand.size():
 		return false
-	var card := CardDB.get_card(hand[hand_index])
-	var cost: int = card["cost"]
-	var req: int = card.get("req_speed", 0)
-	var use: int = card.get("use_speed", 0)
-	return energy >= cost and speed >= req and speed >= use
+	var card := hand[hand_index]
+	if CardDB.is_summon(card["id"], scenario) and summons.size() >= Config.MAX_SUMMONS:
+		return false
+	return energy >= card_cost(card)
+
+
+## Oggetto di Junking in corsa: attivare subito un pezzo montato.
+func can_activate_summon(index: int) -> bool:
+	return (not finished and use_speed and character == "junking" and not summon_activated
+		and index >= 0 and index < summons.size() and energy >= Config.JUNKING_ACTIVATE_COST)
 
 
 # --- Azioni del giocatore --------------------------------------------------
@@ -108,37 +182,42 @@ func can_play(hand_index: int) -> bool:
 func play_card(hand_index: int) -> bool:
 	if not can_play(hand_index):
 		return false
-	var id := hand[hand_index]
-	var card := CardDB.get_card(id)
+	var card := hand[hand_index]
+	var id: String = card["id"]
+	var face := CardDB.face(id, scenario)
 	card_played.emit(id, hand_index)
 	hand.remove_at(hand_index)
-	discard_pile.append(id)
-	energy -= int(card["cost"])
+	energy -= card_cost(card)
+	logged.emit("Giochi %s." % face["name"])
 
-	var speed_at_play := speed
-	var use: int = card.get("use_speed", 0)
-	if use == CardDB.USE_ALL:
-		speed = 0
+	var consumed: bool = face.get("consume", false)
+	if face.has("summon"):
+		_summon(card, face)
+	elif consumed:
+		consumed_pile.append(card)
 	else:
-		speed -= use
-	logged.emit("Giochi %s." % card["name"])
+		discard_pile.append(card)
 
-	for effect: Dictionary in card["effects"]:
-		var value: int = int(effect.get("amount", 0)) + int(effect.get("per_speed", 0)) * speed_at_play
-		match effect["type"]:
-			"damage":
-				for i in int(effect.get("hits", 1)):
-					_damage_enemy(value)
-			"block":
-				player_block += value
-			"speed":
-				if use_speed:
-					speed = maxi(0, speed + value)
-			"draw":
-				_draw(value)
-		if enemy_hp <= 0:
-			break
+	_action_enemy_lost = 0
+	_apply_effects(face["effects"])
+	_end_action(CardDB.get_card(id)["owner"])
+	if consumed:
+		_on_consumed()
 
+	if enemy_hp <= 0:
+		_finish(true)
+	changed.emit()
+	return true
+
+
+func activate_summon(index: int) -> bool:
+	if not can_activate_summon(index):
+		return false
+	energy -= Config.JUNKING_ACTIVATE_COST
+	summon_activated = true
+	var summon := summons[index]
+	logged.emit("Attivi %s." % summon["name"])
+	_summon_acts(summon)
 	if enemy_hp <= 0:
 		_finish(true)
 	changed.emit()
@@ -148,6 +227,12 @@ func play_card(hand_index: int) -> bool:
 func end_turn() -> void:
 	if finished:
 		return
+	for summon: Dictionary in summons.duplicate():
+		_summon_acts(summon)
+		if enemy_hp <= 0:
+			_finish(true)
+			changed.emit()
+			return
 	_apply_speed_limit()
 	discard_pile.append_array(hand)
 	hand.clear()
@@ -156,6 +241,10 @@ func end_turn() -> void:
 		changed.emit()
 		return
 	_enemy_turn()
+	if enemy_hp <= 0:
+		_finish(true)
+		changed.emit()
+		return
 	if player_hp <= 0:
 		_finish(false)
 		changed.emit()
@@ -169,12 +258,22 @@ func _segment_at(turn_number: int) -> Dictionary:
 	return Config.TRACK[maxi(0, turn_number - 1) % Config.TRACK.size()]
 
 
+func _overspeed(value: int) -> int:
+	var limit: int = current_segment()["limit"]
+	if not use_speed or limit < 0 or value <= limit:
+		return 0
+	return (value - limit) * Config.OVERSPEED_DAMAGE_PER_POINT
+
+
 func _start_player_turn() -> void:
 	turn += 1
 	player_block = 0
+	turn_damage = 0
+	summon_activated = false
 	energy = Config.ENERGY_PER_TURN
 	if turn > 1 and use_speed:
 		speed += Config.SPEED_PER_TURN
+	_pick_intent_target()
 	var segment := current_segment()
 	var limit: int = segment["limit"]
 	var limit_text := "nessun limite" if limit < 0 else "limite di velocità %d" % limit
@@ -182,6 +281,141 @@ func _start_player_turn() -> void:
 	_draw(Config.CARDS_PER_TURN)
 	turn_started.emit(turn)
 	changed.emit()
+
+
+## Il bersaglio dell'attacco si decide quando l'intenzione diventa visibile.
+func _pick_intent_target() -> void:
+	intent_target = -1
+	if use_speed or summons.is_empty() or current_intent()["type"] != "attack":
+		return
+	if rng.randf() < Config.CREATURE_TARGET_CHANCE:
+		intent_target = summons[rng.randi_range(0, summons.size() - 1)]["uid"]
+
+
+func _apply_effects(effects: Array) -> void:
+	for effect: Dictionary in effects:
+		var amount: int = int(effect.get("amount", 0)) + int(effect.get("per_speed", 0)) * speed
+		match effect["type"]:
+			"damage":
+				for i in int(effect.get("hits", 1)):
+					_damage_enemy(amount + strength + turn_damage)
+			"damage_per_consumed":
+				_damage_enemy(amount + int(effect["per_consumed"]) * consumed_pile.size() + strength + turn_damage)
+			"block":
+				player_block += amount
+			"speed":
+				if use_speed:
+					if amount >= 0:
+						speed += amount
+					else:
+						_lose_speed(-amount)
+			"draw":
+				_draw(amount)
+			"block_to_damage":
+				var converted := int(player_block * float(effect.get("ratio", 1.0)))
+				player_block = 0
+				if converted > 0:
+					_damage_enemy(converted)
+			"turn_damage":
+				turn_damage += amount
+			"status":
+				match effect["status"]:
+					"fragile":
+						enemy_fragile += amount
+						noted.emit("Fragile %d" % enemy_fragile, "enemy")
+					"forza":
+						strength += amount
+						noted.emit("Forza +%d" % amount, "player")
+					"bruciatura":
+						enemy_burn += amount
+						noted.emit("Bruciatura %d" % enemy_burn, "enemy")
+			"enemy_speed":
+				if use_speed:
+					enemy_speed = maxi(0, enemy_speed + amount)
+			"enemy_block_damage":
+				enemy_block = maxi(0, enemy_block - amount)
+		if enemy_hp <= 0:
+			break
+
+
+## Chiude un'azione del giocatore (una carta o un'evocazione che agisce).
+## owner: chi ha portato la carta, oppure "" per le evocazioni.
+func _end_action(owner: String) -> void:
+	if _action_enemy_lost <= 0:
+		return
+	if use_speed:
+		# Stesse regole del giocatore: 1 velocità ogni N punti di vita persi.
+		enemy_speed -= mini(enemy_speed, ceili(float(_action_enemy_lost) / Config.SPEED_LOSS_DAMAGE_STEP))
+		# Oggetto del TurboDiesel69.
+		if vehicle == "turbodiesel69" and owner == vehicle:
+			speed += Config.TURBO_SPEED_GAIN
+			noted.emit("+%d velocità" % Config.TURBO_SPEED_GAIN, "player")
+	_action_enemy_lost = 0
+
+
+## Oggetto di Junkiddo: un'altra carta in mano costa meno.
+func _on_consumed() -> void:
+	if character != "junkiddo":
+		return
+	var candidates: Array[Dictionary] = []
+	for card: Dictionary in hand:
+		if card_cost(card) > 0:
+			candidates.append(card)
+	if candidates.is_empty():
+		return
+	var chosen := candidates[rng.randi_range(0, candidates.size() - 1)]
+	chosen["discount"] = int(chosen["discount"]) + Config.JUNKIDDO_DISCOUNT
+	logged.emit("  %s costa %d in meno." % [CardDB.face_name(chosen["id"], scenario), Config.JUNKIDDO_DISCOUNT])
+
+
+## Perdita di velocità del giocatore, per qualunque motivo. Restituisce quanta.
+func _lose_speed(amount: int) -> int:
+	var lost := mini(speed, amount)
+	if lost <= 0:
+		return 0
+	speed -= lost
+	# Oggetto dell'ATSniffer42b.
+	if vehicle == "atsniffer42b" and use_speed:
+		var gained := lost * Config.ATS_BLOCK_PER_SPEED_LOST
+		player_block += gained
+		noted.emit("+%d scudo" % gained, "player")
+	return lost
+
+
+func _summon(card: Dictionary, face: Dictionary) -> void:
+	var data: Dictionary = face["summon"]
+	var summon := {
+		"uid": _next_uid, "card": card, "name": face["name"], "effects": data["effects"],
+		"hp": int(data.get("hp", 0)), "max_hp": int(data.get("hp", 0)), "charges": int(data.get("charges", 0)),
+	}
+	_next_uid += 1
+	summons.append(summon)
+
+
+func _summon_acts(summon: Dictionary) -> void:
+	_action_enemy_lost = 0
+	_apply_effects(summon["effects"])
+	_end_action("")
+	if use_speed:
+		summon["charges"] = int(summon["charges"]) - 1
+		if int(summon["charges"]) <= 0:
+			logged.emit("  %s ha finito le cariche e si smonta." % summon["name"])
+			_remove_summon(summon)
+
+
+## L'evocazione lascia il campo e la sua carta torna negli scarti.
+func _remove_summon(summon: Dictionary) -> void:
+	summons.erase(summon)
+	discard_pile.append(summon["card"])
+	if intent_target == int(summon["uid"]):
+		intent_target = -1
+
+
+func _summon_by_uid(uid: int) -> Dictionary:
+	for summon: Dictionary in summons:
+		if int(summon["uid"]) == uid:
+			return summon
+	return {}
 
 
 func _apply_speed_limit() -> void:
@@ -200,36 +434,90 @@ func _apply_speed_limit() -> void:
 
 
 func _enemy_turn() -> void:
+	# Bruciatura: danno a inizio turno che ignora lo scudo, poi cala di 1.
+	if enemy_burn > 0:
+		enemy_hp = maxi(0, enemy_hp - enemy_burn)
+		enemy_hit.emit(enemy_burn, 0)
+		logged.emit("%s brucia: %d danni." % [enemy_name, enemy_burn])
+		enemy_burn -= 1
+		if enemy_hp <= 0:
+			return
 	enemy_block = 0
+	if use_speed and turn > 1:
+		enemy_speed += Config.SPEED_PER_TURN
 	var intent := current_intent()
 	enemy_acted.emit(intent)
 	match intent["type"]:
 		"attack":
-			var lost_hp := 0
-			for i in int(intent.get("hits", 1)):
-				var damage: int = intent["amount"]
-				var absorbed := mini(player_block, damage)
-				player_block -= absorbed
-				lost_hp += damage - absorbed
-			player_hp = maxi(0, player_hp - lost_hp)
-			# Calo di velocità in base al danno: 1 ogni N punti di vita persi.
-			var speed_loss := mini(speed, ceili(float(lost_hp) / Config.SPEED_LOSS_DAMAGE_STEP))
-			speed -= speed_loss
-			player_hit.emit(lost_hp, "attack", speed_loss)
-			var text := "%s attacca: perdi %d vita" % [enemy_name, lost_hp]
-			if speed_loss > 0:
-				text += " e %d velocità" % speed_loss
-			logged.emit(text + ".")
+			_enemy_attack(intent)
 		"block":
 			enemy_block += int(intent["amount"])
 			logged.emit("%s si difende: %d blocco." % [enemy_name, intent["amount"]])
+	# Anche il nemico si fa male sopra il limite del tratto.
+	var derail := enemy_overspeed_damage()
+	if derail > 0 and player_hp > 0:
+		enemy_hp = maxi(0, enemy_hp - derail)
+		enemy_hit.emit(derail, 0)
+		noted.emit("Troppo veloce!", "enemy")
+		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [enemy_name, derail])
+	if enemy_fragile > 0:
+		enemy_fragile -= 1
 	enemy_intent_index = (enemy_intent_index + 1) % enemy_intents.size()
 
 
+func _enemy_attack(intent: Dictionary) -> void:
+	var lost_hp := 0
+	var damage := enemy_attack_damage(intent)
+	for i in int(intent.get("hits", 1)):
+		var target := _summon_by_uid(intent_target)
+		if not target.is_empty():
+			target["hp"] = int(target["hp"]) - damage
+			logged.emit("%s colpisce %s: %d danni." % [enemy_name, target["name"], damage])
+			if int(target["hp"]) <= 0:
+				logged.emit("  %s è distrutto." % target["name"])
+				noted.emit("%s distrutto" % target["name"], "player")
+				_remove_summon(target)
+			continue
+		var absorbed := mini(player_block, damage)
+		player_block -= absorbed
+		var hit := damage - absorbed
+		if hit >= player_hp and _try_parry():
+			continue
+		if hit > 0:
+			parry_streak = 0
+		lost_hp += hit
+		player_hp = maxi(0, player_hp - hit)
+	# Calo di velocità in base al danno: 1 ogni N punti di vita persi.
+	var speed_loss := _lose_speed(ceili(float(lost_hp) / Config.SPEED_LOSS_DAMAGE_STEP))
+	player_hit.emit(lost_hp, "attack", speed_loss)
+	var text := "%s attacca: perdi %d vita" % [enemy_name, lost_hp]
+	if speed_loss > 0:
+		text += " e %d velocità" % speed_loss
+	logged.emit(text + ".")
+
+
+## Oggetto di Junking a piedi: una creatura para un attacco mortale e muore.
+func _try_parry() -> bool:
+	if use_speed or character != "junking" or summons.is_empty():
+		return false
+	if parry_streak >= Config.JUNKING_PARRY_MAX_STREAK or rng.randf() >= Config.JUNKING_PARRY_CHANCE:
+		return false
+	parry_streak += 1
+	var saviour := summons[rng.randi_range(0, summons.size() - 1)]
+	logged.emit("  %s para il colpo mortale e muore." % saviour["name"])
+	noted.emit("%s para il colpo!" % saviour["name"], "player")
+	_remove_summon(saviour)
+	return true
+
+
 func _damage_enemy(amount: int) -> void:
+	if enemy_fragile > 0:
+		amount = ceili(amount * Config.FRAGILE_MULTIPLIER)
 	var absorbed := mini(enemy_block, amount)
 	enemy_block -= absorbed
-	enemy_hp = maxi(0, enemy_hp - (amount - absorbed))
+	var lost := mini(enemy_hp, amount - absorbed)
+	enemy_hp -= lost
+	_action_enemy_lost += lost
 	enemy_hit.emit(amount - absorbed, absorbed)
 	logged.emit("  %d danni al nemico%s." % [amount, "" if absorbed == 0 else " (%d bloccati)" % absorbed])
 
@@ -245,7 +533,7 @@ func _draw(count: int) -> void:
 		hand.append(draw_pile.pop_back())
 
 
-func _shuffle(cards: Array[String]) -> void:
+func _shuffle(cards: Array[Dictionary]) -> void:
 	for i in range(cards.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var tmp := cards[i]

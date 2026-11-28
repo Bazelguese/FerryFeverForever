@@ -2,6 +2,7 @@ extends Control
 ## Una carta, disegnata a codice nello stile delle targhe.
 
 const CardDB := preload("res://scripts/card_db.gd")
+const Roster := preload("res://scripts/roster.gd")
 const UI := preload("res://scripts/ui.gd")
 
 signal chosen(view: Control)
@@ -69,15 +70,22 @@ const ICON_COLORS := {
 }
 
 var card_id := ""
+## Faccia mostrata: "rail" (in corsa) oppure "foot" (a piedi).
+var scenario := "rail"
+var cost := 0
 var playable := true
 var base_rotation := 0.0
 var hovered := false
 var _hover_tween: Tween
 
 
-func setup(id: String, can_play: bool) -> void:
+func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost: int = -1) -> void:
 	card_id = id
+	scenario = scenario_name
+	cost = CardDB.cost(id, scenario) if shown_cost < 0 else shown_cost
 	playable = can_play
+	# Passando sopra la carta si leggono entrambe le facce.
+	tooltip_text = CardDB.describe(id)
 	custom_minimum_size = SIZE
 	size = SIZE
 	pivot_offset = Vector2(SIZE.x / 2.0, SIZE.y)
@@ -87,7 +95,18 @@ func setup(id: String, can_play: bool) -> void:
 
 
 func accent() -> Color:
-	return UI.YELLOW if CardDB.get_card(card_id)["source"] == "Lavoratore" else UI.STEEL
+	return UI.STEEL if Roster.is_vehicle(CardDB.get_card(card_id)["owner"]) else UI.YELLOW
+
+
+## Un nome che non sta su una riga viene diviso allo spazio più centrale.
+func _split_name(text: String, font: Font) -> Array[String]:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= 106.0 or not text.contains(" "):
+		return [text]
+	var best := -1
+	for i in text.length():
+		if text[i] == " " and (best < 0 or absi(i - text.length() / 2) < absi(best - text.length() / 2)):
+			best = i
+	return [text.substr(0, best), text.substr(best + 1)]
 
 
 func _on_hover(value: bool) -> void:
@@ -114,74 +133,43 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var card := CardDB.get_card(card_id)
+	var card_name := CardDB.face_name(card_id, scenario)
 	var color := accent()
 	var title := UI.title()
 
 	UI.plate(self, Rect2(Vector2.ZERO, SIZE), UI.PANEL, UI.CREAM if hovered and playable else color)
 
-	# Targa del nome e costo.
+	# Targa del nome e costo. Il costo scontato è in verde.
 	draw_rect(Rect2(4, 4, SIZE.x - 8, 30), UI.CREAM)
 	draw_rect(Rect2(4, 34, SIZE.x - 8, 4), UI.GOLD)
-	var name_size := 22
-	while name_size > 12 and title.get_string_size(card["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > 106.0:
-		name_size -= 2
-	UI.text(self, title, Rect2(38, 4, 108, 30), str(card["name"]).to_upper(), name_size, UI.DARK_RED)
-	UI.plate(self, Rect2(-8, -8, 42, 42), UI.YELLOW, UI.NAVY)
-	UI.text(self, title, Rect2(-8, -8, 42, 42), str(card["cost"]), 32, UI.NAVY)
+	# I nomi lunghi vanno su due righe.
+	var name_lines := _split_name(card_name.to_upper(), title)
+	var name_size := 22 if name_lines.size() == 1 else 16
+	for name_line in name_lines:
+		while name_size > 10 and title.get_string_size(name_line, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > 106.0:
+			name_size -= 2
+	var row := 30.0 / name_lines.size()
+	for i in name_lines.size():
+		UI.text(self, title, Rect2(38, 4 + i * row, 108, row), name_lines[i], name_size, UI.DARK_RED)
+	var discounted := cost < CardDB.cost(card_id, scenario)
+	UI.plate(self, Rect2(-8, -8, 42, 42), UI.TEAL if discounted else UI.YELLOW, UI.NAVY)
+	UI.text(self, title, Rect2(-8, -8, 42, 42), str(cost), 32, UI.NAVY)
 
 	# Illustrazione.
-	var art := Rect2(12, 46, SIZE.x - 24, 68)
+	var art := Rect2(12, 44, SIZE.x - 24, 40)
 	draw_rect(art, UI.NAVY)
-	var type := str(card["effects"][0]["type"])
+	var type := CardDB.main_type(card_id, scenario)
 	if ICONS.has(type):
-		UI.pixel_icon(self, ICONS[type], art.get_center() - Vector2(27.5, 27.5), 5.0, ICON_COLORS)
+		UI.pixel_icon(self, ICONS[type], art.get_center() - Vector2(16.5, 16.5), 3.0, ICON_COLORS)
 
-	# Velocità richiesta o consumata.
-	var req: int = card.get("req_speed", 0)
-	var use: int = card.get("use_speed", 0)
-	var badge := ""
-	var needs := true
-	if req > 0:
-		badge = "VEL %d+" % req
-	elif use == CardDB.USE_ALL:
-		badge = "VEL -TUTTA"
-		needs = false
-	elif use > 0:
-		badge = "VEL -%d" % use
-		needs = false
-	if badge != "":
-		var w := 18.0 + title.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		var r := Rect2(SIZE.x - 8.0 - w, 104, w, 24)
-		UI.plate(self, r, UI.LCD if needs else UI.CORAL, UI.NAVY, 3.0, false)
-		UI.text(self, title, r, badge, 18, UI.LCD_INK if needs else UI.CREAM)
-
-	var lines := _rules_lines(card)
+	var lines := CardDB.face_lines(card_id, scenario)
 	for i in lines.size():
-		UI.text(self, title, Rect2(6, 132 + i * 22, SIZE.x - 12, 22), lines[i].to_upper(), 20, UI.CREAM)
-	UI.text(self, title, Rect2(0, SIZE.y - 26, SIZE.x, 20), str(card["source"]).to_upper(), 16, color)
+		var line := lines[i].to_upper()
+		var line_size := 20
+		while line_size > 10 and title.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > SIZE.x - 14.0:
+			line_size -= 2
+		UI.text(self, title, Rect2(6, 90 + i * 19, SIZE.x - 12, 19), line, line_size, UI.CREAM)
+	UI.text(self, title, Rect2(0, SIZE.y - 24, SIZE.x, 18), Roster.unit_name(card["owner"]).to_upper(), 16, color)
 
 	if not playable:
 		draw_rect(Rect2(Vector2.ZERO, SIZE), Color(UI.NAVY, 0.62))
-
-
-## Testo breve: la velocità richiesta o consumata è già nell'etichetta.
-func _rules_lines(card: Dictionary) -> Array[String]:
-	var lines: Array[String] = []
-	for effect: Dictionary in card["effects"]:
-		var amount: int = effect.get("amount", 0)
-		var per_speed: int = effect.get("per_speed", 0)
-		var value := str(amount) if amount > 0 or per_speed == 0 else ""
-		if per_speed > 0:
-			var scaling := "%d x VEL" % per_speed
-			value = scaling if value == "" else "%s + %s" % [value, scaling]
-		match effect["type"]:
-			"damage":
-				var hits: int = effect.get("hits", 1)
-				lines.append("%s danni%s" % [value, "" if hits == 1 else " x %d" % hits])
-			"block":
-				lines.append("%s blocco" % value)
-			"speed":
-				lines.append("+%d velocità" % amount)
-			"draw":
-				lines.append("Pesca %d" % amount)
-	return lines

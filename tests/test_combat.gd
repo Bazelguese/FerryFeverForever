@@ -5,22 +5,33 @@ extends SceneTree
 const Combat := preload("res://scripts/combat.gd")
 const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
+const Roster := preload("res://scripts/roster.gd")
 
 var failures := 0
 var checks := 0
 
 
 func _init() -> void:
-	test_start()
+	test_roster()
 	test_card_data()
-	test_requires_speed()
-	test_consumes_speed()
+	test_start()
+	test_two_faces()
+	test_speed_cards()
 	test_speed_rises_each_turn()
 	test_speed_drops_with_damage()
 	test_block_fades_and_protects_speed()
 	test_speed_limit()
 	test_reshuffle()
 	test_foot_scenario()
+	test_consume_and_junkiddo_object()
+	test_ats_object()
+	test_turbo_object()
+	test_block_to_damage()
+	test_statuses()
+	test_creatures_on_foot()
+	test_pieces_on_rail()
+	test_junking_objects()
+	test_enemy_speed()
 	test_random_playthroughs()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -33,68 +44,108 @@ func check(condition: bool, what: String) -> void:
 		printerr("FALLITO: " + what)
 
 
-func new_combat(seed_value: int = 1) -> Combat:
+func new_combat(scenario: String = "rail", character: String = "junkiddo", vehicle: String = "atsniffer42b",
+		seed_value: int = 1) -> Combat:
 	var combat := Combat.new()
 	combat.rng.seed = seed_value
-	combat.start()
+	combat.start(0, scenario, character, vehicle)
 	return combat
 
 
 ## Mette in mano solo la carta indicata e la gioca.
 func play_only(combat: Combat, id: String) -> bool:
-	combat.hand.assign([id])
+	combat.set_hand([id])
 	return combat.play_card(0)
+
+
+## Passa il turno senza giocare e senza subire danni.
+func skip_turn(combat: Combat) -> void:
+	combat.hand.clear()
+	combat.player_block = 1000
+	combat.end_turn()
+
+
+func count_cards(combat: Combat) -> int:
+	return (combat.hand.size() + combat.draw_pile.size() + combat.discard_pile.size()
+		+ combat.consumed_pile.size() + combat.summons.size())
+
+
+func test_roster() -> void:
+	for corp: String in Roster.CORPORATIONS:
+		var data: Dictionary = Roster.CORPORATIONS[corp]
+		for character: String in data["characters"]:
+			check(Roster.CHARACTERS.has(character), "personaggio definito: " + character)
+			for vehicle: String in data["vehicles"]:
+				check(Roster.VEHICLES.has(vehicle), "mezzo definito: " + vehicle)
+				var deck := Roster.deck(character, vehicle)
+				check(deck.size() == 12, "mazzo di partenza da 12 carte: %s + %s" % [character, vehicle])
+				var own := 0
+				for id: String in deck:
+					check(CardDB.CARDS.has(id), "carta del mazzo definita: " + id)
+					if CardDB.get_card(id)["owner"] == character:
+						own += 1
+				check(own == 6, "6 carte del personaggio e 6 del mezzo: %s + %s" % [character, vehicle])
+	for id: String in Roster.CHARACTERS.keys() + Roster.VEHICLES.keys():
+		var unit := Roster.get_unit(id)
+		check(unit["object"].has("rail") and unit["object"].has("foot"), "oggetto con due facce: " + id)
+
+
+func test_card_data() -> void:
+	check(CardDB.CARDS.size() == 16, "16 carte diverse")
+	for id: String in CardDB.CARDS:
+		var card := CardDB.get_card(id)
+		check(Roster.CHARACTERS.has(card["owner"]) or Roster.VEHICLES.has(card["owner"]), "proprietario noto: " + id)
+		for scenario: String in ["rail", "foot"]:
+			check(card.has(scenario) and str(card[scenario]["name"]) != "", "faccia con nome: %s %s" % [id, scenario])
+			check(CardDB.cost(id, scenario) >= 0, "costo valido: %s %s" % [id, scenario])
+		check(CardDB.describe(id) != "", "la carta ha un testo: " + id)
+		check(CardDB.is_summon(id, "rail") == CardDB.is_summon(id, "foot"), "un'evocazione lo è su entrambe le facce: " + id)
+		check(CardDB.is_summon(id, "rail") == (card["owner"] == "junking"), "le evocazioni sono di Junking: " + id)
 
 
 func test_start() -> void:
 	var c := new_combat()
 	check(c.speed == 0, "la velocità parte da zero")
-	check(c.player_hp == Config.WORKER_HP + Config.CART_HP, "vita unica = lavoratore + carretto")
+	check(c.player_hp == Roster.max_hp("junkiddo", "atsniffer42b"), "vita unica = personaggio + mezzo")
 	check(c.energy == Config.ENERGY_PER_TURN, "energia piena al primo turno")
 	check(c.hand.size() == Config.CARDS_PER_TURN, "mano iniziale")
-	check(c.hand.size() + c.draw_pile.size() == CardDB.STARTING_DECK.size(), "tutte le carte sono nel mazzo o in mano")
+	check(count_cards(c) == 12, "tutte le carte sono nel mazzo o in mano")
 	var bonus := Combat.new()
 	bonus.start(2)
 	check(bonus.speed == 2, "bonus di velocità a inizio scontro")
 
 
-func test_card_data() -> void:
-	for id: String in CardDB.STARTING_DECK:
-		check(CardDB.CARDS.has(id), "carta del mazzo definita: " + id)
-	for id: String in CardDB.CARDS:
-		check(CardDB.describe(id) != "", "la carta ha un testo: " + id)
+func test_two_faces() -> void:
+	# La stessa carta fa cose diverse in corsa e a piedi.
+	var rail := new_combat("rail")
+	rail.speed = 3
+	check(play_only(rail, "frenata"), "Frenata giocabile in corsa")
+	check(rail.speed == 1, "Frenata toglie 2 velocità")
+	var foot := new_combat("foot")
+	check(play_only(foot, "frenata"), "Portellone corazzato giocabile a piedi")
+	check(foot.player_block == 6, "Portellone corazzato dà 6 scudo")
+	check(CardDB.face_name("frenata", "rail") == "Frenata" and CardDB.face_name("frenata", "foot") == "Portellone corazzato",
+		"le due facce hanno nomi diversi")
+	# Una faccia può avere un costo suo.
+	check(CardDB.cost("slancio_in_curva", "rail") == 0 and CardDB.cost("slancio_in_curva", "foot") == 1, "costo per faccia")
 
 
-func test_requires_speed() -> void:
-	var c := new_combat()
-	c.speed = 2
-	check(not play_only(c, "carica"), "Carica non giocabile sotto velocità 3")
-	c.speed = 3
+func test_speed_cards() -> void:
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
 	var hp := c.enemy_hp
-	check(play_only(c, "carica"), "Carica giocabile a velocità 3")
-	check(c.enemy_hp == hp - 12, "Carica fa 12 danni")
-	check(c.speed == 3, "una carta che richiede velocità non la consuma")
-
-
-func test_consumes_speed() -> void:
-	var c := new_combat()
-	c.speed = 1
-	check(not play_only(c, "frenata"), "Frenata non giocabile con velocità 1")
-	c.speed = 3
-	check(play_only(c, "frenata"), "Frenata giocabile con velocità 3")
-	check(c.speed == 1 and c.player_block == 10, "Frenata consuma 2 velocità e dà 10 blocco")
-
+	check(play_only(c, "iniezione"), "Iniezione giocabile")
+	check(c.speed == 1 and c.enemy_hp == hp - 3, "Iniezione: +1 velocità e 3 danni")
 	c = new_combat()
-	c.speed = 5
-	var hp := c.enemy_hp
-	check(play_only(c, "speronata"), "Speronata giocabile")
-	check(c.speed == 0, "Speronata consuma tutta la velocità")
-	check(c.enemy_hp == hp - 20, "Speronata fa 4 danni per punto di velocità")
-	check(c.energy == Config.ENERGY_PER_TURN - 2, "Speronata costa 2 energia")
-
+	c.speed = 4
+	check(play_only(c, "slancio_in_curva"), "Slancio in curva giocabile")
+	check(c.speed == 4 and c.player_block == 4, "Slancio in curva: scudo pari alla velocità, senza consumarla")
 	c = new_combat()
 	c.energy = 0
-	check(not play_only(c, "picconata"), "senza energia non si gioca")
+	check(not play_only(c, "frenata"), "senza energia non si gioca")
+	check(play_only(c, "iniezione"), "una carta a costo zero si gioca anche senza energia")
+	c = new_combat()
+	c.set_hand(["spinta_frenetica"])
+	check(c.play_card(0) and c.speed == 2 and c.hand.size() == 1, "Spinta frenetica: +2 velocità e pesca")
 
 
 func test_speed_rises_each_turn() -> void:
@@ -102,19 +153,17 @@ func test_speed_rises_each_turn() -> void:
 	c.hand.clear()
 	c.end_turn()
 	check(c.turn == 2, "si passa al turno 2")
-	# Il primo attacco (8 danni senza blocco) toglie ceil(8/5) = 2 velocità, ma
-	# la velocità era 0: resta 0 e poi sale da sola.
 	check(c.speed == Config.SPEED_PER_TURN, "la velocità sale da sola a ogni turno")
 	check(c.energy == Config.ENERGY_PER_TURN, "l'energia si ricarica")
 	check(c.hand.size() == Config.CARDS_PER_TURN, "si pesca una nuova mano")
 
 
 func test_speed_drops_with_damage() -> void:
-	var c := new_combat()
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
 	c.hand.clear()
 	c.speed = 4
 	var hp := c.player_hp
-	c.end_turn()  # attacco da 8, nessun blocco
+	c.end_turn()  # attacco da 8, nessun blocco, nemico a velocità 0
 	check(c.player_hp == hp - 8, "l'attacco toglie 8 vita")
 	check(c.speed == 4 - 2 + Config.SPEED_PER_TURN, "8 danni tolgono 2 velocità (1 ogni 5, per eccesso)")
 
@@ -126,48 +175,40 @@ func test_block_fades_and_protects_speed() -> void:
 	c.player_block = 20
 	var hp := c.player_hp
 	c.end_turn()
-	check(c.player_hp == hp, "il blocco assorbe l'attacco")
+	check(c.player_hp == hp, "lo scudo assorbe l'attacco")
 	check(c.speed == 3 + Config.SPEED_PER_TURN, "un colpo del tutto bloccato non toglie velocità")
-	check(c.player_block == 0, "il blocco svanisce al turno dopo")
+	check(c.player_block == 0, "lo scudo svanisce al turno dopo")
 
 
 func test_speed_limit() -> void:
 	var c := new_combat()
 	check(c.current_segment()["limit"] == -1, "turno 1: rettilineo senza limite")
 	check(c.next_segment()["limit"] == 4, "il prossimo tratto è visibile: curva, limite 4")
-	c.hand.clear()
-	c.player_block = 100
-	c.end_turn()
+	skip_turn(c)
 	check(c.current_segment()["name"] == "Curva", "turno 2: curva")
 	c.speed = 6
 	check(c.overspeed_damage() == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno da eccesso")
-	c.player_block = 100
 	var hp := c.player_hp
-	c.hand.clear()
-	c.end_turn()
-	check(c.player_hp == hp - 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "sopra il limite si subiscono danni che il blocco non ferma")
+	skip_turn(c)
+	check(c.player_hp == hp - 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "sopra il limite si subiscono danni che lo scudo non ferma")
 
 	c = new_combat()
-	c.hand.clear()
-	c.player_block = 100
-	c.end_turn()
+	skip_turn(c)
 	c.speed = 4
-	c.player_block = 100
 	hp = c.player_hp
-	c.hand.clear()
-	c.end_turn()
+	skip_turn(c)
 	check(c.player_hp == hp, "alla velocità del limite nessun danno")
 
 
 func test_reshuffle() -> void:
 	var c := new_combat()
-	var total := CardDB.STARTING_DECK.size()
 	for i in 8:
-		c.player_block = 100
+		c.player_block = 1000
 		c.speed = 0
+		c.enemy_speed = 0
 		c.end_turn()
 		check(c.hand.size() == Config.CARDS_PER_TURN, "mano piena dopo il rimescolamento")
-		check(c.hand.size() + c.draw_pile.size() + c.discard_pile.size() == total, "nessuna carta persa o duplicata")
+		check(count_cards(c) == 12, "nessuna carta persa o duplicata")
 
 
 func test_foot_scenario() -> void:
@@ -176,42 +217,321 @@ func test_foot_scenario() -> void:
 	c.start(5, "foot")
 	check(not c.use_speed and c.speed == 0, "a piedi non c'è velocità, nemmeno col bonus")
 	check(c.enemy_name == Config.ENEMIES["foot"]["name"], "a piedi il nemico è il mostro")
-	check(c.hand.size() + c.draw_pile.size() == CardDB.FOOT_DECK.size(), "a piedi si usa il mazzo senza velocità")
-	for id: String in CardDB.FOOT_DECK:
-		var card := CardDB.get_card(id)
-		check(int(card.get("req_speed", 0)) == 0 and int(card.get("use_speed", 0)) == 0, "carta a piedi senza velocità: " + id)
+	check(count_cards(c) == 12, "a piedi si usa lo stesso mazzo")
 	for i in 6:
+		skip_turn(c)
+		check(c.speed == 0 and c.enemy_speed == 0 and c.overspeed_damage() == 0,
+			"a piedi la velocità resta a zero e non ci sono limiti")
+
+
+func test_consume_and_junkiddo_object() -> void:
+	var c := new_combat("foot")
+	c.set_hand(["iniezione", "rifiuto_affidabile"])
+	check(c.play_card(0), "Iniezione giocabile a piedi")
+	check(c.consumed_pile.size() == 1 and c.discard_pile.is_empty(), "Iniezione a piedi si consuma")
+	check(c.card_cost(c.hand[0]) == 0, "oggetto di Junkiddo: un'altra carta in mano costa 1 in meno")
+	var energy := c.energy
+	c.play_card(0)
+	check(c.energy == energy, "la carta scontata non costa energia")
+
+	# Una carta consumata non torna più nello scontro.
+	c = new_combat("foot")
+	play_only(c, "vandalismo")
+	for i in 10:
+		skip_turn(c)
+	var seen := false
+	for pile: Array in [c.hand, c.draw_pile, c.discard_pile]:
+		for card: Dictionary in pile:
+			seen = seen or card["id"] == "vandalismo"
+	check(not seen and c.consumed_pile.size() == 1, "la carta consumata è fuori gioco fino a fine scontro")
+
+	# Estasi conta le carte consumate.
+	c = new_combat("foot")
+	play_only(c, "iniezione")
+	play_only(c, "iniezione")
+	var hp := c.enemy_hp
+	play_only(c, "estasi")
+	check(c.enemy_hp == hp - (2 + 6 * 2), "Estasi: danni per ogni carta consumata")
+	check(c.consumed_pile.size() == 2, "Estasi a piedi non si consuma")
+
+	# In corsa si consumano altre carte.
+	c = new_combat("rail")
+	play_only(c, "estasi")
+	check(c.speed == 3 and c.consumed_pile.size() == 1, "Estasi in corsa: si consuma e dà velocità")
+	play_only(c, "iniezione")
+	check(c.consumed_pile.size() == 1, "Iniezione in corsa non si consuma")
+
+	# Senza Junkiddo nessuno sconto.
+	c = new_combat("foot", "junking", "atsniffer42b")
+	c.set_hand(["iniezione", "frenata"])
+	c.play_card(0)
+	check(c.card_cost(c.hand[0]) == 1, "lo sconto è dell'oggetto di Junkiddo")
+
+
+func test_ats_object() -> void:
+	var c := new_combat("rail", "junkiddo", "atsniffer42b")
+	c.speed = 3
+	play_only(c, "frenata")
+	check(c.player_block == 8 + 2 * 2, "ATSniffer42b: perdere 2 velocità con una carta dà 4 scudo in più")
+	# Vale anche per i colpi nemici.
+	c = new_combat("rail", "junkiddo", "atsniffer42b")
+	c.hand.clear()
+	c.speed = 4
+	c.end_turn()  # 8 danni: -2 velocità, poi lo scudo svanisce a inizio turno
+	check(c.speed == 4 - 2 + 1, "il colpo nemico toglie velocità")
+	# Lo scudo ottenuto dal colpo si vede se si perde velocità di nuovo nel turno.
+	c = new_combat("rail", "junkiddo", "atsniffer42b")
+	c.speed = 1
+	check(c._lose_speed(5) == 1 and c.player_block == 2, "si ottiene scudo solo per la velocità persa davvero")
+	# Con un altro mezzo niente scudo.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 3
+	play_only(c, "inchiodata_emergenza")
+	check(c.player_block == 8, "senza ATSniffer42b perdere velocità non dà scudo")
+
+
+func test_turbo_object() -> void:
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	play_only(c, "sgasata_nera")
+	check(c.speed == 1 + 1, "TurboDiesel69: una sua carta che fa danno dà 1 velocità in più")
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_block = 50
+	play_only(c, "sgasata_nera")
+	check(c.speed == 1, "se lo scudo nemico ferma tutto, niente velocità")
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	play_only(c, "iniezione")
+	check(c.speed == 1, "le carte del personaggio non attivano l'oggetto del mezzo")
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	play_only(c, "accelerata_appariscente")
+	var hp := c.enemy_hp
+	play_only(c, "sgasata_nera")
+	check(c.enemy_hp == hp - (6 + 3), "Accelerata appariscente: +3 danni per questo turno")
+	skip_turn(c)
+	check(c.turn_damage == 0, "il bonus ai danni dura solo un turno")
+
+
+func test_block_to_damage() -> void:
+	var c := new_combat("rail")
+	c.player_block = 10
+	c.speed = 2
+	var hp := c.enemy_hp
+	play_only(c, "carica_euforica")
+	# -1 velocità dà 2 scudo (oggetto), poi tutto lo scudo diventa danno.
+	check(c.enemy_hp == hp - 12 and c.player_block == 0, "Carica euforica: tutto lo scudo diventa danno")
+	c = new_combat("foot")
+	c.player_block = 10
+	hp = c.enemy_hp
+	play_only(c, "carica_euforica")
+	check(c.enemy_hp == hp - 5 and c.player_block == 0, "Paraurti rimovibile: metà dello scudo in danno")
+
+
+func test_statuses() -> void:
+	var c := new_combat("foot", "junkiddo", "turbodiesel69")
+	play_only(c, "accelerata_appariscente")
+	check(c.enemy_fragile == 2, "Clacson: Fragile 2")
+	var hp := c.enemy_hp
+	play_only(c, "sgasata_nera")
+	check(c.enemy_hp == hp - 6, "Fragile: 4 danni diventano 6")
+	skip_turn(c)
+	skip_turn(c)
+	check(c.enemy_fragile == 0, "Fragile cala a ogni turno")
+
+	c = new_combat("foot", "junkiddo", "turbodiesel69")
+	play_only(c, "schianto_in_derapata")
+	check(c.strength == 2, "Idraulica d'eccellenza: Forza +2")
+	hp = c.enemy_hp
+	play_only(c, "sgasata_nera")
+	check(c.enemy_hp == hp - 6, "Forza: +2 danni alle carte")
+
+	c = new_combat("rail", "junking", "turbodiesel69")
+	play_only(c, "rottamedraco")
+	hp = c.enemy_hp
+	skip_turn(c)
+	check(c.enemy_hp == hp - 3 and c.enemy_burn == 2, "Bruciatura: 3 danni a inizio turno nemico, poi cala di 1")
+
+
+func test_creatures_on_foot() -> void:
+	var c := new_combat("foot", "junking", "turbodiesel69")
+	check(play_only(c, "rottamuccello"), "Rottamuccello evocabile")
+	check(c.summons.size() == 1 and c.summons[0]["hp"] == 8, "la creatura resta in campo con la sua vita")
+	check(c.discard_pile.is_empty(), "la carta resta con la creatura")
+	var hp := c.enemy_hp
+	skip_turn(c)
+	check(c.enemy_hp == hp - 4, "la creatura agisce da sola a ogni turno")
+	# La Forza vale anche per le creature.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	play_only(c, "rottamuccello")
+	c.strength = 2
+	hp = c.enemy_hp
+	c.intent_target = -1
+	skip_turn(c)
+	check(c.enemy_hp == hp - 6, "Forza: +2 danni anche alle creature")
+	# Le creature possono essere colpite e distrutte.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	play_only(c, "rottamuccello")
+	c.intent_target = c.summons[0]["uid"]
+	var creature_card: Dictionary = c.summons[0]["card"]
+	check(c.intent_target_name() == "Rottamuccello", "il bersaglio dell'attacco è visibile")
+	hp = c.player_hp
+	c.hand.clear()
+	c.end_turn()  # attacco da 10 sulla creatura da 8
+	check(c.player_hp == hp, "l'attacco sulla creatura non tocca il personaggio")
+	check(c.summons.is_empty(), "la creatura è distrutta")
+	var returned := false
+	for pile: Array in [c.hand, c.draw_pile, c.discard_pile]:
+		for card: Dictionary in pile:
+			returned = returned or is_same(card, creature_card)
+	check(returned, "la sua carta torna in gioco")
+	# Numero massimo.
+	c = new_combat("foot", "junking", "turbodiesel69")
+	c.energy = 10
+	for i in Config.MAX_SUMMONS:
+		check(play_only(c, "rottamante"), "evocazione entro il massimo")
+	check(not play_only(c, "rottamante"), "oltre il massimo non si evoca")
+	# Le creature a piedi non hanno durata.
+	for i in 6:
+		c.intent_target = -1
+		skip_turn(c)
+		c.intent_target = -1
+	check(c.summons.size() == Config.MAX_SUMMONS, "a piedi le creature restano finché non sono distrutte")
+
+
+func test_pieces_on_rail() -> void:
+	var c := new_combat("rail", "junking", "atsniffer42b")
+	play_only(c, "rottamante")
+	check(c.summons.size() == 1 and c.summons[0]["charges"] == 3, "pezzo montato con 3 cariche")
+	var piece_card: Dictionary = c.summons[0]["card"]
+	var hp := c.enemy_hp
+	skip_turn(c)
+	check(c.enemy_hp == hp - 5 and c.summons[0]["charges"] == 2, "il pezzo lavora da solo e consuma una carica")
+	skip_turn(c)
+	skip_turn(c)
+	check(c.summons.is_empty(), "finite le cariche il pezzo si smonta")
+	var back := false
+	for pile: Array in [c.hand, c.draw_pile, c.discard_pile]:
+		for card: Dictionary in pile:
+			back = back or is_same(card, piece_card)
+	check(back, "la carta del pezzo torna in gioco")
+	# I nemici non rompono i pezzi.
+	c = new_combat("rail", "junking", "atsniffer42b")
+	play_only(c, "rottamuccello")
+	c.hand.clear()
+	c.end_turn()
+	check(c.summons.size() == 1, "i pezzi montati non vengono colpiti")
+	# Rottamefante: rallenta entrambi e rompe lo scudo nemico.
+	c = new_combat("rail", "junking", "turbodiesel69")
+	play_only(c, "rottamefante")
+	c.speed = 3
+	c.enemy_speed = 3
+	c.enemy_block = 10
+	c._summon_acts(c.summons[0])
+	check(c.speed == 2 and c.enemy_speed == 2 and c.enemy_block == 2, "Rottamefante in corsa: -1 velocità a entrambi, -8 scudo nemico")
+
+
+func test_junking_objects() -> void:
+	# In corsa: attivare un pezzo spendendo energia, una volta per turno.
+	var c := new_combat("rail", "junking", "atsniffer42b")
+	play_only(c, "rottamante")
+	var hp := c.enemy_hp
+	var energy := c.energy
+	check(c.can_activate_summon(0), "il pezzo si può attivare")
+	check(c.activate_summon(0), "attivazione riuscita")
+	check(c.enemy_hp == hp - 5 and c.energy == energy - Config.JUNKING_ACTIVATE_COST, "l'attivazione costa energia e fa l'effetto")
+	check(c.summons[0]["charges"] == 2, "l'attivazione consuma una carica")
+	check(not c.activate_summon(0), "una sola attivazione per turno")
+	skip_turn(c)
+	check(c.can_activate_summon(0), "al turno dopo si può di nuovo")
+	c = new_combat("rail", "junkiddo", "atsniffer42b")
+	check(not c.can_activate_summon(0), "senza Junking niente attivazione")
+	c = new_combat("foot", "junking", "atsniffer42b")
+	play_only(c, "rottamante")
+	check(not c.can_activate_summon(0), "a piedi l'oggetto di Junking fa altro")
+
+	# A piedi: 50% di parare un colpo mortale, la creatura muore.
+	var parried := 0
+	var died := 0
+	for seed_value in 200:
+		c = new_combat("foot", "junking", "atsniffer42b", seed_value + 1)
+		play_only(c, "rottamante")
+		c.player_hp = 1
+		c.intent_target = -1
 		c.hand.clear()
-		c.player_block = 100
 		c.end_turn()
-		check(c.speed == 0 and c.overspeed_damage() == 0, "a piedi la velocità resta a zero e non ci sono limiti")
+		if c.finished and not c.victory:
+			died += 1
+			check(c.summons.size() == 1, "senza parata la creatura resta")
+		else:
+			parried += 1
+			check(c.player_hp == 1 and c.summons.is_empty(), "con la parata il colpo è annullato e la creatura muore")
+	check(parried > 60 and died > 60, "la parata scatta circa metà delle volte (%d su 200)" % parried)
+	# Mai più di 2 volte di fila.
+	c = new_combat("foot", "junking", "atsniffer42b")
+	play_only(c, "rottamante")
+	c.parry_streak = Config.JUNKING_PARRY_MAX_STREAK
+	check(not c._try_parry(), "non più di 2 parate di fila")
+	# Senza creature niente parata.
+	c = new_combat("foot", "junking", "atsniffer42b")
+	check(not c._try_parry(), "senza creature niente parata")
 
 
-## Gioca molti scontri a caso: nessuno deve bloccarsi o violare le regole base.
+func test_enemy_speed() -> void:
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	check(c.enemy_speed == 0, "anche il nemico parte da zero")
+	skip_turn(c)
+	check(c.enemy_speed == 0, "al primo turno la velocità del nemico non sale")
+	skip_turn(c)
+	check(c.enemy_speed == Config.SPEED_PER_TURN, "poi sale da sola a ogni turno")
+	# Cala quando viene colpito: 1 ogni 5 punti di vita persi.
+	c.enemy_speed = 4
+	c.enemy_block = 0
+	play_only(c, "sgasata_nera")  # 6 danni
+	check(c.enemy_speed == 2, "6 danni tolgono 2 velocità al nemico")
+	# La velocità rende più forti i suoi attacchi.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_speed = 3
+	check(c.enemy_attack_damage(c.current_intent()) == 8 + 3 * Config.ENEMY_DAMAGE_PER_SPEED, "la velocità del nemico si somma ai suoi attacchi")
+	# Sopra il limite si fa male da solo.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	skip_turn(c)  # turno 2: curva, limite 4
+	c.enemy_speed = 6
+	check(c.enemy_overspeed_damage() == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+	var hp := c.enemy_hp
+	skip_turn(c)  # sale a 7: 3 sopra il limite
+	check(c.enemy_hp == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
+
+
+## Gioca molti scontri a caso con ogni coppia: nessuno deve bloccarsi o
+## violare le regole base.
 func test_random_playthroughs() -> void:
-	var wins := 0
-	var total_turns := 0
-	var games := 300
 	var picker := RandomNumberGenerator.new()
 	picker.seed = 99
-	for game in games:
-		var c := Combat.new()
-		c.rng.seed = game + 1
-		c.start(0, "rail" if game % 2 == 0 else "foot")
-		var guard := 0
-		while not c.finished and guard < 2000:
-			guard += 1
-			var playable: Array[int] = []
-			for i in c.hand.size():
-				if c.can_play(i):
-					playable.append(i)
-			if playable.is_empty():
-				c.end_turn()
-			else:
-				c.play_card(playable[picker.randi_range(0, playable.size() - 1)])
-			check(c.speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
-		check(c.finished, "lo scontro finisce")
-		check(c.victory == (c.enemy_hp <= 0), "vittoria solo se il nemico è a zero")
-		wins += 1 if c.victory else 0
-		total_turns += c.turn
-	print("Partite a caso: %d su %d vinte, %.1f turni in media" % [wins, games, float(total_turns) / games])
+	for character: String in Roster.CHARACTERS:
+		for vehicle: String in Roster.VEHICLES:
+			for scenario: String in ["rail", "foot"]:
+				var wins := 0
+				var total_turns := 0
+				var games := 150
+				for game in games:
+					var c := new_combat(scenario, character, vehicle, game + 1)
+					var guard := 0
+					while not c.finished and guard < 3000:
+						guard += 1
+						var playable: Array[int] = []
+						for i in c.hand.size():
+							if c.can_play(i):
+								playable.append(i)
+						if not playable.is_empty():
+							c.play_card(playable[picker.randi_range(0, playable.size() - 1)])
+						elif c.can_activate_summon(0):
+							c.activate_summon(0)
+						else:
+							c.end_turn()
+						check(c.speed >= 0 and c.enemy_speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
+						check(c.summons.size() <= Config.MAX_SUMMONS, "mai più evocazioni del massimo")
+						check(c.finished or count_cards(c) == 12, "nessuna carta persa o duplicata")
+					check(c.finished, "lo scontro finisce")
+					check(c.victory == (c.enemy_hp <= 0), "vittoria solo se il nemico è a zero")
+					wins += 1 if c.victory else 0
+					total_turns += c.turn
+				print("%-9s + %-13s %-4s  %3d su %d vinte, %.1f turni in media" % [
+					character, vehicle, scenario, wins, games, float(total_turns) / games])
