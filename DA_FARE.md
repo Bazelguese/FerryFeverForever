@@ -67,7 +67,11 @@ Altri punti aperti:
 - **Dimensione dei personaggi a schermo** e primi piani sui colpi.
 - **Leggibilità**: in galleria la scena è affollata.
 - **Carte**: hanno icone generiche, non illustrazioni.
-- **Suono e musica**: assenti del tutto.
+- **Suono**: FATTO in prima versione — effetti e sottofondi d'ambiente in stile 8 bit, costruiti a codice (nessun file audio), su menu, mappa e scontri. L'officina resta muta.
+  - Da ascoltare e correggere insieme: le ricette in `scripts/sound_bank.gd` sono una prima proposta.
+  - Da fare: non c'è ancora un modo per regolare o spegnere il volume dal gioco (per ora i due volumi stanno in `scripts/config.gd`).
+  - Da fare: i sottofondi non cambiano in base allo strato della mappa né al tratto di binario (galleria, ponte).
+- **Musica**: assente, per scelta in questo giro.
 
 ## 5. Base tecnica
 

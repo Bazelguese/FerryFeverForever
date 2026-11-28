@@ -12,6 +12,7 @@ const Showcase := preload("res://scripts/showcase3d.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
 const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 signal confirmed(character: String, vehicle: String, scenario: String)
 ## Premuto il pulsante OFFICINA (c'è solo se show_workshop è vero).
@@ -143,6 +144,7 @@ func rebuild() -> void:
 	_arrows(_name_rect(RIGHT_WIN), corp["vehicles"], vehicle, _pick_vehicle)
 
 	var deck := _button("VEDI IL MAZZO", Rect2(6, 246, 96, 19), _dynamic)
+	deck.sound = "page"
 	deck.pressed.connect(_toggle_deck.bind(true))
 	_face_buttons(_dynamic, 160.0, 246.0)
 	if show_workshop:
@@ -152,6 +154,7 @@ func rebuild() -> void:
 		shop.pressed.connect(func() -> void: workshop_requested.emit())
 		_dynamic.add_child(shop)
 	var go := _button("INIZIA", Rect2(400, 244, 74, 22), _dynamic)
+	go.sound = "confirm"
 	go.pressed.connect(func() -> void: confirmed.emit(character, vehicle, scenario))
 
 	if deck_open:
@@ -194,6 +197,7 @@ func _build_deck() -> void:
 		_counts.append({"x": left + i * step, "y": top + CardView.SIZE.y + 3.0, "count": counts[order[i]]})
 	_face_buttons(_deck_layer, DECK_PANEL.position.x + 250.0, DECK_PANEL.position.y + 5.0)
 	var close := _button("CHIUDI", Rect2(DECK_PANEL.end.x - 62, DECK_PANEL.end.y - 24, 56, 19), _deck_layer)
+	close.sound = "close"
 	close.pressed.connect(_toggle_deck.bind(false))
 
 
@@ -316,6 +320,7 @@ func _arrows(rect: Rect2, ids: Array, current: String, on_pick: Callable) -> voi
 		var x := rect.position.x - 19.0 if dir < 0 else rect.end.x + 2.0
 		var button := _button("<" if dir < 0 else ">", Rect2(x, rect.position.y, 17, rect.size.y), _dynamic)
 		button.disabled = ids.size() < 2
+		button.sound = "switch"
 		var next: String = ids[posmod(ids.find(current) + dir, ids.size())]
 		button.pressed.connect(on_pick.bind(next))
 
@@ -350,11 +355,18 @@ func _pick_corporation(id: String) -> void:
 func _pick_character(id: String) -> void:
 	character = id
 	rebuild()
+	_landing()
 
 
 func _pick_vehicle(id: String) -> void:
 	vehicle = id
 	rebuild()
+	_landing()
+
+
+## Il modello nuovo cade sulla pedana: il tonfo arriva quando tocca.
+func _landing() -> void:
+	Sound.play("thud", 1.0, 0.3, 0.7)
 
 
 func _pick_scenario(id: String) -> void:

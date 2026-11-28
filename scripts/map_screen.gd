@@ -7,6 +7,7 @@ const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const LineButton := preload("res://scripts/line_button.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 signal node_chosen(id: int)
 
@@ -84,6 +85,8 @@ func _process(delta: float) -> void:
 		for id in data.children(data.current):
 			if node_rect(id).has_point(mouse_pos):
 				hover = id
+	if hover >= 0 and hover != section.hover:
+		Sound.play("node_hover")
 	section.hover = hover
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hover >= 0 else Control.CURSOR_ARROW
 	overlay.queue_redraw()
@@ -111,6 +114,10 @@ func choose(id: int) -> void:
 	section.travel_from = data.current
 	section.travel_t = 0.0
 	data.move_to(id)
+	# Il carrello corre fino al nodo: giunti che battono, poi la frenata.
+	for i in 5:
+		Sound.play("clack", 1.0 + i * 0.03, i * 0.13, 0.8)
+	Sound.play("arrive", 1.0, 0.6)
 	var tween := create_tween()
 	tween.tween_property(section, "travel_t", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
 	tween.tween_interval(0.25)
@@ -123,6 +130,7 @@ func show_notice(title: String, text: String, button: String, on_close: Callable
 	notice_text = text
 	notice_button.text = button
 	notice_button.visible = true
+	Sound.play("notice")
 	for connection in notice_button.pressed.get_connections():
 		notice_button.pressed.disconnect(connection["callable"])
 	notice_button.pressed.connect(func() -> void:

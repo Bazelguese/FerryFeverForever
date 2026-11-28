@@ -3,8 +3,13 @@ extends Control
 ## a questa risoluzione vengono troppo grandi, quindi lo disegniamo noi.
 
 const UI := preload("res://scripts/ui.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 signal pressed
+
+## Il suono che fa quando viene premuto (vedi sound_bank.gd). Vuoto per le
+## targhe che mostrano solo un'informazione.
+var sound := "click"
 
 var text := "":
 	set(value):
@@ -40,6 +45,8 @@ static func make(label: String, label_size: int = UI.MEDIUM) -> Control:
 func _ready() -> void:
 	mouse_entered.connect(func() -> void:
 		_hover = true
+		if not disabled:
+			Sound.play("hover")
 		queue_redraw())
 	mouse_exited.connect(func() -> void:
 		_hover = false
@@ -55,6 +62,8 @@ func _gui_input(event: InputEvent) -> void:
 		_down = true
 	elif _down:
 		_down = false
+		if sound != "":
+			Sound.play(sound)
 		pressed.emit()
 	queue_redraw()
 
