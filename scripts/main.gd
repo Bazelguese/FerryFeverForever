@@ -12,8 +12,9 @@ const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
 
 ## La scena 3D è resa a questa risoluzione e ingrandita senza sfumare.
-const LOW_RES := Vector2i(427, 240)
-const PIXEL_SCALE := 3.0
+## Può essere cambiata per prova con la variabile d'ambiente FFF_LOWRES=LxA.
+var low_res := Vector2i(427, 240)
+var pixel_scale := 3.0
 const HAND_CENTER_X := 680.0
 const HAND_TOP := 500.0
 const DECK_POS := Vector2(60, 760)
@@ -49,7 +50,11 @@ func _ready() -> void:
 
 func _build() -> void:
 	var viewport := SubViewport.new()
-	viewport.size = LOW_RES
+	if OS.has_environment("FFF_LOWRES"):
+		var parts := OS.get_environment("FFF_LOWRES").split("x")
+		low_res = Vector2i(int(parts[0]), int(parts[1]))
+	pixel_scale = 1280.0 / low_res.x
+	viewport.size = low_res
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
@@ -59,7 +64,7 @@ func _build() -> void:
 	screen.texture = viewport.get_texture()
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	screen.stretch_mode = TextureRect.STRETCH_SCALE
-	screen.size = Vector2(LOW_RES) * PIXEL_SCALE
+	screen.size = Vector2(1280, 720)
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var post := ShaderMaterial.new()
 	post.shader = POST
@@ -165,6 +170,8 @@ func _new_combat() -> void:
 	overlay.visible = false
 	combat = Combat.new()
 	combat.rng.randomize()
+	if OS.has_environment("FFF_SEED"):
+		combat.rng.seed = int(OS.get_environment("FFF_SEED"))
 	combat.logged.connect(_on_logged)
 	combat.changed.connect(_refresh)
 	combat.turn_started.connect(func(_turn: int) -> void: deal_next_refresh = true)
@@ -198,11 +205,11 @@ func _process(delta: float) -> void:
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(stage.player_anchor()) * PIXEL_SCALE
+	return stage.screen_position(stage.player_anchor()) * pixel_scale
 
 
 func enemy_anchor() -> Vector2:
-	var point := stage.screen_position(stage.enemy_anchor()) * PIXEL_SCALE
+	var point := stage.screen_position(stage.enemy_anchor()) * pixel_scale
 	# Nome e intenzione stanno sopra questo punto: non devono uscire dallo schermo.
 	return Vector2(clampf(point.x, 140.0, 1140.0), maxf(point.y, 174.0))
 
