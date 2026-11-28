@@ -53,7 +53,7 @@ const LANE_GAP := 2.6
 ## quella delle caselle. È più corta dei modelli più lunghi, quindi due in
 ## fila su caselle vicine si compenetrano un po': con caselle più lunghe la
 ## telecamera doveva allontanarsi troppo.
-const CELL_STEP := 2.5
+const CELL_STEP := 2.9
 ## Il modello del nemico è più lungo da una parte: lo si sposta di tanto
 ## perché il suo centro cada sul centro della casella.
 const ENEMY_CENTER := -0.7
@@ -69,6 +69,9 @@ var enemy_lane := 1
 var cells := 10
 ## Limite del tratto: le caselle oltre questo numero sono segnate in rosso.
 var limit := -1
+## Quante caselle occupa il nemico: la sua casella è quella del muso, e il
+## modello sta a cavallo di tutte le sue.
+var enemy_size := 1
 var _player_at := Vector2.ZERO  # x e z nella scena
 var _enemy_at := Vector2.ZERO
 var _player_cell_shown := 0.0   # casella mostrata, che insegue quella vera
@@ -106,14 +109,14 @@ func _update_lanes(delta: float) -> void:
 	_player_z = lerpf(_player_z, player_lane * LANE_GAP, step)
 	_enemy_z = lerpf(_enemy_z, enemy_lane * LANE_GAP, step)
 	_player_at = Vector2(_cell_x(_player_cell_shown), _player_z)
-	_enemy_at = Vector2(_cell_x(_enemy_cell_shown), _enemy_z)
+	_enemy_at = Vector2(_cell_x(_enemy_cell_shown - (enemy_size - 1) / 2.0), _enemy_z)
 	# La griglia delle caselle scorre con la finestra; il rosso segue il limite.
 	if _lane_grid != null:
 		_lane_grid.position.x = _cell_x(0.0)
 		for i in _danger.size():
 			for mark: Node3D in _danger[i]:
 				mark.visible = limit >= 0 and i > limit
-		var lit := fmod(time, 0.7) < 0.42
+		var lit := fmod(time, 0.8) < 0.5
 		for flash: Node3D in _danger_flash:
 			flash.visible = lit
 	# Inquadratura: abbastanza larga da tenere dentro entrambi.
@@ -129,26 +132,24 @@ func _build_lane_grid() -> void:
 	_danger.clear()
 	_danger_flash.clear()
 	# Niente righe tra le caselle: si vedono solo quelle dove si prende danno.
-	# Ognuna è un tappeto rosso largo quanto il binario, a strisce di pericolo,
-	# con una fila di luci ai lati che lampeggia.
-	var red := Color("d3202f")
-	var bright := Color("ff6a4d")
-	var length := CELL_STEP - 0.12
+	# Ognuna è un riquadro rosso largo quanto il binario con una grande X
+	# chiara sopra, che lampeggia.
+	var red := Color("c8172a")
+	var length := CELL_STEP - 0.14
+	var depth := 2.2
+	# La X va da un angolo all'altro del riquadro.
+	var diagonal := Vector2(length - 0.5, depth - 0.5)
+	var arm := diagonal.length()
+	var tilt := atan2(diagonal.y, diagonal.x)
 	for i in cells:
 		var marks: Array = []
 		for lane in 2:
 			var cell := k.group(_lane_grid, Vector3(i * CELL_STEP, 0, lane * LANE_GAP))
-			k.box(cell, Vector3(length, 0.05, 2.2), Vector3(0, 0.25, 0), red, 0.0, Vector3.ZERO, 1.0)
-			# Strisce oblique chiare.
-			var stripes := int(length / 0.7)
-			for st in stripes:
-				var sx := -length / 2.0 + (st + 0.5) * length / stripes
-				k.box(cell, Vector3(0.16, 0.06, 2.0), Vector3(sx, 0.26, 0), Kit.YELLOW, 0.0, Vector3(0, 0.55, 0), 1.0)
-			# Luci ai due lati del binario: si accendono e spengono insieme.
-			var flash := k.group(cell)
-			for z: float in [-1.2, 1.2]:
-				k.box(flash, Vector3(length, 0.12, 0.14), Vector3(0, 0.3, z), bright, 0.0, Vector3.ZERO, 1.0)
-			_danger_flash.append(flash)
+			k.box(cell, Vector3(length, 0.05, depth), Vector3(0, 0.25, 0), red, 0.0, Vector3.ZERO, 1.0)
+			var cross := k.group(cell)
+			for side: float in [-1.0, 1.0]:
+				k.box(cross, Vector3(arm, 0.07, 0.3), Vector3(0, 0.27, 0), Kit.CREAM, 0.0, Vector3(0, side * tilt, 0), 1.0)
+			_danger_flash.append(cross)
 			cell.visible = false
 			marks.append(cell)
 		_danger.append(marks)

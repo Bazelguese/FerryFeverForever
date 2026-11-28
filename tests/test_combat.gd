@@ -33,6 +33,8 @@ func _init() -> void:
 	test_junking_objects()
 	test_enemy_speed()
 	test_lanes()
+	test_big_enemy()
+	test_enemy_drive()
 	test_random_playthroughs()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -54,6 +56,10 @@ func new_combat(scenario: String = "rail", character: String = "junkiddo", vehic
 	# dei mezzi ha la sua prova (test_start_speed).
 	combat.speed = 0
 	combat.enemy_speed = 0
+	# E con un nemico semplice: una casella, nessuna mossa da pilota. Il
+	# nemico grosso che guida ha le sue prove (test_big_enemy, test_enemy_drive).
+	combat.enemy_size = 1
+	combat.enemy_drive = []
 	return combat
 
 
@@ -590,16 +596,78 @@ func test_lanes() -> void:
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c._advance(true, 30)
 	check(c.speed == last, "la velocità si ferma all'ultima casella")
-	# Il nemico usa le sue mosse: accelera e cambia binario.
-	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	skip_turn(c)
-	skip_turn(c)
-	var before := c.enemy_speed
-	skip_turn(c)  # terza mossa: accelera di 2, più 1 da sola
-	check(c.enemy_speed == before + 3, "il nemico accelera con la sua mossa")
+
+
+func test_big_enemy() -> void:
+	var last := Config.TRACK_CELLS - 1
+	var c := Combat.new()
+	c.start(0, "rail", "junkiddo", "turbodiesel69")
+	check(c.enemy_size == 2, "la trivella occupa due caselle")
+	check(c.enemy_rear() == c.enemy_speed - 1, "il muso è la velocità, la coda sta una casella dietro")
+	check(c.enemy_covers(c.enemy_speed) and c.enemy_covers(c.enemy_speed - 1) and not c.enemy_covers(c.enemy_speed - 2),
+		"occupa il muso e la casella dietro")
+	# Sullo stesso binario il giocatore tampona la coda, non il muso.
+	c.enemy_drive = []
+	c.enemy_lane = c.player_lane
+	c.enemy_speed = 5
+	c.speed = 3
+	var hp := c.enemy_hp
+	c._advance(true, 1)
+	check(c.enemy_hp == hp - Config.RAM_DAMAGE, "tamponare la coda fa danno")
+	check(c.speed == 4 and c.enemy_speed == 6, "il nemico grosso viene spinto avanti tutto intero")
+	# Non si cambia binario dentro una delle sue caselle.
+	c = Combat.new()
+	c.start(0, "rail", "junkiddo", "turbodiesel69")
+	c.enemy_speed = 5
+	c.speed = 4
+	check(not c.can_switch_lane(), "non si entra nella casella della coda")
+	c.speed = 5
+	check(not c.can_switch_lane(), "né in quella del muso")
+	c.speed = 3
+	check(c.can_switch_lane(), "dietro la coda c'è posto")
+	# In fondo ci arriva prima: la coda tocca il bordo quando il muso è a 1.
+	c = Combat.new()
+	c.start(0, "rail", "junkiddo", "turbodiesel69")
+	c.enemy_speed = 1
+	c.speed = last
+	hp = c.enemy_hp
+	c._advance(true, 1)
+	check(c.enemy_speed == 1 and c.enemy_hp == hp - Config.EDGE_DAMAGE, "con la coda sul fondo non arretra più e prende danno")
+	# E non arretra sotto la sua lunghezza.
+	c._enemy_back(5)
+	check(c.enemy_speed == 1, "il muso non scende sotto la casella 1")
+
+
+func test_enemy_drive() -> void:
+	# Ogni turno il nemico a bordo fa una mossa da pilota e poi l'azione vera.
+	var c := Combat.new()
+	c.start(0, "rail", "junkiddo", "turbodiesel69")
+	check(not c.current_drive().is_empty(), "il nemico in corsa ha una mossa da pilota")
+	check(c.current_intent()["type"] in ["attack", "block"], "e un'azione vera: attacco o difesa")
+	c.enemy_drive = [{"type": "speed", "amount": 2}, {"type": "switch"}, {"type": "speed", "amount": -1}]
+	c.enemy_drive_index = 0
+	c.enemy_speed = 3
 	c.speed = 0
-	skip_turn(c)  # quarta mossa: cambia binario
-	check(c.enemy_lane == c.player_lane, "il nemico viene sul tuo binario")
+	var hp := c.player_hp
+	c.hand.clear()
+	c.end_turn()  # turno 1: accelera di 2 e attacca
+	check(c.enemy_speed == 5, "la mossa da pilota: accelera")
+	check(c.player_hp < hp, "e nello stesso turno attacca")
+	c.hand.clear()
+	c.speed = 0
+	c.player_block = 1000
+	c.end_turn()  # turno 2: +1 da sola, poi cambia binario
+	check(c.enemy_lane == c.player_lane, "la mossa da pilota: cambia binario")
+	c.hand.clear()
+	c.speed = 0
+	c.player_block = 1000
+	var before := c.enemy_speed
+	c.end_turn()  # turno 3: +1 da sola, poi frena di 1
+	check(c.enemy_speed == before, "la mossa da pilota: frena")
+	# A piedi non c'è mezzo: solo l'azione vera.
+	c = Combat.new()
+	c.start(0, "foot", "junkiddo", "turbodiesel69")
+	check(c.current_drive().is_empty() and c.enemy_size == 1, "a piedi il nemico non guida e occupa un posto solo")
 
 
 ## Gioca molti scontri a caso con ogni coppia: nessuno deve bloccarsi o
@@ -614,7 +682,10 @@ func test_random_playthroughs() -> void:
 				var total_turns := 0
 				var games := 150
 				for game in games:
-					var c := new_combat(scenario, character, vehicle, game + 1)
+					# Lo scontro vero: velocità di partenza, nemico grosso che guida.
+					var c := Combat.new()
+					c.rng.seed = game + 1
+					c.start(0, scenario, character, vehicle)
 					var guard := 0
 					while not c.finished and guard < 3000:
 						guard += 1
@@ -632,7 +703,8 @@ func test_random_playthroughs() -> void:
 							c.end_turn()
 						check(c.speed >= 0 and c.enemy_speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
 						check(c.speed < Config.TRACK_CELLS and c.enemy_speed < Config.TRACK_CELLS, "nessuno esce dalle caselle")
-						check(not (c.same_lane() and c.speed == c.enemy_speed) or c.finished, "mai due nella stessa casella")
+						check(not (c.same_lane() and c.enemy_covers(c.speed)) or c.finished, "mai due nella stessa casella")
+						check(c.enemy_rear() >= 0 or not c.use_speed, "la coda del nemico non esce dal fondo")
 						check(c.summons.size() <= Config.MAX_SUMMONS, "mai più evocazioni del massimo")
 						check(c.finished or count_cards(c) == 12, "nessuna carta persa o duplicata")
 					check(c.finished, "lo scontro finisce")

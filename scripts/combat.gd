@@ -67,6 +67,13 @@ var enemy_lane := 1
 var enemy_fragile := 0
 var enemy_burn := 0
 var enemy_intent_index := 0
+## Mosse da pilota del nemico (vedi Config.ENEMY_DRIVE): una per turno, prima
+## dell'azione vera. Vuota per i nemici a piedi.
+var enemy_drive: Array = []
+var enemy_drive_index := 0
+## Quante caselle occupa il nemico. La sua velocità è la casella del muso;
+## il resto del corpo sta nelle caselle dietro.
+var enemy_size := 1
 ## uid della creatura puntata dal prossimo attacco, oppure -1 per il giocatore.
 var intent_target := -1
 
@@ -87,6 +94,9 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	var enemy: Dictionary = Config.ENEMIES[scenario]
 	enemy_name = enemy["name"]
 	enemy_intents = enemy["intents"]
+	enemy_drive = enemy.get("drive", []) if use_speed else []
+	enemy_drive_index = 0
+	enemy_size = int(enemy.get("size", 1)) if use_speed else 1
 	turn = 0
 	finished = false
 	victory = false
@@ -102,7 +112,7 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	enemy_max_hp = enemy["hp"]
 	enemy_hp = enemy_max_hp
 	enemy_block = 0
-	enemy_speed = clampi(int(enemy.get("speed", 0)), 0, Config.TRACK_CELLS - 1) if use_speed else 0
+	enemy_speed = clampi(int(enemy.get("speed", 0)), enemy_size - 1, Config.TRACK_CELLS - 1) if use_speed else 0
 	enemy_fragile = 0
 	enemy_burn = 0
 	enemy_intent_index = 0
@@ -139,6 +149,13 @@ func current_segment() -> Dictionary:
 
 func next_segment() -> Dictionary:
 	return _segment_at(turn + 1)
+
+
+## La mossa da pilota che il nemico farà in questo turno, o {} se non guida.
+func current_drive() -> Dictionary:
+	if enemy_drive.is_empty():
+		return {}
+	return enemy_drive[enemy_drive_index % enemy_drive.size()]
 
 
 func current_intent() -> Dictionary:
@@ -192,12 +209,22 @@ func same_lane() -> bool:
 	return use_speed and player_lane == enemy_lane
 
 
+## La casella più indietro occupata dal nemico: il muso è enemy_speed.
+func enemy_rear() -> int:
+	return enemy_speed - enemy_size + 1
+
+
+## Vero se il nemico occupa quella casella (su qualunque binario sia).
+func enemy_covers(cell: int) -> bool:
+	return cell >= enemy_rear() and cell <= enemy_speed
+
+
 ## Cambiare binario costa energia, e non si entra in una casella occupata.
 func can_switch_lane() -> bool:
 	if finished or not use_speed or energy < Config.SWITCH_COST:
 		return false
 	var target := (player_lane + 1) % Config.LANES
-	return not (target == enemy_lane and enemy_speed == speed)
+	return not (target == enemy_lane and enemy_covers(speed))
 
 
 func switch_lane() -> bool:
@@ -220,20 +247,28 @@ func _advance(is_player: bool, amount: int) -> void:
 		if player_hp <= 0 or enemy_hp <= 0:
 			return
 		var mine := speed if is_player else enemy_speed
-		var theirs := enemy_speed if is_player else speed
 		if mine >= last:
 			_slide_back(not is_player)
 			continue
-		if same_lane() and theirs == mine + 1:
+		if _blocked_ahead(is_player):
 			_ram(is_player)
 			_advance(not is_player, 1)
-			theirs = enemy_speed if is_player else speed
-			if theirs == mine + 1:
+			if _blocked_ahead(is_player):
 				continue  # l'altro non si è potuto spostare
 		if is_player:
 			speed += 1
 		else:
 			enemy_speed += 1
+
+
+## Vero se, sullo stesso binario, la casella subito davanti è dell'altro.
+## Il nemico può occupare più caselle: davanti al giocatore c'è la sua coda.
+func _blocked_ahead(is_player: bool) -> bool:
+	if not same_lane():
+		return false
+	if is_player:
+		return speed + 1 == enemy_rear()
+	return enemy_speed + 1 == speed
 
 
 ## L'altro è sul bordo davanti e accelera: questo scivola indietro di una
@@ -247,7 +282,7 @@ func _slide_back(is_player: bool) -> void:
 		player_hit.emit(Config.EDGE_DAMAGE, "edge", 0)
 		logged.emit("Sei in fondo e non puoi arretrare: subisci %d danni." % Config.EDGE_DAMAGE)
 	else:
-		if enemy_speed > 0:
+		if enemy_rear() > 0:
 			_enemy_back(1)
 			return
 		enemy_hp = maxi(0, enemy_hp - Config.EDGE_DAMAGE)
@@ -258,9 +293,9 @@ func _slide_back(is_player: bool) -> void:
 
 ## Il nemico arretra, senza superare chi gli sta dietro sul suo binario.
 func _enemy_back(amount: int) -> void:
-	var lost := mini(enemy_speed, amount)
-	if same_lane() and speed < enemy_speed:
-		lost = mini(lost, enemy_speed - speed - 1)
+	var lost := mini(enemy_rear(), amount)
+	if same_lane() and speed < enemy_rear():
+		lost = mini(lost, enemy_rear() - speed - 1)
 	enemy_speed -= maxi(0, lost)
 
 
@@ -559,6 +594,12 @@ func _enemy_turn() -> void:
 	enemy_block = 0
 	if use_speed and turn > 1:
 		_advance(false, Config.SPEED_PER_TURN)
+	# Prima la mossa da pilota, poi l'azione del mezzo.
+	_enemy_drives(current_drive())
+	if not enemy_drive.is_empty():
+		enemy_drive_index = (enemy_drive_index + 1) % enemy_drive.size()
+	if player_hp <= 0 or enemy_hp <= 0:
+		return
 	var intent := current_intent()
 	enemy_acted.emit(intent)
 	match intent["type"]:
@@ -567,18 +608,6 @@ func _enemy_turn() -> void:
 		"block":
 			enemy_block += int(intent["amount"])
 			logged.emit("%s si difende: %d blocco." % [enemy_name, intent["amount"]])
-		"speed":
-			if use_speed:
-				logged.emit("%s accelera." % enemy_name)
-				_advance(false, int(intent["amount"]))
-		"switch":
-			# Viene sul tuo binario, o se ne va se c'è già. Non può mettersi
-			# nella casella in cui sei tu.
-			var target := player_lane if enemy_lane != player_lane else (enemy_lane + 1) % Config.LANES
-			if use_speed and not (target == player_lane and enemy_speed == speed):
-				enemy_lane = target
-				logged.emit("%s cambia binario." % enemy_name)
-				noted.emit("Cambia binario", "enemy")
 	# Anche il nemico si fa male sopra il limite del tratto.
 	var derail := enemy_overspeed_damage()
 	if derail > 0 and player_hp > 0:
@@ -589,6 +618,29 @@ func _enemy_turn() -> void:
 	if enemy_fragile > 0:
 		enemy_fragile -= 1
 	enemy_intent_index = (enemy_intent_index + 1) % enemy_intents.size()
+
+
+## La mossa da pilota del nemico: accelera, frena o cambia binario.
+func _enemy_drives(drive: Dictionary) -> void:
+	if drive.is_empty() or not use_speed:
+		return
+	match drive["type"]:
+		"speed":
+			var amount: int = drive["amount"]
+			if amount >= 0:
+				logged.emit("%s accelera." % enemy_name)
+				_advance(false, amount)
+			else:
+				logged.emit("%s frena." % enemy_name)
+				_enemy_back(-amount)
+		"switch":
+			# Viene sul tuo binario, o se ne va se c'è già. Non può mettersi
+			# dove sei tu.
+			var target := player_lane if enemy_lane != player_lane else (enemy_lane + 1) % Config.LANES
+			if not (target == player_lane and enemy_covers(speed)):
+				enemy_lane = target
+				logged.emit("%s cambia binario." % enemy_name)
+				noted.emit("Cambia binario", "enemy")
 
 
 func _enemy_attack(intent: Dictionary) -> void:

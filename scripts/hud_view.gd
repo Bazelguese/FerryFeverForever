@@ -382,13 +382,15 @@ func _draw_lanes() -> void:
 		while sy < bottom - 1.0:
 			draw_rect(Rect2(x + 3.0, roundf(sy), lane_w - 6.0, 1), Color(UI.FAINT, 0.6))
 			sy += 5.0
-	_lane_token(left, lane_w, bottom, combat.player_lane, combat.speed, UI.AMBER)
+	_lane_token(left, lane_w, bottom, combat.player_lane, combat.speed, 1, UI.AMBER)
 	if combat.enemy_hp > 0:
-		_lane_token(left, lane_w, bottom, combat.enemy_lane, combat.enemy_speed, UI.RED)
+		_lane_token(left, lane_w, bottom, combat.enemy_lane, combat.enemy_speed, combat.enemy_size, UI.RED)
 
 
-func _lane_token(left: float, lane_w: float, bottom: float, lane: int, cell: int, color: Color) -> void:
-	var rect := Rect2(left + lane * (lane_w + 1.0) + 1.0, bottom - (cell + 1) * CELL_H + 1.0, lane_w - 2.0, CELL_H - 3.0)
+## "cell" è la casella del muso; chi è più lungo occupa anche quelle dietro.
+func _lane_token(left: float, lane_w: float, bottom: float, lane: int, cell: int, length: int, color: Color) -> void:
+	var rect := Rect2(left + lane * (lane_w + 1.0) + 1.0, bottom - (cell + 1) * CELL_H + 1.0, lane_w - 2.0,
+		CELL_H * length - 3.0)
 	draw_rect(rect, color)
 	draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 2.0, rect.size.x - 4.0, 2), UI.BLACK)
 
@@ -485,10 +487,16 @@ func _draw_units() -> void:
 			parts.append([" SU " + combat.intent_target_name().to_upper(), UI.AMBER])
 	elif intent["type"] == "block":
 		parts = [["DIFESA ", UI.BONE], [str(intent["amount"]), UI.SKY]]
-	if intent["type"] == "speed":
-		parts = [["ACCELERA ", UI.BONE], ["+%d" % intent["amount"], UI.AMBER]]
-	elif intent["type"] == "switch":
-		parts = [["CAMBIA BINARIO", UI.AMBER]]
+	# Sopra l'azione, la mossa da pilota: accelera, frena o cambia binario.
+	var drive: Dictionary = combat.current_drive()
+	if not drive.is_empty():
+		var move := "CAMBIA BINARIO"
+		if drive["type"] == "speed":
+			move = "ACCELERA +%d" % drive["amount"] if int(drive["amount"]) >= 0 else "FRENA %d" % drive["amount"]
+		move = "PILOTA: " + move
+		var move_w := UI.width(UI.small(), move, UI.SMALL)
+		_small(roundf(clampf(enemy_anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
+			enemy_anchor.y - 34.0, move, UI.AMBER)
 	var w := 0.0
 	var key := ""
 	for part: Array in parts:

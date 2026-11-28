@@ -239,10 +239,12 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
 - A volte i due sono **sullo stesso binario**. Chi avanza con l'altro davanti lo **tampona**: gli fa danno e lo spinge avanti, così avanzano entrambi.
 - **La posizione non decide se una carta può colpire**: tutte le carte colpiscono sempre. Aggiungere carte che colpiscono solo da certe posizioni renderebbe il gioco troppo complesso.
+- **I nemici grossi occupano più caselle.** La trivella ne vale due: la sua velocità è la casella del muso, e la coda sta in quella dietro. Sullo stesso binario si tampona la coda.
+- **Ogni nemico a bordo di un mezzo fa due cose per turno**: una da pilota (accelera, frena o cambia binario) e una da mezzo (attacca, si difende e così via). Entrambe sono visibili prima che le faccia.
+- **La scenografia rispetta i binari**: nella scena ci sono due binari affiancati, e mezzo e nemico stanno ciascuno sulla sua casella e sul suo binario. Ogni casella ha una lunghezza fissa, a terra si vedono solo le caselle dove si prende danno, come riquadri rossi con una grande X chiara che lampeggia, e la telecamera si allontana quanto serve per tenere dentro entrambi.
+- Sullo schermo **i binari stanno in verticale a sinistra**, stretti (si corre verso l'alto). I tratti in arrivo restano nella fascia in alto. Le reliquie a destra.
 
 Ancora da decidere:
-- **La scenografia rispetta i binari**: nella scena ci sono due binari affiancati, e mezzo e nemico stanno ciascuno sulla sua casella e sul suo binario. Ogni casella ha una lunghezza fissa, a terra si vedono solo le caselle dove si prende danno, come tappeti rossi a strisce con le luci ai lati, e la telecamera si allontana quanto serve per tenere dentro entrambi.
-- Sullo schermo **i binari stanno in verticale a sinistra**, stretti (si corre verso l'alto). I tratti in arrivo restano nella fascia in alto. Le reliquie a destra.
 - **Come si cambia binario.** Forse l'effetto di qualche carta. Nel prototipo c'è un pulsante che costa energia, solo per provare.
 - Quanto danno fanno il bordo e il tamponamento, e quando il nemico cambia binario (segnaposto nel prototipo).
 - Se gli scontri a piedi restano come sono.
