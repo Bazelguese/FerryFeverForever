@@ -149,12 +149,14 @@ func _on_combat_finished(victory: bool, hp: int) -> void:
 	await _fade_to(1.0)
 	combat.queue_free()
 	combat = null
+	# La mappa torna visibile anche dopo una prova dall'officina: lì resta
+	# coperta dall'officina, ma serve quando poi si comincia una discesa.
+	map.visible = true
 	if testing:
 		testing = false
 		workshop.visible = true
 		await _fade_to(0.0)
 		return
-	map.visible = true
 	if not victory:
 		player_hp = 0
 		_sync_map()
