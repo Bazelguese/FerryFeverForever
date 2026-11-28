@@ -269,7 +269,7 @@ func _process_foot(delta: float) -> void:
 			var other: Node3D = _walkers[i]["root"]
 			other.visible = true
 			other.position = Vector3(-3.1 + i * 1.6, absf(sin(time * 2.2 + i)) * 0.02, 0.6)
-			other.rotation = Vector3(0, -0.35, 0)
+			other.rotation = Vector3(0, -0.6, 0)
 
 	var root: Node3D = _monster["root"]
 	root.visible = not lineup

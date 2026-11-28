@@ -184,36 +184,53 @@ static func _global_rest(skeleton: Skeleton3D, bone: int) -> Transform3D:
 	return t
 
 
-## Ruota un osso (a partire dalla posa di riposo) in modo che la direzione
-## "from" diventi "to". Restituisce la rotazione applicata.
-static func _aim_bone(skeleton: Skeleton3D, bone: String, from: Vector3, to: Vector3) -> Quaternion:
-	var i := skeleton.find_bone(bone)
-	var parent_rot := _global_rest(skeleton, skeleton.get_bone_parent(i)).basis.get_rotation_quaternion()
-	var rest := _global_rest(skeleton, i).basis.get_rotation_quaternion()
-	# La direzione di partenza vera è quella dell'osso a riposo verso il figlio.
-	for child in skeleton.get_bone_children(i):
-		from = _global_rest(skeleton, child).origin - _global_rest(skeleton, i).origin
-		break
-	var q := Quaternion(from.normalized(), to.normalized())
-	skeleton.set_bone_pose_rotation(i, parent_rot.inverse() * q * rest)
-	return q
+## Direzione data nello spazio del personaggio (x avanti, z verso destra)
+## portata nello spazio dello scheletro del pacchetto (z avanti, x a sinistra).
+static func _to_skeleton(v: Vector3) -> Vector3:
+	return Vector3(-v.z, v.y, v.x)
 
 
-## Posa: braccio sinistro lungo il fianco, destro alzato col piccone.
-## "swing" va da 0 (fermo) a circa 2 (colpo).
+## Mette in posa un braccio: "upper" è la direzione dell'omero, "fore" quella
+## dell'avambraccio, nello spazio del personaggio. Restituisce la posizione
+## della mano nello spazio dello scheletro.
+static func _pose_arm(skeleton: Skeleton3D, side: String, upper: Vector3, fore: Vector3) -> Vector3:
+	var shoulder := skeleton.find_bone("Shoulder_" + side)
+	var elbow := skeleton.find_bone("Elbow_" + side)
+	var hand := skeleton.find_bone("Hand_" + side)
+	var shoulder_rest := _global_rest(skeleton, shoulder)
+	var elbow_rest := _global_rest(skeleton, elbow)
+	var hand_rest := _global_rest(skeleton, hand)
+	var upper_rest := elbow_rest.origin - shoulder_rest.origin
+	var fore_rest := hand_rest.origin - elbow_rest.origin
+	var upper_dir := _to_skeleton(upper).normalized()
+	var fore_dir := _to_skeleton(fore).normalized()
+	var q_upper := Quaternion(upper_rest.normalized(), upper_dir)
+	var q_fore := Quaternion(fore_rest.normalized(), fore_dir)
+	var parent_rot := _global_rest(skeleton, skeleton.get_bone_parent(shoulder)).basis.get_rotation_quaternion()
+	var shoulder_rot := q_upper * shoulder_rest.basis.get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(shoulder, parent_rot.inverse() * shoulder_rot)
+	skeleton.set_bone_pose_rotation(elbow, shoulder_rot.inverse() * q_fore * elbow_rest.basis.get_rotation_quaternion())
+	return shoulder_rest.origin + upper_dir * upper_rest.length() + fore_dir * fore_rest.length()
+
+
+## Posa del lavoratore importato. "swing" segue l'animazione del colpo:
+## 0 fermo in guardia, verso 1.9 colpo affondato, sotto zero caricamento.
 static func synty_pose(d: Dictionary, swing: float) -> void:
 	var skeleton: Skeleton3D = d["skeleton"]
-	_aim_bone(skeleton, "Shoulder_L", Vector3.RIGHT, Vector3(0.18, -1.0, 0.1))
-	var raised := Vector3(-0.3, 0.55, 0.75)
-	var struck := Vector3(-0.25, -0.5, 0.85)
-	var t := clampf(swing / 1.9, -0.3, 1.0)
-	var q := _aim_bone(skeleton, "Shoulder_R", Vector3.LEFT, raised.lerp(struck, t))
-	var shoulder := _global_rest(skeleton, skeleton.find_bone("Shoulder_R")).origin
-	var hand := shoulder + q * (_global_rest(skeleton, skeleton.find_bone("Hand_R")).origin - shoulder)
+	var t := clampf(swing / 1.9, -0.4, 1.0)
+	# Sinistro: lungo il fianco, appena piegato.
+	_pose_arm(skeleton, "L", Vector3(0.08, -1.0, -0.22), Vector3(0.4, -0.85, -0.05))
+	# Destro: in guardia col gomito piegato; nel colpo si stende in avanti e in basso.
+	var upper := Vector3(0.2, -0.9, 0.3).lerp(Vector3(0.75, -0.25, 0.2), t)
+	var fore := Vector3(0.75, 0.6, -0.1).lerp(Vector3(0.95, -0.25, -0.05), t)
+	var hand := _pose_arm(skeleton, "R", upper, fore)
+	# Piccone impugnato dal manico: in guardia sta quasi dritto, nel colpo cala.
+	var angle := lerpf(deg_to_rad(72.0), deg_to_rad(-25.0), t)
+	var handle := Vector3(cos(angle), sin(angle), 0.0)
+	var side := Vector3(0, 0, 1)
 	var model: Node3D = d["model"]
 	var pick: Node3D = d["pick"]
-	pick.position = model.transform * hand
-	pick.rotation = Vector3(0, 0, -0.35 - t * 1.3)
+	pick.transform = Transform3D(Basis(handle.cross(side).normalized(), handle, side), model.transform * hand)
 
 
 ## La nostra attrezzatura, da mettere addosso a un personaggio importato.
