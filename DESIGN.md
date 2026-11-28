@@ -74,7 +74,7 @@ Nomi introdotti da Davide come esempio e usati come base di lavoro. Tema: rottam
 
 Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 potenzia anche i danni delle creature evocate.
 
-Carte e oggetti di Junking e del TurboDiesel69 sono ancora da definire.
+Le coppie definite finora sono in §4.2 e §4.3.
 
 ### 4.2 Coppia di partenza: Junkiddo + ATSniffer42b
 
@@ -113,6 +113,39 @@ I doppioni (due "Portellone corazzato"; Rifiuto affidabile ed Estasi uguali in c
 
 Costi in energia e valori numerici delle carte non sono ancora decisi.
 
+### 4.3 Seconda coppia: Junking + TurboDiesel69
+
+**Le evocazioni di Junking**
+- Ogni carta di evocazione è **una creatura sola che cambia forma**: a piedi è una creatura in campo, in corsa è un pezzo montato sul mezzo. La coppia creatura/pezzo è fissa.
+- **A piedi**: la creatura resta in campo, ha una sua vita e i nemici possono colpirla. Non ha durata: resta finché non viene distrutta. Fa il suo effetto da sola a ogni turno.
+- **In corsa**: il pezzo resta montato e lavora da solo a ogni turno. I nemici non possono romperlo, ma ha un numero di **cariche**: ogni attivazione ne consuma una, e a cariche finite si smonta.
+- C'è un **numero massimo** di creature in campo e di pezzi montati (valore da decidere).
+
+**Oggetti di partenza** (anche gli oggetti possono avere due facce)
+- **Junking, in corsa**: una volta per turno puoi spendere energia per attivare una tua evocazione, consumando una sua carica.
+- **Junking, a piedi**: 50% di probabilità che un attacco mortale venga parato da un'evocazione, che muore all'istante. Non può attivarsi più di 2 volte di fila.
+- **TurboDiesel69**: ogni volta che una carta di questo mezzo infligge danno oltre lo scudo avversario, ottieni 1 velocità.
+
+**Carte di Junking**
+
+| Carta | A piedi (creatura) | In corsa (pezzo montato) | Cariche |
+|---|---|---|---|
+| **Rottamuccello** | Infligge danno | Ottieni scudo | 3 |
+| **Rottamefante** | Ottieni scudo | Diminuisce la velocità avversaria e la tua, danneggia lo scudo nemico | 2 |
+| **Rottamedraco** | Infligge danno a tutti i nemici | Infligge bruciatura | 3 |
+| **Rottamante** | Ottieni scudo | Infligge danno | 3 |
+
+**Carte del TurboDiesel69** (ogni faccia ha il suo nome)
+
+| In corsa | Effetto | A piedi | Effetto |
+|---|---|---|---|
+| **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Debuff a tutti i nemici |
+| **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Debuff a tutti i nemici |
+| **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
+| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Buff a te e agli alleati |
+
+Bruciatura, buff e debuff sono per ora indicazioni: vanno definiti più avanti. Mazzo di partenza, costi e valori numerici non sono ancora decisi.
+
 ---
 
 ## 5. I due mazzi (ispirato a Shroom and Gloom)
@@ -150,6 +183,7 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 - Alcune carte richiedono una velocità minima, altre la consumano (dal riferimento del Turbo Duel).
 - **Troppa velocità punisce**: situazioni ambientali o effetti puniscono chi va troppo veloce.
 - Alcuni **eventi o condizioni** possono far partire uno scontro con un **bonus di velocità**.
+- **Anche i nemici in corsa hanno una velocità**, e stanno alle stesse regole del giocatore. I dettagli sono da definire.
 
 ---
 
@@ -183,8 +217,12 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 - Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
-- Carte e oggetti di partenza di Junking e del TurboDiesel69.
-- Costi in energia delle carte della coppia Junkiddo + ATSniffer42b.
+- Mazzo di partenza della coppia Junking + TurboDiesel69.
+- Costi in energia e valori numerici delle carte delle due coppie.
+- Bruciatura, buff e debuff: cosa fanno.
+- Numero massimo di creature in campo e di pezzi montati.
+- Come i nemici scelgono chi colpire quando ci sono creature in campo.
+- Velocità dei nemici in corsa: cosa comporta nel dettaglio.
 - Carte da trovare in partita e carte da evento.
 - Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).
 - Tipi di evento e come si risolvono nel dettaglio con le carte.
