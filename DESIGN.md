@@ -141,10 +141,10 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 
 | In corsa | Effetto | A piedi | Effetto |
 |---|---|---|---|
-| **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Debuff a tutti i nemici |
-| **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Debuff a tutti i nemici |
+| **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Fragile a tutti i nemici |
+| **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Fragile a tutti i nemici |
 | **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
-| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Buff a te e agli alleati |
+| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Forza a te e alle creature |
 
 **Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
 
@@ -155,7 +155,7 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 | Rottamefante | 1 | Accelerata appariscente / Clacson | 1 |
 | Rottamedraco | 1 | Inchiodata d'emergenza / Clacson | 1 |
 
-Bruciatura, buff e debuff sono per ora indicazioni: vanno definiti più avanti. Costi e valori numerici non sono ancora decisi.
+Fragile, Forza e Bruciatura sono descritti in §6.1. Costi e valori numerici non sono ancora decisi.
 
 ---
 
@@ -196,6 +196,35 @@ Bruciatura, buff e debuff sono per ora indicazioni: vanno definiti più avanti. 
 - Alcuni **eventi o condizioni** possono far partire uno scontro con un **bonus di velocità**.
 - **Anche i nemici in corsa hanno una velocità**, e stanno alle stesse regole del giocatore. I dettagli sono da definire.
 
+### 6.1 Effetti di stato
+
+Elenco approvato da Davide. Sono modi alternativi di vincere, oltre al danno diretto. Valori e dettagli sono da definire.
+
+**Dal genere**
+
+| Effetto | Cosa fa |
+|---|---|
+| **Forza** | Aumenta i danni per tutto lo scontro |
+| **Fragile** | Il nemico subisce più danni |
+| **Fiacco** | Il nemico infligge meno danni |
+| **Bruciatura** | Danno a ogni turno, che cala col tempo |
+| **Spine** | Chi ti colpisce si fa male |
+| **Condanna** | Si accumula sul nemico; quando supera la vita che gli resta, muore |
+
+**Propri di questo gioco**
+
+| Effetto | Cosa fa |
+|---|---|
+| **Deragliamento** | Dai velocità al nemico per fargli sfondare il limite del tratto: si fa male da solo |
+| **Stallo** | Un nemico portato a velocità zero perde o indebolisce la sua azione |
+| **Slancio** | Bonus che cresce finché non perdi velocità; si azzera al primo colpo subito |
+| **Ruggine** | Si accumula sul nemico e gli mangia lo scudo a ogni turno |
+| **Ricarica** | Ridà cariche ai pezzi montati |
+| **Bersaglio** | Il nemico marcato subisce di più da creature e pezzi |
+| **Scarto** | Bonus che crescono con le carte consumate nello scontro |
+
+Già assegnati: Fragile (Clacson), Forza (Idraulica d'eccellenza), Bruciatura (Rottamedraco in corsa).
+
 ---
 
 ## 7. Eventi esterni
@@ -226,10 +255,10 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 ## 9. Da decidere
 
-- Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
+- Tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
 - Costi in energia e valori numerici delle carte delle due coppie.
-- Bruciatura, buff e debuff: cosa fanno.
+- Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
 - Come i nemici scelgono chi colpire quando ci sono creature in campo.
 - Velocità dei nemici in corsa: cosa comporta nel dettaglio.
