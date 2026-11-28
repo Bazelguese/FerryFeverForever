@@ -248,6 +248,21 @@ func _on_team_confirmed(character_id: String, vehicle_id: String, scenario_name:
 	_new_combat()
 
 
+## Mucchi e fine turno entrano dal basso a inizio scontro ed escono alla fine,
+## insieme al resto dell'interfaccia.
+func _slide_board(enter: bool) -> void:
+	var controls: Array[Control] = [end_turn_button]
+	controls.append_array(pile_buttons)
+	for control in controls:
+		var home: Vector2 = control.get_meta("home", control.position)
+		control.set_meta("home", home)
+		if enter:
+			control.position = home + Vector2(0, 60)
+			Motion.fly(control, home, 0.45)
+		else:
+			Motion.fly(control, home + Vector2(0, 60), 0.35, 0.7, false)
+
+
 func _switch_scenario() -> void:
 	scenario = "foot" if scenario == "rail" else "rail"
 	_new_combat()
@@ -255,6 +270,7 @@ func _switch_scenario() -> void:
 
 func _new_combat() -> void:
 	overlay.visible = false
+	_slide_board(true)
 	combat = Combat.new()
 	combat.rng.randomize()
 	if OS.has_environment("FFF_SEED"):
@@ -453,6 +469,9 @@ func _on_card_hover(view: Control, inside: bool) -> void:
 ## La mano sta a ventaglio in fondo allo schermo: di ogni carta si vedono
 ## costo, illustrazione e nome; il resto esce quando la si alza.
 func _rebuild_hand(deal: bool) -> void:
+	if combat.finished:
+		# A scontro finito la mano non si ricostruisce: la fa uscire _on_ended.
+		return
 	var wait := 0.0
 	for view in card_views:
 		if deal and is_instance_valid(view):
@@ -481,7 +500,7 @@ func _rebuild_hand(deal: bool) -> void:
 		if deal:
 			# Ogni carta arriva dal mazzo, una dopo l'altra.
 			view.position = DECK_POS
-			view.rotation = view.rest_rotation if Motion.stepped else -0.9
+			view.rotation = -0.9
 			view.moving = true
 			var delay := wait + i * 0.07
 			Motion.turn(view, view.rest_rotation, 0.38, delay)
@@ -503,8 +522,7 @@ func _send_to_pile(view: CardView, pile: int, delay: float) -> void:
 	var target := button.position + button.size / 2.0 - CardView.SIZE / 2.0 + Vector2(0, 30)
 	view.rotation = 0.0
 	view.pivot_offset = CardView.SIZE / 2.0
-	if not Motion.stepped:
-		view.create_tween().tween_property(view, "scale", Vector2(0.45, 0.45), 0.22).set_delay(delay)
+	view.create_tween().tween_property(view, "scale", Vector2(0.45, 0.45), 0.22).set_delay(delay)
 	Motion.fly(view, target, 0.22, delay, false).tween_callback(func() -> void:
 		_bump(button)
 		view.queue_free())
@@ -539,8 +557,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		view.z_index = 0
 		Motion.turn(view, 0.0, 0.2)
 		Motion.fly(view, Vector2(204, 62), 0.22)
-		if not Motion.stepped:
-			view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
+		view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
 		Motion.vanish(view, 0.22, 0.34)
 	info.visible = false
 	var face := CardDB.face(id, scenario)
@@ -561,6 +578,8 @@ func _on_card_played(id: String, hand_index: int) -> void:
 
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
+	if hud.enemy_block_seen > 0 and combat.enemy_block == 0:
+		hud.break_shield(false)
 	stage.play_enemy_hit()
 	hud.enemy_shake = 1.0
 	stage.shake = maxf(stage.shake, 0.5)
@@ -579,6 +598,8 @@ func _on_enemy_acted(intent: Dictionary) -> void:
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
+	if kind == "attack" and hud.player_block_seen > 0 and combat.player_block == 0:
+		hud.break_shield(true)
 	var where := cart_anchor() + Vector2(0, 18)
 	if lost_hp > 0:
 		stage.play_player_hit()
@@ -606,13 +627,25 @@ func _on_ended(victory: bool) -> void:
 	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
 	overlay.visible = true
+	# L'interfaccia esce di scena: la mano cade, i pannelli rientrano nei bordi.
+	hud.leave(0.7)
+	_slide_board(false)
+	for i in card_views.size():
+		var view := card_views[i]
+		if is_instance_valid(view):
+			view.set_meta("leaving", true)
+			view.moving = true
+			view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			view.reparent(fx_layer)
+			Motion.fly(view, view.position + Vector2(0, 130), 0.3, 0.7 + i * 0.04, false).tween_callback(view.queue_free)
+	card_views.clear()
 	if embedded:
 		for child in overlay.get_children():
 			if child is PlateButton:
 				child.visible = false
 		get_tree().create_timer(2.6).timeout.connect(func() -> void:
 			combat_finished.emit(victory, combat.player_hp))
-	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.0)
+	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.3)
 
 
 func _on_logged(_text: String) -> void:

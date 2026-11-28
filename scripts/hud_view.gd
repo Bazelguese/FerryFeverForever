@@ -58,7 +58,6 @@ var _edge: Texture2D
 # Piccoli movimenti che rispondono a quello che succede (tutti da 1 a 0).
 var _combat_seen: Combat
 var _enter := 1.0          # entrata dell'interfaccia a inizio scontro (da 0 a 1)
-var _tick := 0.0           # nello stile a scatti l'interfaccia vive a 12 fotogrammi
 var _needle := 0.0         # dove punta la lancetta
 var _speed_seen := 0
 var _dial_kick := 0.0      # la velocità è appena cambiata
@@ -71,17 +70,28 @@ var _player_bump := 0.0    # la vita è appena cambiata
 var _enemy_bump := 0.0
 var _player_hp_seen := 0
 var _enemy_hp_seen := 0
+var player_block_seen := 0
+var enemy_block_seen := 0
+var _player_break := 0.0   # lo scudo è appena andato in pezzi
+var _enemy_break := 0.0
+var _leave_wait := -1.0    # a fine scontro l'interfaccia esce dopo questa attesa
+
+
+## Lo scudo di una delle due parti è stato appena rotto da un colpo.
+func break_shield(mine: bool) -> void:
+	if mine:
+		_player_break = 1.0
+	else:
+		_enemy_break = 1.0
+
+
+## A fine scontro: dopo `wait` secondi l'interfaccia esce di scena.
+func leave(wait: float) -> void:
+	_leave_wait = wait
 
 
 func _process(delta: float) -> void:
 	queue_redraw()
-	# A scatti: tutto ciò che si muove nell'interfaccia avanza 12 volte al secondo.
-	if Motion.stepped:
-		_tick += delta
-		if _tick < 1.0 / Motion.FPS:
-			return
-		delta = _tick
-		_tick = 0.0
 	time += delta
 	hit_flash = maxf(0.0, hit_flash - delta * 2.2)
 	enemy_shake = maxf(0.0, enemy_shake - delta * 3.0)
@@ -130,7 +140,17 @@ func _react(delta: float) -> void:
 		_enemy_hp_seen = combat.enemy_hp
 		_pip_spend.clear()
 		_pip_fill.clear()
-	_enter = minf(1.0, _enter + delta * 2.2)
+		_leave_wait = -1.0
+	if _leave_wait >= 0.0:
+		_leave_wait = maxf(0.0, _leave_wait - delta)
+		if _leave_wait == 0.0:
+			_enter = maxf(0.0, _enter - delta * 3.0)
+	else:
+		_enter = minf(1.0, _enter + delta * 2.2)
+	_player_break = maxf(0.0, _player_break - delta * 2.2)
+	_enemy_break = maxf(0.0, _enemy_break - delta * 2.2)
+	player_block_seen = combat.player_block
+	enemy_block_seen = combat.enemy_block
 	_needle = speed_visual
 	_dial_kick = maxf(0.0, _dial_kick - delta * 4.5)
 	_track_slide = maxf(0.0, _track_slide - delta * 2.6)
@@ -169,7 +189,7 @@ func _draw() -> void:
 	if hit_flash > 0.0:
 		draw_texture(_edge_texture(), Vector2.ZERO, Color(UI.RED, minf(1.0, hit_flash)))
 	# Entrata: la parte alta scende, il tachimetro sale.
-	var arrive := 1.0 - Motion.ease_out(_enter, 0.45)
+	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	draw_set_transform(Vector2(0, -roundf(arrive * 40.0)))
 	_draw_top()
 	draw_set_transform(Vector2.ZERO)
@@ -177,8 +197,8 @@ func _draw() -> void:
 		_draw_units()
 	draw_set_transform(Vector2(0, roundf(arrive * 60.0)))
 	_draw_dial()
-	draw_set_transform(Vector2.ZERO)
 	_draw_corner_right()
+	draw_set_transform(Vector2.ZERO)
 	if not combat.summons.is_empty():
 		_small(6, summons_top(), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.AMBER)
 	_draw_banner()
@@ -239,7 +259,7 @@ func _draw_top() -> void:
 	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
 	var small := UI.small()
 	# Al cambio di turno i tratti scorrono di un posto verso sinistra.
-	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, 0.38, false)) * 54.0)
+	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, false)) * 54.0)
 	var x := panel.position.x + 3.0 + slide
 	for k in 5:
 		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
@@ -318,6 +338,7 @@ func _draw_units() -> void:
 	if combat.turn_damage > 0:
 		mine.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
 	_bump_now = _player_bump
+	_break_now = _player_break
 	_life(cart_anchor, "", player_hp_visual, _player_ghost, combat.player_max_hp, combat.player_hp, mine)
 	if combat.enemy_hp <= 0:
 		return
@@ -334,6 +355,7 @@ func _draw_units() -> void:
 		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
 	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake), 0.0)
 	_bump_now = _enemy_bump
+	_break_now = _enemy_break
 	_life(enemy_anchor + jolt, combat.enemy_name.to_upper(), enemy_hp_visual, _enemy_ghost, combat.enemy_max_hp, combat.enemy_hp, marks)
 	if combat.finished:
 		return
@@ -370,6 +392,7 @@ func _draw_units() -> void:
 
 
 var _bump_now := 0.0
+var _break_now := 0.0
 
 ## Vita di un'unità: nome, barra sottile con il numero accanto, stati sotto.
 ## Niente riquadro: solo testo con l'ombra e una barra di tre pixel. La vita
@@ -389,6 +412,15 @@ func _life(anchor: Vector2, title: String, shown: float, ghost: float, maximum: 
 	var x := left
 	for mark: Array in marks:
 		x = _small(x, y + 5.0, mark[0], mark[1]) + 6.0
+	if _break_now > 0.0:
+		# Scudo rotto: la scritta cade e le schegge schizzano ai lati.
+		var gone := 1.0 - _break_now
+		var fade := Color(UI.BONE if _break_now > 0.8 else UI.SKY, minf(1.0, _break_now * 2.0))
+		_small(x, y + 5.0 + roundf(gone * gone * 14.0), "SCUDO ROTTO", fade)
+		for shard in 6:
+			var side := (shard - 2.5) * 5.0
+			var at := Vector2(x + 20.0 + side * (1.0 + gone * 2.2), y + 8.0 - sin(gone * PI) * (5.0 + shard % 3 * 3.0) + gone * gone * 16.0)
+			draw_rect(Rect2(at.round(), Vector2(2, 2)), fade)
 
 
 # --- Angolo in basso a sinistra: tachimetro ed energia ---------------------
@@ -508,5 +540,5 @@ func _draw_energy(with_dial: bool) -> void:
 			if spent > 0.0:
 				# Appena spesa: un riquadro che si allarga e si spegne.
 				var reach := 3.0 + roundf((1.0 - spent) * 6.0)
-				var tint := Color(UI.BONE if spent > 0.66 else UI.AMBER, 1.0 if Motion.stepped else spent)
+				var tint := Color(UI.BONE if spent > 0.66 else UI.AMBER, spent)
 				UI.frame_box(self, Rect2(center - Vector2(reach, reach), Vector2(reach * 2 + 1, reach * 2 + 1)), tint, Color(0, 0, 0, 0))
