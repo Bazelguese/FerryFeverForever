@@ -1,0 +1,18 @@
+{
+	"base": "foot",
+	"camera": {
+		"pitch": 0.2618,
+		"y": 1.55,
+		"yaw": -0.6807,
+		"zoom": 1.26
+	},
+	"decor": true,
+	"light": {
+		"sky": "c81d48",
+		"sun": 1.08
+	},
+	"props": [],
+	"uso": [
+		"foot"
+	]
+}
