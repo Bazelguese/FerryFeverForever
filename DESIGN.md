@@ -241,7 +241,8 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **La posizione non decide se una carta può colpire**: tutte le carte colpiscono sempre. Aggiungere carte che colpiscono solo da certe posizioni renderebbe il gioco troppo complesso.
 
 Ancora da decidere:
-- Sullo schermo il percorso sta **in verticale a sinistra** (si corre verso l'alto) e le reliquie a destra.
+- **La scenografia rispetta i binari**: nella scena ci sono due binari affiancati, e mezzo e nemico stanno ciascuno sulla sua casella e sul suo binario.
+- Sullo schermo **i binari stanno in verticale a sinistra**, stretti (si corre verso l'alto). I tratti in arrivo restano nella fascia in alto. Le reliquie a destra.
 - **Come si cambia binario.** Forse l'effetto di qualche carta. Nel prototipo c'è un pulsante che costa energia, solo per provare.
 - Quanto danno fanno il bordo e il tamponamento, e quando il nemico cambia binario (segnaposto nel prototipo).
 - Se gli scontri a piedi restano come sono.
