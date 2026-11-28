@@ -68,7 +68,6 @@ var summon_layer: Control
 var object_layer: Control
 var hand_layer: Control
 var fx_layer: Control
-var lane_button: PlateButton
 var end_turn_button: PlateButton
 var pile_buttons: Array[PlateButton] = []
 var pile_view: PileView
@@ -143,13 +142,6 @@ func _build() -> void:
 	end_turn_button.sound = "end_turn"
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
-	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
-	lane_button = LineButton.create("CAMBIA BINARIO", UI.SMALL)
-	lane_button.position = Vector2(HudView.ROUTE.position.x, HudView.ROUTE.end.y + 2.0)
-	lane_button.size = Vector2(60, 12)
-	lane_button.sound = "switch"
-	lane_button.pressed.connect(func() -> void: combat.switch_lane())
-	add_child(lane_button)
 	_build_piles()
 
 	fx_layer = Control.new()
@@ -371,8 +363,6 @@ func _refresh() -> void:
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished
-	lane_button.visible = combat.use_speed
-	lane_button.disabled = not combat.can_switch_lane()
 	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in pile_buttons.size():
 		pile_buttons[i].text = str(sizes[i])
@@ -704,7 +694,9 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 					"edge":
 						label += " seminato!"
 					"ram":
-						label += " tamponato!"
+						label += " scontro!"
+					"wall":
+						label += " contro il muro!"
 				_float_text(where, label, Color(1.0, 0.35, 0.25), false)
 			# Un colpo, un tamponamento o l'ultima casella fanno male allo stesso
 			# modo; la troppa velocità ha il suo allarme.

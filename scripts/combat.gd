@@ -42,6 +42,13 @@ var speed := 0
 var strength := 0
 ## Danni in più solo per questo turno.
 var turn_damage := 0
+## Turbo: a inizio turno ottieni tanta velocità, poi si azzera. Guasto è il
+## contrario. Se li hai entrambi si annullano tra loro.
+var turbo := 0
+var guasto := 0
+## Reliquia di Junking a piedi: hai perso scudo per un danno, quindi la
+## prossima bruciatura vale di più.
+var burn_boost := false
 
 ## Le carte sono copie: {"id": String, "discount": int}.
 var draw_pile: Array[Dictionary] = []
@@ -66,6 +73,8 @@ var player_lane := 0
 var enemy_lane := 1
 var enemy_fragile := 0
 var enemy_burn := 0
+## Fiacco: il nemico colpisce meno forte per questi turni.
+var enemy_fiacco := 0
 var enemy_intent_index := 0
 ## Mosse da pilota del nemico (vedi Config.ENEMY_DRIVE): una per turno, prima
 ## dell'azione vera. Vuota per i nemici a piedi.
@@ -109,6 +118,10 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	enemy_lane = 1
 	strength = 0
 	turn_damage = 0
+	turbo = 0
+	guasto = 0
+	burn_boost = false
+	enemy_fiacco = 0
 	enemy_max_hp = enemy["hp"]
 	enemy_hp = enemy_max_hp
 	enemy_block = 0
@@ -165,7 +178,10 @@ func current_intent() -> Dictionary:
 ## Danno di un colpo del nemico, compresa la sua velocità.
 func enemy_attack_damage(intent: Dictionary) -> int:
 	var bonus := enemy_speed * Config.ENEMY_DAMAGE_PER_SPEED if use_speed else 0
-	return int(intent["amount"]) + bonus
+	var damage := int(intent["amount"]) + bonus
+	if enemy_fiacco > 0:
+		damage = int(floorf(damage * Config.FIACCO_MULTIPLIER))
+	return damage
 
 
 ## Nome della creatura puntata dal prossimo attacco, oppure "" per il giocatore.
@@ -194,6 +210,12 @@ func can_play(hand_index: int) -> bool:
 	var card := hand[hand_index]
 	if CardDB.is_summon(card["id"], scenario) and summons.size() >= Config.MAX_SUMMONS:
 		return false
+	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
+	if use_speed and speed < CardDB.speed_needed(card["id"], scenario):
+		return false
+	# E una che vale solo sullo stesso binario del nemico vuole il nemico lì.
+	if use_speed and CardDB.needs_same_lane(card["id"], scenario) and not same_lane():
+		return false
 	return energy >= card_cost(card)
 
 
@@ -217,24 +239,6 @@ func enemy_rear() -> int:
 ## Vero se il nemico occupa quella casella (su qualunque binario sia).
 func enemy_covers(cell: int) -> bool:
 	return cell >= enemy_rear() and cell <= enemy_speed
-
-
-## Cambiare binario costa energia, e non si entra in una casella occupata.
-func can_switch_lane() -> bool:
-	if finished or not use_speed or energy < Config.SWITCH_COST:
-		return false
-	var target := (player_lane + 1) % Config.LANES
-	return not (target == enemy_lane and enemy_covers(speed))
-
-
-func switch_lane() -> bool:
-	if not can_switch_lane():
-		return false
-	energy -= Config.SWITCH_COST
-	player_lane = (player_lane + 1) % Config.LANES
-	logged.emit("Cambi binario.")
-	changed.emit()
-	return true
 
 
 ## Avanza di "amount" caselle, una alla volta. Chi ha davanti l'altro sullo
@@ -299,21 +303,92 @@ func _enemy_back(amount: int) -> void:
 	enemy_speed -= maxi(0, lost)
 
 
-## Tamponamento: danno a chi sta davanti. Lo scudo lo assorbe.
+## Scontro: chi viene colpito subisce il danno pieno, chi colpisce una parte.
+## Lo scudo assorbe entrambi.
 func _ram(by_player: bool) -> void:
+	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
+	_collision_hit(not by_player, Config.COLLISION_DAMAGE)
+	_collision_hit(by_player, recoil)
 	if by_player:
-		var absorbed := mini(enemy_block, Config.RAM_DAMAGE)
-		enemy_block -= absorbed
-		enemy_hp = maxi(0, enemy_hp - (Config.RAM_DAMAGE - absorbed))
-		enemy_hit.emit(Config.RAM_DAMAGE - absorbed, absorbed)
-		noted.emit("Tamponato!", "enemy")
-		logged.emit("Tamponi %s: %d danni." % [enemy_name, Config.RAM_DAMAGE - absorbed])
+		noted.emit("Scontro!", "enemy")
+		logged.emit("Ti scontri con %s." % enemy_name)
 	else:
-		var absorbed := mini(player_block, Config.RAM_DAMAGE)
+		logged.emit("%s ti viene addosso." % enemy_name)
+
+
+func _collision_hit(on_player: bool, amount: int) -> void:
+	if on_player:
+		var absorbed := mini(player_block, amount)
 		player_block -= absorbed
-		player_hp = maxi(0, player_hp - (Config.RAM_DAMAGE - absorbed))
-		player_hit.emit(Config.RAM_DAMAGE - absorbed, "ram", 0)
-		logged.emit("%s ti tampona: %d danni." % [enemy_name, Config.RAM_DAMAGE - absorbed])
+		if absorbed > 0:
+			burn_boost = true
+		player_hp = maxi(0, player_hp - (amount - absorbed))
+		player_hit.emit(amount - absorbed, "ram", 0)
+	else:
+		var absorbed := mini(enemy_block, amount)
+		enemy_block -= absorbed
+		enemy_hp = maxi(0, enemy_hp - (amount - absorbed))
+		enemy_hit.emit(amount - absorbed, absorbed)
+
+
+## Cambio di binario. Se la casella d'arrivo è occupata c'è uno scontro di
+## fianco. Chi colpisce resta sul suo binario, a meno che sia più grosso: in
+## quel caso spinge via l'altro e prende il posto. Chi viene spinto contro il
+## muro (non c'è un altro binario oltre) prende danno come chi finisce oltre
+## il fondo e perde 1 velocità.
+func _switch(is_player: bool, target: int) -> void:
+	var from := player_lane if is_player else enemy_lane
+	var other_lane := enemy_lane if is_player else player_lane
+	var occupied := other_lane == target and enemy_covers(speed)
+	if not occupied:
+		if is_player:
+			player_lane = target
+		else:
+			enemy_lane = target
+		logged.emit("Cambi binario." if is_player else "%s cambia binario." % enemy_name)
+		if not is_player:
+			noted.emit("Cambia binario", "enemy")
+		return
+	_ram(is_player)
+	if player_hp <= 0 or enemy_hp <= 0:
+		return
+	var my_size := 1 if is_player else enemy_size
+	var their_size := enemy_size if is_player else 1
+	if my_size <= their_size:
+		return  # pari o più piccolo: lo scontro c'è, ma resta dov'è
+	# Più grosso: spinge l'altro nel binario oltre, se esiste.
+	var beyond := target + (target - from)
+	if beyond >= 0 and beyond < Config.LANES:
+		if is_player:
+			enemy_lane = beyond
+		else:
+			player_lane = beyond
+	else:
+		_wall_slam(not is_player)
+		if player_hp <= 0 or enemy_hp <= 0:
+			return
+		if other_lane == target and enemy_covers(speed):
+			return  # l'altro è ancora lì: non c'è posto
+	if is_player:
+		player_lane = target
+	else:
+		enemy_lane = target
+
+
+## Spinto contro il muro: danno come oltre il fondo, e 1 velocità in meno.
+func _wall_slam(on_player: bool) -> void:
+	if on_player:
+		player_hp = maxi(0, player_hp - Config.EDGE_DAMAGE)
+		player_hit.emit(Config.EDGE_DAMAGE, "wall", 0)
+		logged.emit("Finisci contro il muro: subisci %d danni." % Config.EDGE_DAMAGE)
+		if player_hp > 0:
+			_slide_back(true)
+	else:
+		enemy_hp = maxi(0, enemy_hp - Config.EDGE_DAMAGE)
+		enemy_hit.emit(Config.EDGE_DAMAGE, 0)
+		noted.emit("Contro il muro!", "enemy")
+		if enemy_hp > 0:
+			_slide_back(false)
 
 
 # --- Azioni del giocatore --------------------------------------------------
@@ -416,6 +491,7 @@ func _start_player_turn() -> void:
 	energy = Config.ENERGY_PER_TURN
 	if turn > 1 and use_speed:
 		_advance(true, Config.SPEED_PER_TURN)
+	_apply_turbo()
 	_pick_intent_target()
 	var segment := current_segment()
 	var limit: int = segment["limit"]
@@ -470,8 +546,21 @@ func _apply_effects(effects: Array) -> void:
 						strength += amount
 						noted.emit("Forza +%d" % amount, "player")
 					"bruciatura":
-						enemy_burn += amount
-						noted.emit("Bruciatura %d" % enemy_burn, "enemy")
+						if effect.get("same_lane", false) and not same_lane():
+							continue
+						_burn_enemy(amount)
+					"fiacco":
+						enemy_fiacco += amount
+						noted.emit("Fiacco %d" % enemy_fiacco, "enemy")
+					"turbo":
+						turbo += amount
+						noted.emit("Turbo %d" % turbo, "player")
+					"guasto":
+						guasto += amount
+						noted.emit("Guasto %d" % guasto, "player")
+			"switch":
+				if use_speed:
+					_switch(true, (player_lane + 1) % Config.LANES)
 			"enemy_speed":
 				if use_speed:
 					if amount >= 0:
@@ -482,6 +571,41 @@ func _apply_effects(effects: Array) -> void:
 				enemy_block = maxi(0, enemy_block - amount)
 		if enemy_hp <= 0:
 			break
+
+
+## Bruciatura al nemico. La reliquia di Junking a piedi la rende più forte
+## dopo che hai perso scudo per un danno.
+func _burn_enemy(amount: int) -> void:
+	# Reliquia di Junking a piedi (in corsa vale l'altra faccia).
+	if burn_boost and character == "junking" and not use_speed:
+		amount += Config.JUNKING_BURN
+		burn_boost = false
+	enemy_burn += amount
+	noted.emit("Bruciatura %d" % enemy_burn, "enemy")
+
+
+## Turbo e Guasto scattano a inizio turno e poi si azzerano. Se ci sono
+## entrambi conta solo la differenza.
+func _apply_turbo() -> void:
+	var net := turbo - guasto
+	turbo = 0
+	guasto = 0
+	if not use_speed or net == 0:
+		return
+	if net > 0:
+		logged.emit("Turbo: +%d velocità." % net)
+		_advance(true, net)
+		# Reliquia di Junking in corsa.
+		if character == "junking" and same_lane() and enemy_hp > 0:
+			_burn_enemy(Config.JUNKING_BURN)
+	else:
+		# Il Guasto toglie velocità; se non ne hai abbastanza, prendi danno
+		# come chi viene spinto oltre il fondo.
+		var lost := _lose_speed(-net)
+		logged.emit("Guasto: -%d velocità." % lost)
+		if lost < -net:
+			player_hp = maxi(0, player_hp - Config.EDGE_DAMAGE)
+			player_hit.emit(Config.EDGE_DAMAGE, "edge", 0)
 
 
 ## Chiude un'azione del giocatore (una carta o un'evocazione che agisce).
@@ -617,6 +741,8 @@ func _enemy_turn() -> void:
 		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [enemy_name, derail])
 	if enemy_fragile > 0:
 		enemy_fragile -= 1
+	if enemy_fiacco > 0:
+		enemy_fiacco -= 1
 	enemy_intent_index = (enemy_intent_index + 1) % enemy_intents.size()
 
 
@@ -637,10 +763,7 @@ func _enemy_drives(drive: Dictionary) -> void:
 			# Viene sul tuo binario, o se ne va se c'è già. Non può mettersi
 			# dove sei tu.
 			var target := player_lane if enemy_lane != player_lane else (enemy_lane + 1) % Config.LANES
-			if not (target == player_lane and enemy_covers(speed)):
-				enemy_lane = target
-				logged.emit("%s cambia binario." % enemy_name)
-				noted.emit("Cambia binario", "enemy")
+			_switch(false, target)
 
 
 func _enemy_attack(intent: Dictionary) -> void:
@@ -658,6 +781,8 @@ func _enemy_attack(intent: Dictionary) -> void:
 			continue
 		var absorbed := mini(player_block, damage)
 		player_block -= absorbed
+		if absorbed > 0:
+			burn_boost = true  # reliquia di Junking: scudo perso per un danno
 		var hit := damage - absorbed
 		if hit >= player_hp and _try_parry():
 			continue

@@ -47,11 +47,15 @@ const TRACK_CELLS := 10
 const LANES := 2
 ## Danno a chi dovrebbe scivolare indietro ma è già sull'ultima casella.
 const EDGE_DAMAGE := 6
-## Danno a chi viene tamponato da dietro sullo stesso binario.
-const RAM_DAMAGE := 4
-## Energia per cambiare binario. Segnaposto: Davide pensa di farne l'effetto
-## di qualche carta; il pulsante serve solo a provare l'idea.
-const SWITCH_COST := 1
+## Scontro tra mezzi: ogni volta che uno sta per entrare in una casella
+## occupata, da dietro o di fianco. Chi viene colpito subisce questo danno;
+## chi colpisce ne subisce una parte. Lo scudo assorbe entrambi.
+const COLLISION_DAMAGE := 8
+const COLLISION_RECOIL := 0.75
+## Reliquia di Junking: bruciatura in più (a piedi) o inflitta (in corsa).
+const JUNKING_BURN := 2
+## Fiacco: moltiplicatore dei danni inflitti dal nemico.
+const FIACCO_MULTIPLIER := 0.75
 
 # --- Velocità --------------------------------------------------------------
 ## Quanto sale da sola la velocità all'inizio di ogni turno dopo il primo.
