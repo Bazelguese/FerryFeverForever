@@ -3,7 +3,13 @@ extends RefCounted
 ## di testo (JSON) nella cartella "dati" del progetto.
 ##
 ## - dati/modelli/<id>.json       ritocchi a un modello costruito a codice
-## - dati/scenografie/<nome>.json una scena di scontro
+## - dati/scenografie/<nome>.json una scena di scontro:
+##     {"base": "rail|foot", "uso": [tipi di nodo], "decor": true,
+##      "shots": [{"yaw", "pitch", "zoom", "x", "y", "hold", "move"}, ...],
+##      "giro": "tondo|va_e_vieni|fermo", "actors": {...}, "light": {...},
+##      "props": [...]}
+##   Ogni chiave di un'inquadratura è facoltativa: se manca vale la scena di
+##   partenza (e 5 secondi ferma, 8 di viaggio).
 ##
 ## Dal progetto aperto in Godot si scrive in res://dati. In un gioco esportato
 ## res:// non è scrivibile: lì si salva in user://dati, che ha la precedenza
@@ -107,8 +113,10 @@ static func anim(id: String, key: String, fallback: float) -> float:
 
 # --- Scenografie -------------------------------------------------------------
 
+## Una scenografia ha sempre almeno un'inquadratura: un dizionario vuoto è
+## quella di partenza della scena.
 static func empty_set(base: String) -> Dictionary:
-	return {"base": base, "uso": [], "decor": true, "props": []}
+	return {"base": base, "uso": [], "decor": true, "props": [], "shots": [{}], "giro": "tondo"}
 
 
 static func set_names() -> Array[String]:
@@ -131,7 +139,12 @@ static func load_set(name: String) -> Dictionary:
 	if not _sets.has(name):
 		var loaded: Variant = _read_json("%s/%s.json" % [SETS_DIR, name])
 		var data: Dictionary = loaded if loaded is Dictionary else empty_set("rail")
-		for key: String in ["base", "uso", "decor", "props"]:
+		# Le scenografie della prima officina avevano una sola inquadratura,
+		# sotto "camera": diventa la prima dell'elenco.
+		if not data.has("shots") or (data["shots"] as Array).is_empty():
+			data["shots"] = [data.get("camera", {})]
+		data.erase("camera")
+		for key: String in ["base", "uso", "decor", "props", "giro"]:
 			if not data.has(key):
 				data[key] = empty_set("rail")[key]
 		_sets[name] = data
