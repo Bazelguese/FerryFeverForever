@@ -31,6 +31,76 @@ Eventi e soste per ora sono segnaposto.
 
 Video del giro: `anteprima/giro-mappa-scontri.mp4`
 
+## L'officina
+
+Dal menu di scelta della squadra, il pulsante **OFFICINA** (in alto a destra)
+apre uno strumento per regolare i modelli e comporre le scene degli scontri,
+guardando la scena vera del gioco.
+
+![Banco dei modelli](anteprima/officina-modelli.png)
+
+![Banco delle scenografie](anteprima/officina-scenografie.png)
+
+**Banco dei modelli** — Junkiddo, Junking, ATSniffer42b, TurboDiesel69,
+trivella e mostro:
+
+- *Insieme*: scala, posizione e rotazione di tutto il modello; per i mezzi,
+  dove sta seduto il personaggio.
+- *Pezzi*: ogni pezzo si sposta, gira, scala, nasconde e ricolora; si
+  aggiungono scatole, cilindri e sfere, attaccati al gruppo del pezzo scelto
+  (un pezzo aggiunto alla testa si muove con la testa).
+- *Colori*: un colore si cambia in tutto il modello in una volta.
+- *Pose*: ritmo, respiro, dondolio, angoli del braccio a riposo e nel colpo
+  per i personaggi; sobbalzi, affondi e simili per mezzi e nemici.
+
+**Banco delle scenografie** — ogni scenografia parte da una delle due scene
+(sui binari o a piedi) e ci aggiunge:
+
+- *Oggetti*: barili, casse, ossa, macerie, lastre, cristalli, colonne,
+  lanterne, scatole, cilindri, luci e aloni.
+- *Attori*: dove stanno giocatore, nemico e mezzo fermo.
+- *Camera*: rotazione, inclinazione, distanza e centro dell'inquadratura.
+- *Luce*: forza del sole, colore del fondo, arredo di base sì o no.
+
+Ogni scenografia si assegna ai tipi di nodo della mappa (binari, a piedi,
+fondo): quando si entra in un nodo, il gioco usa una delle scenografie
+assegnate a quel tipo, sempre la stessa per lo stesso nodo. Se non ce ne sono
+resta la scena di partenza. **PROVA SCONTRO** avvia subito uno scontro con la
+scenografia aperta e poi torna in officina.
+
+Comandi nella scena:
+
+| | Modelli | Scenografie |
+|---|---|---|
+| Tasto sinistro | sceglie un pezzo e lo trascina | sceglie un oggetto o un attore e lo trascina a terra |
+| Maiusc + trascina | — | alza e abbassa l'oggetto |
+| Tasto destro | gira la vista | gira l'oggetto scelto |
+| Rotella | zoom (con Maiusc: scala il pezzo) | scala l'oggetto scelto |
+| Tab | toglie e rimette il pannello | lo stesso: la scena si vede come nello scontro |
+| Canc | elimina il pezzo aggiunto | elimina l'oggetto |
+
+Sui cursori, il tasto destro riporta al valore di partenza.
+
+Tutto finisce in file di testo nella cartella `dati/`, da tenere nel progetto
+insieme al resto:
+
+- `dati/modelli/<modello>.json`: i ritocchi a un modello;
+- `dati/scenografie/<nome>.json`: una scenografia.
+
+Limiti da sapere:
+
+- I ritocchi ai pezzi riconoscono ogni pezzo dalla sua posizione nel modello.
+  Se si cambia il codice che costruisce un modello (aggiungendo o togliendo
+  pezzi), i ritocchi ai pezzi di quel modello possono finire sul pezzo
+  sbagliato e vanno rifatti. Scala, colori e pose non ne risentono.
+- Sui binari gli oggetti scorrono col terreno e si ripetono ogni 24 metri;
+  le luci invece restano ferme rispetto all'inquadratura.
+- Una scenografia non cambia nemico, intenzioni, tratti o numeri: quelli
+  restano in `scripts/config.gd`.
+- In un gioco esportato i file `.json` vanno aggiunti a mano tra le risorse
+  da esportare (filtro `dati/*`), e lì l'officina salva nella cartella utente
+  invece che nel progetto.
+
 Due tipi di scontro:
 
 - **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
@@ -78,6 +148,11 @@ Aspetto di personaggi e ambienti: proposte, non decisioni.
 | `scripts/map_screen.gd`, `map_section.gd` | La mappa giocabile e il suo disegno |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
 | `scripts/stage3d.gd` | I due scenari, la telecamera, le animazioni |
+| `scripts/workshop.gd` | L'officina: i due banchi, i pannelli, il mouse nella scena |
+| `scripts/workshop_widgets.gd` | Cursori, elenchi, griglie di colori e campo di testo dell'officina |
+| `scripts/workshop_data.gd` | Lettura e scrittura dei file in `dati/` |
+| `scripts/model_tweaks.gd` | Applica i ritocchi dell'officina a un modello già costruito |
+| `scripts/set_props.gd` | Catalogo degli oggetti di scena di una scenografia |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |

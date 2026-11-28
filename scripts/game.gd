@@ -6,6 +6,8 @@ const MapScreen := preload("res://scripts/map_screen.gd")
 const Config := preload("res://scripts/config.gd")
 const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
+const Workshop := preload("res://scripts/workshop.gd")
+const WorkshopData := preload("res://scripts/workshop_data.gd")
 const COMBAT_SCENE := preload("res://main.tscn")
 
 var data: MapData
@@ -19,6 +21,10 @@ var pending_node := -1
 var character := Roster.DEFAULT_CHARACTER
 var vehicle := Roster.DEFAULT_VEHICLE
 var menu: SelectMenu
+## L'officina, quando è aperta. Da lì si può provare uno scontro: alla fine si
+## torna in officina invece che sulla mappa.
+var workshop: Workshop
+var testing := false
 
 
 func _ready() -> void:
@@ -35,7 +41,9 @@ func _ready() -> void:
 	# La squadra si sceglie prima di ogni discesa.
 	menu = SelectMenu.new()
 	menu.choose_fight = false
+	menu.show_workshop = true
 	menu.confirmed.connect(_on_team_confirmed)
+	menu.workshop_requested.connect(_open_workshop)
 	add_child(menu)
 	move_child(menu, fade.get_index())
 	data = MapData.new()
@@ -66,6 +74,42 @@ func _on_team_confirmed(character_id: String, vehicle_id: String, _face: String)
 	_sync_map()
 
 
+func _open_workshop() -> void:
+	character = menu.character
+	vehicle = menu.vehicle
+	await _fade_to(1.0)
+	menu.visible = false
+	workshop = Workshop.new()
+	workshop.character = character
+	workshop.vehicle = vehicle
+	add_child(workshop)
+	move_child(workshop, fade.get_index())
+	workshop.closed.connect(_close_workshop)
+	workshop.test_requested.connect(_test_set)
+	await _fade_to(0.0)
+
+
+func _close_workshop() -> void:
+	await _fade_to(1.0)
+	workshop.queue_free()
+	workshop = null
+	# Le vetrine del menu rifanno i modelli, con i ritocchi appena fatti.
+	menu.refresh_models()
+	menu.visible = true
+	await _fade_to(0.0)
+
+
+## Prova di uno scontro dall'officina, con la scenografia appena salvata.
+func _test_set(set_name: String) -> void:
+	testing = true
+	character = workshop.character
+	vehicle = workshop.vehicle
+	player_max_hp = Roster.max_hp(character, vehicle)
+	player_hp = player_max_hp
+	workshop.visible = false
+	_start_combat(str(WorkshopData.load_set(set_name)["base"]), set_name)
+
+
 func _sync_map() -> void:
 	map.player_hp = player_hp
 	map.player_max_hp = player_max_hp
@@ -75,16 +119,17 @@ func _on_node_chosen(id: int) -> void:
 	pending_node = id
 	match str(data.nodes[id]["type"]):
 		"rail":
-			_start_combat("rail")
+			_start_combat("rail", WorkshopData.pick_set("rail", id))
 		"foot", "boss":
-			_start_combat("foot")
+			_start_combat("foot", WorkshopData.pick_set(str(data.nodes[id]["type"]), id))
 		"event":
 			map.show_notice("EVENTO", "Segnaposto: qui ci sarà un evento esterno,\\nda risolvere col secondo mazzo.", "PROSEGUI", func() -> void: map.busy = false)
 		"rest":
 			map.show_notice("SOSTA", "Segnaposto: qui ci si fermerà\\na riprendere fiato.", "RIPARTI", func() -> void: map.busy = false)
 
 
-func _start_combat(scenario: String) -> void:
+## "scene_set": la scenografia dell'officina da usare, "" per la scena di partenza.
+func _start_combat(scenario: String, scene_set: String = "") -> void:
 	await _fade_to(1.0)
 	map.visible = false
 	combat = COMBAT_SCENE.instantiate()
@@ -93,6 +138,7 @@ func _start_combat(scenario: String) -> void:
 	combat.set("character", character)
 	combat.set("vehicle", vehicle)
 	combat.set("start_hp", player_hp)
+	combat.set("scene_set", scene_set)
 	add_child(combat)
 	move_child(combat, fade.get_index())
 	combat.connect("combat_finished", _on_combat_finished)
@@ -103,6 +149,11 @@ func _on_combat_finished(victory: bool, hp: int) -> void:
 	await _fade_to(1.0)
 	combat.queue_free()
 	combat = null
+	if testing:
+		testing = false
+		workshop.visible = true
+		await _fade_to(0.0)
+		return
 	map.visible = true
 	if not victory:
 		player_hp = 0

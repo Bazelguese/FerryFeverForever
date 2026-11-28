@@ -12,6 +12,8 @@ const POST := preload("res://shaders/pixel_post.gdshader")
 const UI := preload("res://scripts/ui.gd")
 
 signal confirmed(character: String, vehicle: String, scenario: String)
+## Premuto il pulsante OFFICINA (c'è solo se show_workshop è vero).
+signal workshop_requested
 
 ## Le due vetrine e, sotto, le due schede.
 const LEFT_WIN := Rect2(6, 26, 231, 138)
@@ -28,6 +30,7 @@ var vehicle := Roster.DEFAULT_VEHICLE
 var scenario := "rail"
 var choose_fight := true
 var deck_open := false
+var show_workshop := false
 
 var _viewports: Array[SubViewport] = []
 var _shows: Array[Showcase] = []
@@ -85,6 +88,14 @@ func _ready() -> void:
 	rebuild()
 
 
+## Rifà i modelli in vetrina: serve dopo che l'officina li ha ritoccati.
+func refresh_models() -> void:
+	for show in _shows:
+		var id := show.unit_id
+		show.unit_id = ""
+		show.show_unit(id)
+
+
 func _on_grab_input(event: InputEvent, show: Showcase) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		show.drag(event.relative.x * 0.035)
@@ -131,6 +142,12 @@ func rebuild() -> void:
 	var deck := _button("VEDI IL MAZZO", Rect2(6, 246, 96, 19), _dynamic)
 	deck.pressed.connect(_toggle_deck.bind(true))
 	_face_buttons(_dynamic, 160.0, 246.0)
+	if show_workshop:
+		var shop: PlateButton = PlateButton.make("OFFICINA", UI.SMALL)
+		shop.position = Vector2(424, 2)
+		shop.size = Vector2(50, 10)
+		shop.pressed.connect(func() -> void: workshop_requested.emit())
+		_dynamic.add_child(shop)
 	var go := _button("INIZIA", Rect2(400, 244, 74, 22), _dynamic)
 	go.pressed.connect(func() -> void: confirmed.emit(character, vehicle, scenario))
 
@@ -198,7 +215,8 @@ func _draw() -> void:
 	UI.text(self, medium, Rect2(8, 3, 130, 16), "SCEGLI LA SQUADRA", UI.MEDIUM, UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
 	UI.plate(self, Rect2(150, 3, 180, 17), UI.CREAM, UI.GOLD)
 	UI.text(self, medium, Rect2(150, 3, 180, 16), str(corp["name"]).to_upper(), UI.MEDIUM, UI.DARK_RED)
-	UI.text(self, small, Rect2(360, 3, 114, 8), "CORPORAZIONE", UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_RIGHT)
+	if not show_workshop:
+		UI.text(self, small, Rect2(360, 3, 114, 8), "CORPORAZIONE", UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.text(self, small, Rect2(360, 12, 114, 8), "TEMA: %s" % str(corp["theme"]).to_upper(), UI.SMALL, UI.CREAM,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 

@@ -45,6 +45,9 @@ Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioc
 Altri punti aperti:
 
 - **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.
+- **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
+  - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
+  - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
 - **Animazioni**: oggi sono rotazioni fatte a codice, rigide.
 - **Dimensione dei personaggi a schermo** e primi piani sui colpi.
 - **Leggibilità**: in galleria la scena è affollata.

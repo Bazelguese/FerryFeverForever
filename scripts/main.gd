@@ -15,6 +15,7 @@ const PixelLabel := preload("res://scripts/pixel_label.gd")
 const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
+const WorkshopData := preload("res://scripts/workshop_data.gd")
 
 const HAND_CENTER_X := 250.0
 const HAND_TOP := 184.0
@@ -30,6 +31,8 @@ var vehicle := Roster.DEFAULT_VEHICLE
 ## fine si avvisa chi l'ha avviato invece di ricominciare.
 var embedded := false
 var start_hp := -1
+## Nome della scenografia dell'officina da usare ("" = scena di partenza).
+var scene_set := ""
 signal combat_finished(victory: bool, player_hp: int)
 
 var stage: Stage3D
@@ -212,6 +215,9 @@ func _new_combat() -> void:
 	hud.combat = combat
 	stage.set_team(character, vehicle)
 	stage.set_scenario(scenario)
+	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
+	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
+	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp

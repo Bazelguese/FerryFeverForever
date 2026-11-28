@@ -11,28 +11,37 @@ extends RefCounted
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const Tweaks := preload("res://scripts/model_tweaks.gd")
 
 const FORWARD := Vector3(0, 0, -PI / 2.0)
 
 
+## Ogni modello esce da qui già con i ritocchi dell'officina (model_tweaks.gd).
 static func character(k: Kit, parent: Node3D, id: String) -> Dictionary:
+	var d: Dictionary
 	match id:
 		"junkiddo":
-			return junkiddo(k, parent)
+			d = junkiddo(k, parent)
 		"junking":
-			return junking(k, parent)
-	return Models.worker(k, parent)
+			d = junking(k, parent)
+		_:
+			d = Models.worker(k, parent)
+	Tweaks.apply(k, d, id)
+	return d
 
 
 static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
+	var d: Dictionary
 	match id:
 		"atsniffer42b":
-			return atsniffer42b(k, parent)
+			d = atsniffer42b(k, parent)
 		"turbodiesel69":
-			return turbodiesel69(k, parent)
-	var cart := Models.cart(k, parent)
-	cart["seat"] = Vector3(0.42, 1.0, 0.05)
-	return cart
+			d = turbodiesel69(k, parent)
+		_:
+			d = Models.cart(k, parent)
+			d["seat"] = Vector3(0.42, 1.0, 0.05)
+	Tweaks.apply(k, d, id)
+	return d
 
 
 # --- Pose -------------------------------------------------------------------
