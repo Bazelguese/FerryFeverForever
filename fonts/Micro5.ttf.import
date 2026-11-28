@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://6ba6fmkixpxs"
-path="res://.godot/imported/PixelifySans.ttf-fc5a9a3e822b21581d248cfb12b28920.fontdata"
+uid="uid://dx8247kprf1nm"
+path="res://.godot/imported/Micro5.ttf-e1d7284c94b5dc903f0465718a6e977a.fontdata"
 
 [deps]
 
-source_file="res://fonts/PixelifySans.ttf"
-dest_files=["res://.godot/imported/PixelifySans.ttf-fc5a9a3e822b21581d248cfb12b28920.fontdata"]
+source_file="res://fonts/Micro5.ttf"
+dest_files=["res://.godot/imported/Micro5.ttf-e1d7284c94b5dc903f0465718a6e977a.fontdata"]
 
 [params]
 

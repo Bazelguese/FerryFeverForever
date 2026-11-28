@@ -72,8 +72,10 @@ var _action_enemy_lost := 0
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
 ## partire con un bonus di velocità (DESIGN.md §6); di norma si parte da zero.
+## start_hp: vita con cui si entra nello scontro (-1 = piena).
 func start(bonus_speed: int = 0, scenario_name: String = "rail",
-		character_id: String = Roster.DEFAULT_CHARACTER, vehicle_id: String = Roster.DEFAULT_VEHICLE) -> void:
+		character_id: String = Roster.DEFAULT_CHARACTER, vehicle_id: String = Roster.DEFAULT_VEHICLE,
+		start_hp: int = -1) -> void:
 	scenario = scenario_name
 	use_speed = scenario == "rail"
 	character = character_id
@@ -85,7 +87,7 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	finished = false
 	victory = false
 	player_max_hp = Roster.max_hp(character, vehicle)
-	player_hp = player_max_hp
+	player_hp = player_max_hp if start_hp < 0 else clampi(start_hp, 1, player_max_hp)
 	player_block = 0
 	speed = maxi(0, bonus_speed) if use_speed else 0
 	strength = 0

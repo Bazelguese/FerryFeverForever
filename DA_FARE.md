@@ -24,13 +24,25 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 
 ## 3. Struttura della partita — IN CORSO
 
-- **La mappa**: la rete di binari, come si sceglie il percorso, strati come atti.
+- **La mappa**: FATTO in prima versione. Scelto lo spaccato del pianeta, con rete ramificata; è collegata agli scontri e la vita si porta da uno all'altro.
+  - Da confermare: i tipi di nodo, quattro strati in una sola mappa, il nodo finale.
+  - Da fare: le scene di scontro non cambiano ancora in base allo strato.
 - **Gli eventi esterni** e il secondo mazzo: non esistono ancora.
 - **Ricompense** dopo gli scontri e crescita del mazzo.
 - **Meta progressione** tra una partita e l'altra.
 - **Quando si combatte sui binari e quando a piedi.**
 
-## 4. Aspetto
+## 4. Aspetto — IN CORSO (priorità attuale)
+
+Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioco a 1920x1080.
+
+1. FATTO — Griglia unica per scena, scritte, carte e mappa.
+2. FATTO — Contorno ricavato dalla forma invece che dal colore.
+3. FATTO — Telecamera senza prospettiva, agganciata alla griglia, con compensazione della frazione di pixel: i pixel non strisciano più e il movimento resta fluido.
+4. Tavolozza vera con retinatura, al posto della riduzione dei livelli per canale.
+5. Rifinitura: luci, aloni, particelle.
+
+Altri punti aperti:
 
 - **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.
 - **Animazioni**: oggi sono rotazioni fatte a codice, rigide.

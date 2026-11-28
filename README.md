@@ -9,8 +9,9 @@ Video: `anteprima/anteprima.mp4`
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
-All'avvio si sceglie la squadra: corporazione, personaggio, mezzo e tipo di
-scontro. Il menu mostra gli oggetti di partenza e il mazzo che ne risulta.
+Ogni discesa comincia dalla **scelta della squadra**: corporazione, personaggio
+e mezzo. Il menu mostra gli oggetti di partenza e il mazzo che ne risulta;
+passando sopra una carta si leggono entrambe le sue facce.
 
 ![Scelta della squadra](anteprima/menu-squadra.png)
 
@@ -18,19 +19,38 @@ scontro. Il menu mostra gli oggetti di partenza e il mazzo che ne risulta.
 
 ![Junking a piedi, con le creature](anteprima/junking-a-piedi.png)
 
-Due scenari, che si alternano col pulsante "Cambia scenario":
+Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
+che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
+arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
+Eventi e soste per ora sono segnaposto.
+
+![Mappa](anteprima/mappa.png)
+
+Video del giro: `anteprima/giro-mappa-scontri.mp4`
+
+Due tipi di scontro:
 
 - **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
   del tratto.
 - **A piedi**: il lavoratore contro un mostro in una sala in rovina. Niente
   velocità: mazzo e schermo cambiano di conseguenza.
 
-Stile: scena 3D costruita a codice con solidi semplici, resa a bassa risoluzione
-(427x240) e ingrandita senza sfumare, con ombre a fasce, ombre portate, luci
-calde e fredde, macchie di ruggine e contorno scuro: l'effetto è pixel art in
-movimento. Inquadratura quasi isometrica, con la telecamera che deriva
-lentamente e segue i colpi. Aspetto di personaggi e ambienti: proposte, non
-decisioni.
+Stile: tutto il gioco è disegnato su una griglia di 480x270 pixel, ingrandita
+quattro volte fino a 1920x1080. Scena 3D, scritte, carte e mappa stanno sulla
+stessa griglia: un pixel ha la stessa misura ovunque.
+
+- La scena 3D è costruita a codice e resa con ombre a fasce, ombre portate e
+  luci calde e fredde.
+- Il contorno è ricavato dalla forma (`shaders/outline.gdshader`): scuro dove
+  un oggetto sta davanti a un altro o dove cambia la vernice, chiaro sugli
+  spigoli.
+- La telecamera non ha prospettiva e si sposta a scatti di un pixel esatto;
+  la frazione che manca viene restituita spostando l'immagine già resa. Così i
+  pixel non "strisciano" e il movimento resta fluido.
+- Due caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
+  esatto sulla griglia (vedi `scripts/ui.gd`).
+
+Aspetto di personaggi e ambienti: proposte, non decisioni.
 
 ## Come si apre
 
@@ -47,6 +67,10 @@ decisioni.
 | `scripts/card_db.gd` | Le 16 carte a due facce (in corsa / a piedi) |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
 | `scripts/select_menu.gd` | Menu di scelta della squadra |
+| `scripts/info_box.gd` | Riquadro che descrive carte, oggetti ed evocazioni sotto il puntatore |
+| `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |
+| `scripts/map_data.gd` | La rete di binari e i tipi di nodo (segnaposto) |
+| `scripts/map_screen.gd`, `map_section.gd` | La mappa giocabile e il suo disegno |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
 | `scripts/stage3d.gd` | I due scenari, la telecamera, le animazioni |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
@@ -54,7 +78,7 @@ decisioni.
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
 | `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
-| `fonts/` | Jersey 20 e Pixelify Sans (licenza OFL, inclusa) |
+| `fonts/` | Micro 5 e Jersey 15 (licenza OFL, inclusa) |
 | `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 

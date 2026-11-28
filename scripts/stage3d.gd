@@ -18,7 +18,12 @@ const MONSTER_SCALE := 1.2
 const CAM_YAW := -0.44
 const CAM_PITCH := 0.56
 const CAM_DISTANCE := 44.0
-const CAM_FOV := 8.2
+## Altezza inquadrata, in unità di mondo: è una vista senza prospettiva.
+const CAM_SIZE := 6.3
+## La scena è resa con un pixel di margine per lato: serve a compensare lo
+## scatto della telecamera (vedi _update_camera).
+const RENDER_SIZE := Vector2i(482, 272)
+const MARGIN := Vector2(1, 1)
 
 var k := Kit.new()
 var camera: Camera3D
@@ -33,6 +38,9 @@ var enemy_attacking := true
 var enemy_dead := false
 var player_dead := false
 var shake := 0.0
+## Di quanto va spostata l'immagine resa, in pixel della griglia, perché il
+## movimento della telecamera risulti fluido anche se questa si muove a scatti.
+var pixel_offset := Vector2.ZERO
 
 var _loops: Array[Dictionary] = []
 var _rail: Node3D
@@ -77,16 +85,17 @@ var _closeup := 0.0
 
 func _ready() -> void:
 	camera = Camera3D.new()
-	camera.fov = CAM_FOV
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = CAM_SIZE
 	camera.far = 120.0
 	camera.v_offset = -0.1
 	add_child(camera)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Kit.NAVY
+	env.background_color = Color("161b46")
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Kit.NAVY
+	env.fog_light_color = Color("161b46")
 	env.fog_depth_begin = CAM_DISTANCE + 2.0
 	env.fog_depth_end = CAM_DISTANCE + 22.0
 	env.fog_density = 1.0
@@ -98,10 +107,30 @@ func _ready() -> void:
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-5.5, 10, 7), Vector3.ZERO)
 
+	_add_outline_pass()
 	_build_rail()
 	_build_foot()
 	set_scenario("rail")
 	_update_camera(1.0)
+
+
+## Rettangolo a tutto schermo che disegna il contorno a partire dalla
+## profondità (vedi shaders/outline.gdshader).
+func _add_outline_pass() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	quad.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/outline.gdshader")
+	# Prima degli aloni, che così si sommano sopra il contorno.
+	material.render_priority = -100
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 16384.0
+	camera.add_child(node)
+	node.position = Vector3(0, 0, -1)
 
 
 func set_scenario(value: String) -> void:
@@ -142,7 +171,8 @@ func reset() -> void:
 
 
 func screen_position(world: Vector3) -> Vector2:
-	return camera.unproject_position(world)
+	# Coordinate sulla griglia del gioco (480x270), non su quella di resa.
+	return camera.unproject_position(world) - MARGIN + pixel_offset
 
 
 ## Punto sopra il giocatore e sopra il nemico, per le scritte.
@@ -250,11 +280,9 @@ func _process_rail(delta: float) -> void:
 			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
 	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, 0)
 	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
-	_bank = lerpf(_bank, 0.06 if segment == "Curva" else 0.0, minf(1.0, delta * 2.5))
 
 
 func _process_foot(delta: float) -> void:
-	_bank = lerpf(_bank, 0.0, minf(1.0, delta * 2.5))
 	var w: Node3D = _walker["root"]
 	w.position = FOOT_PLAYER + Vector3(clampf(_swing, 0.0, 1.0) * 0.25, absf(sin(time * 2.2)) * 0.025, 0)
 	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
@@ -318,26 +346,47 @@ func _set_eyes(color: Color, glows: Array, light: OmniLight3D) -> void:
 		light.light_energy = 0.0 if off else 3.0 * pulse
 
 
+## La telecamera non ruota e non scivola liberamente: se lo facesse, a ogni
+## fotogramma ogni oggetto cadrebbe su pixel diversi e i bordi "striscerebbero".
+## Si sposta invece a scatti di un pixel esatto; il resto del movimento, la
+## frazione di pixel, viene restituito spostando l'immagine già resa.
 func _update_camera(delta: float) -> void:
 	_focus_pull = _focus_pull.lerp(Vector3.ZERO, minf(1.0, delta * 1.6))
 	_punch = maxf(0.0, _punch - delta * 3.0)
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
-	var target := Vector3(0.2, 0.95 if scenario == "foot" else 1.0, 0.0) + _focus_pull
+
+	var dir := Vector3(sin(CAM_YAW) * cos(CAM_PITCH), sin(CAM_PITCH), cos(CAM_YAW) * cos(CAM_PITCH))
+	camera.position = dir * CAM_DISTANCE
+	camera.look_at(Vector3.ZERO)
+	_bank = lerpf(_bank, 0.06 if (scenario == "rail" and segment == "Curva") else 0.0, minf(1.0, delta * 2.5))
+	camera.rotate_object_local(Vector3.FORWARD, roundf(_bank * 100.0) / 100.0)
+	var right := camera.basis.x
+	var up := camera.basis.y
+
+	var target := Vector3(0.2, 1.0 if scenario == "foot" else 0.65, 0.0) + _focus_pull
 	if lineup:
 		target = Vector3(-1.5, 0.95, 0.6)
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
-	# Deriva lenta: un piccolo arco attorno alla scena, e un respiro di zoom.
-	var yaw := CAM_YAW + sin(time * 0.21) * 0.075 + sin(time * 0.37) * 0.02
-	var pitch := CAM_PITCH + sin(time * 0.16) * 0.03
-	var distance := CAM_DISTANCE * (1.0 + sin(time * 0.27) * 0.02)
+	# Deriva lenta: la scena scivola piano di lato e in su, non ruota.
+	var drift := right * (sin(time * 0.19) * 0.45 + sin(time * 0.43) * 0.12) + up * sin(time * 0.13) * 0.16
+	var jolt := (right * randf_range(-shake, shake) + up * randf_range(-shake, shake)) * 0.3
+	var wanted := _focus + drift + jolt + dir * CAM_DISTANCE
+
+	var size := 3.3 if lineup else CAM_SIZE * (1.11 if scenario == "foot" else 1.0)
+	size *= 1.0 - smoothstep(0.0, 1.0, _closeup) * 0.14 - _punch * 0.045
 	if scenario == "rail":
-		yaw += minf(speed_visual, 10.0) * 0.006
-	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	camera.position = _focus + dir * distance + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.3
-	camera.look_at(_focus)
-	camera.rotate_object_local(Vector3.FORWARD, _bank)
-	camera.fov = (4.3 if lineup else CAM_FOV + (0.9 if scenario == "foot" else 0.0)) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
+		size *= 1.0 + minf(speed_visual, 10.0) * 0.006
+	# Altezza inquadrata proporzionale ai pixel resi, margine compreso.
+	camera.size = size * float(RENDER_SIZE.y) / 270.0
+	var texel := camera.size / float(RENDER_SIZE.y)
+
+	var x := wanted.dot(right) / texel
+	var y := wanted.dot(up) / texel
+	var frac_x := x - roundf(x)
+	var frac_y := y - roundf(y)
+	camera.position = wanted - right * frac_x * texel - up * frac_y * texel
+	pixel_offset = Vector2(-frac_x, frac_y)
 
 
 # === Scenario sui binari ====================================================

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c4ejcuxigt834"
-path="res://.godot/imported/Jersey20.ttf-16e9c76c65a3b7cecfc68afae3272054.fontdata"
+uid="uid://oek8junx07iq"
+path="res://.godot/imported/Jersey15.ttf-5ac8d7e10e3fb158a06ed2a1241789e9.fontdata"
 
 [deps]
 
-source_file="res://fonts/Jersey20.ttf"
-dest_files=["res://.godot/imported/Jersey20.ttf-16e9c76c65a3b7cecfc68afae3272054.fontdata"]
+source_file="res://fonts/Jersey15.ttf"
+dest_files=["res://.godot/imported/Jersey15.ttf-5ac8d7e10e3fb158a06ed2a1241789e9.fontdata"]
 
 [params]
 

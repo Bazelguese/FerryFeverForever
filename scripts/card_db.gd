@@ -238,9 +238,9 @@ static func face_lines(id: String, scenario: String) -> Array[String]:
 	if f.has("summon"):
 		var summon: Dictionary = f["summon"]
 		if summon.has("charges"):
-			lines.append("Pezzo: %d cariche" % summon["charges"])
+			lines.append("Pezzo, %d cariche" % summon["charges"])
 		else:
-			lines.append("Creatura: vita %d" % summon["hp"])
+			lines.append("Creatura, vita %d" % summon["hp"])
 		lines.append("Ogni turno:")
 		lines.append_array(effect_lines(summon["effects"]))
 	lines.append_array(effect_lines(f["effects"]))
