@@ -17,7 +17,7 @@ const UI := preload("res://scripts/ui.gd")
 const SPEED_MAX := 10
 const BAR_W := 64.0
 ## Il blocco in basso a destra (vedi _draw_corner_right).
-const BOARD := Rect2(390, 196, 88, 73)
+const BOARD := Rect2(390, 229, 88, 40)
 ## Tachimetro: centro, raggi dell'arco, e l'angolo (in gradi) da cui parte.
 ## L'arco gira in senso orario per 270 gradi, aperto in basso.
 const DIAL := Vector2(31, 237)
@@ -123,7 +123,7 @@ func _mono(x: float, y: float, value: String, color: Color, font_size: int = UI.
 
 ## Dove comincia l'elenco delle evocazioni, a sinistra.
 func summons_top() -> float:
-	return 36.0
+	return 40.0
 
 
 ## Cornice rossa a retinatura lungo i bordi dello schermo.
@@ -322,6 +322,7 @@ func _build_dial() -> void:
 
 
 func _draw_dial() -> void:
+	_draw_energy(combat.use_speed)
 	if not combat.use_speed:
 		return
 	if _dial_segments.is_empty():
@@ -365,25 +366,32 @@ func _draw_dial() -> void:
 		_small(x, 233, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
 
 
-# --- Angolo in basso a destra: la plancia -----------------------------------
-## Un blocco solo, dall'alto: reliquie, i tre mucchi di carte, energia,
-## fine turno. Reliquie, mucchi e fine turno sono pulsanti (li mette main.gd);
-## qui si disegnano cornice, etichette ed energia.
+# --- Angolo in basso a destra: mucchi e fine turno -------------------------
+## I tre mucchi e il pulsante di fine turno sono pulsanti (li mette main.gd):
+## qui c'è solo il fondo scuro che li tiene leggibili sopra la scena.
 
 func _draw_corner_right() -> void:
-	UI.frame_box(self, BOARD, UI.FAINT, Color(UI.BLACK, 0.86))
-	var x := BOARD.position.x
-	var y := BOARD.position.y
-	var small := UI.small()
-	UI.text(self, small, Rect2(x + 4, y + 4, 44, 9), "RELIQUIE", UI.SMALL, UI.DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	for line_y: float in [17.0, 33.0, 49.0]:
-		draw_rect(Rect2(x + 3, y + line_y, BOARD.size.x - 6, 1), UI.FAINT)
-	# Energia: una spia per punto, accese quelle che restano da spendere.
-	UI.text(self, small, Rect2(x + 4, y + 37, 40, 9), "ENERGIA", UI.SMALL, UI.AMBER if combat.energy > 0 else UI.DIM,
+	draw_rect(BOARD, Color(UI.BLACK, 0.72))
+
+
+# --- Energia: attaccata al tachimetro, o da sola negli scontri a piedi -----
+
+## Una linguetta che esce dal quadrante, con lo stesso fondo e lo stesso
+## bordo: tachimetro ed energia si leggono come un solo strumento.
+func _draw_energy(with_dial: bool) -> void:
+	var tab := Rect2(DIAL.x + 8.0 if with_dial else 4.0, 250.0, 88.0 if with_dial else 72.0, 16.0)
+	draw_rect(tab, Color(UI.BLACK, 0.8))
+	draw_rect(Rect2(tab.position.x, tab.position.y, tab.size.x, 1), UI.FAINT)
+	draw_rect(Rect2(tab.position.x, tab.end.y - 1, tab.size.x, 1), UI.FAINT)
+	draw_rect(Rect2(tab.end.x - 1, tab.position.y, 1, tab.size.y), UI.FAINT)
+	if not with_dial:
+		draw_rect(Rect2(tab.position.x, tab.position.y, 1, tab.size.y), UI.FAINT)
+	var x := tab.position.x + (24.0 if with_dial else 5.0)
+	UI.text(self, UI.small(), Rect2(x, tab.position.y + 4, 40, 9), "ENERGIA", UI.SMALL, UI.AMBER if combat.energy > 0 else UI.DIM,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	var pulse := int(roundf(8.0 + sin(time * 5.0)))
 	for i in Config.ENERGY_PER_TURN:
-		var center := Vector2(x + 50.0 + i * 13.0, y + 41.0)
+		var center := Vector2(x + 38.0 + i * 10.0, tab.position.y + 8.0)
 		if i < combat.energy:
 			UI.glow(self, center, pulse, Color(UI.AMBER, 0.5))
 			draw_rect(Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.AMBER)

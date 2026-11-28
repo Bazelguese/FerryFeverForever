@@ -55,29 +55,15 @@ var set_data := {}
 var set_holders: Array = []
 
 # --- Regia --------------------------------------------------------------------
-## Con la regia accesa la telecamera cambia inquadratura ogni tanto, come in
-## una ripresa televisiva: stacca su un altro punto di vista e poi scivola
-## piano. Gli stacchi sono netti perché una rotazione continua farebbe
-## "strisciare" i pixel; dentro un'inquadratura la telecamera trasla soltanto.
-var directed := false
-## Le inquadrature, relative a quella di base della scenografia:
-##   yaw, pitch  quanto si gira e si alza rispetto alla base
-##   zoom        sotto 1 stringe
-##   on          "", "player" o "enemy": su chi è centrata
-##   pan         di quanto scivola di lato, in unità di mondo, lungo l'inquadratura
-##   push        quanto stringe piano mentre dura
-const SHOTS := [
-	{"name": "totale", "yaw": 0.0, "pitch": 0.0, "zoom": 1.0, "on": "", "pan": 0.9, "push": 0.0},
-	{"name": "sul giocatore", "yaw": 0.22, "pitch": -0.08, "zoom": 0.74, "on": "player", "pan": -0.5, "push": 0.05},
-	{"name": "sul nemico", "yaw": -0.24, "pitch": -0.06, "zoom": 0.76, "on": "enemy", "pan": 0.5, "push": 0.05},
-	{"name": "dall'alto", "yaw": 0.34, "pitch": 0.24, "zoom": 1.08, "on": "", "pan": -0.8, "push": 0.03},
-	{"name": "radente", "yaw": -0.36, "pitch": -0.2, "zoom": 0.9, "on": "", "pan": 1.1, "push": 0.0},
-	{"name": "di lato", "yaw": 0.5, "pitch": -0.04, "zoom": 0.92, "on": "", "pan": -1.0, "push": 0.04},
-]
-var _shot := 0
-var _shot_time := 0.0
-var _shot_len := 7.0
-var _shot_rng := RandomNumberGenerator.new()
+## Le inquadrature fra cui la telecamera si sposta durante lo scontro: una
+## lista di dizionari "camera" delle scenografie (yaw, pitch, zoom, x, y).
+## Con almeno due, la telecamera resta un po' su una, poi scivola piano fino
+## alla successiva, e così via in tondo. Nessuno stacco: solo movimento.
+var tour: Array = []
+## Secondi ferma su un'inquadratura e secondi per raggiungere la successiva.
+const TOUR_HOLD := 5.0
+const TOUR_MOVE := 8.0
+var _tour_time := 0.0
 
 # --- Officina -----------------------------------------------------------------
 ## Telecamera ferma: niente deriva, scossoni o primi piani.
@@ -155,7 +141,6 @@ var _swipe := 0.0
 var _player_flash := 0.0
 var _enemy_flash := 0.0
 var _death := 0.0
-var _shot_cut := false
 var _bank := 0.0
 var _focus := Vector3.ZERO
 var _focus_pull := Vector3.ZERO
@@ -541,30 +526,6 @@ func play_lunge() -> void:
 	swipe.tween_property(self, "_swipe", 0.0, 0.3)
 
 
-## Stacca su un'inquadratura. Senza indice ne sceglie una diversa: dopo un
-## primo piano torna quasi sempre al totale, così la scena si rilegge.
-func cut_to(index: int = -1, length: float = 0.0) -> void:
-	if index < 0:
-		index = 0
-		if _shot == 0 or _shot_rng.randf() < 0.35:
-			index = _shot_rng.randi_range(1, SHOTS.size() - 1)
-			if index == _shot:
-				index = 1 + index % (SHOTS.size() - 1)
-	_shot = index
-	_shot_time = 0.0
-	_shot_len = length if length > 0.0 else _shot_rng.randf_range(6.0, 9.5)
-	_shot_cut = true
-
-
-## Un'azione in scena: la regia va su chi la subisce, per poco. Non stacca
-## se l'inquadratura è appena cambiata, altrimenti con tante carte di fila
-## l'immagine salterebbe di continuo.
-func direct(on: String) -> void:
-	if not directed or still or edit_view or lineup or _shot_time < 2.2:
-		return
-	cut_to(1 if on == "player" else 2, 2.4)
-
-
 func _pull(direction: Vector3) -> void:
 	_focus_pull = direction * 1.2
 	_closeup = 1.0
@@ -714,17 +675,21 @@ func _update_camera(delta: float) -> void:
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
 
+	if tour.size() >= 2 and not (still or edit_view or lineup):
+		_tour_time += delta
+		var leg := TOUR_HOLD + TOUR_MOVE
+		var index := int(_tour_time / leg) % tour.size()
+		var from: Dictionary = tour[index]
+		var to: Dictionary = tour[(index + 1) % tour.size()]
+		# Parte e arriva piano, come un carrello da ripresa.
+		var k := smoothstep(0.0, 1.0, clampf((fmod(_tour_time, leg) - TOUR_HOLD) / TOUR_MOVE, 0.0, 1.0))
+		cam_yaw = lerp_angle(float(from.get("yaw", CAM_YAW)), float(to.get("yaw", CAM_YAW)), k)
+		cam_pitch = lerpf(float(from.get("pitch", CAM_PITCH)), float(to.get("pitch", CAM_PITCH)), k)
+		cam_zoom = lerpf(float(from.get("zoom", 1.0)), float(to.get("zoom", 1.0)), k)
+		cam_target = Vector3(lerpf(float(from.get("x", 0.0)), float(to.get("x", 0.0)), k),
+			lerpf(float(from.get("y", 0.0)), float(to.get("y", 0.0)), k), 0)
 	var yaw := edit_yaw if edit_view else cam_yaw
 	var pitch := edit_pitch if edit_view else cam_pitch
-	# Regia: l'inquadratura in corso sposta angoli, centro e larghezza.
-	var shot: Dictionary = {}
-	if directed and not (still or edit_view or lineup):
-		_shot_time += delta
-		if _shot_time > _shot_len:
-			cut_to()
-		shot = SHOTS[_shot]
-		yaw += float(shot["yaw"])
-		pitch = clampf(pitch + float(shot["pitch"]), 0.2, 1.1)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	camera.position = dir * CAM_DISTANCE
 	camera.look_at(Vector3.ZERO)
@@ -737,16 +702,6 @@ func _update_camera(delta: float) -> void:
 	var target := Vector3(0.2, 0.45 if scenario == "foot" else 0.1, 0.0) + cam_target + _focus_pull
 	if lineup:
 		target = Vector3(-1.5, 0.95, 0.6)
-	if not shot.is_empty():
-		var who := str(shot["on"])
-		if who != "":
-			var unit := player_anchor() if who == "player" else enemy_anchor()
-			target = target.lerp(Vector3(unit.x, unit.y * 0.45, unit.z), 0.75)
-		# Scivola piano di lato per tutta la durata, da una parte all'altra.
-		target += right * float(shot["pan"]) * (_shot_time / _shot_len - 0.5)
-		if _shot_cut:
-			_focus = target
-			_shot_cut = false
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
 	if edit_view:
 		_focus = edit_focus
@@ -755,8 +710,6 @@ func _update_camera(delta: float) -> void:
 	# Deriva lenta: la scena scivola piano di lato e in su, non ruota.
 	var drift := right * (sin(time * 0.19) * 0.45 + sin(time * 0.43) * 0.12) + up * sin(time * 0.13) * 0.16
 	var jolt := (right * randf_range(-shake, shake) + up * randf_range(-shake, shake)) * 0.3
-	if not shot.is_empty():
-		drift *= 0.35
 	if still:
 		drift = Vector3.ZERO
 		jolt = Vector3.ZERO
@@ -767,8 +720,6 @@ func _update_camera(delta: float) -> void:
 		size = edit_size
 	elif not still:
 		size *= 1.0 - smoothstep(0.0, 1.0, _closeup) * 0.14 - _punch * 0.045
-		if not shot.is_empty():
-			size *= float(shot["zoom"]) * (1.0 - float(shot["push"]) * _shot_time / _shot_len)
 		if scenario == "rail":
 			size *= 1.0 + minf(speed_visual, 10.0) * 0.006
 	# Altezza inquadrata proporzionale ai pixel resi, margine compreso.

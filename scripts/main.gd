@@ -38,7 +38,7 @@ const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
-const HAND_CENTER_X := 256.0
+const HAND_CENTER_X := 260.0
 const HAND_TOP := 210.0
 const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(410, 280)
@@ -135,7 +135,7 @@ func _build() -> void:
 	add_child(object_layer)
 
 	end_turn_button = LineButton.create("FINE TURNO")
-	end_turn_button.position = HudView.BOARD.position + Vector2(3, 52)
+	end_turn_button.position = HudView.BOARD.position + Vector2(3, 19)
 	end_turn_button.size = Vector2(82, 19)
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
@@ -268,13 +268,22 @@ func _new_combat() -> void:
 	combat.ended.connect(_on_ended)
 	combat.noted.connect(_on_noted)
 	hud.combat = combat
-	stage.directed = true
-	stage.cut_to(0, 5.0)
 	stage.set_team(character, vehicle)
 	stage.set_scenario(scenario)
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
 	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
+	# La telecamera si sposta fra le inquadrature delle scenografie fatte per
+	# questo tipo di scontro, partendo da quella in uso.
+	var cameras: Array = []
+	if set_data.has("camera"):
+		cameras.append(set_data["camera"])
+	for name in WorkshopData.set_names():
+		var other := WorkshopData.load_set(name)
+		if name != scene_set and str(other.get("base", "")) == scenario and other.has("camera"):
+			cameras.append(other["camera"])
+	stage.tour = cameras
+	stage._tour_time = 0.0
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
@@ -380,7 +389,7 @@ func _rebuild_objects() -> void:
 		var unit := Roster.get_unit(ids[i])
 		var button: PlateButton = LineButton.create("", UI.SMALL)
 		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
-		button.position = HudView.BOARD.position + Vector2(48 + i * 19, 2)
+		button.position = Vector2(4 + i * 19, 21)
 		button.size = Vector2(17, 14)
 		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
@@ -394,7 +403,7 @@ func _build_piles() -> void:
 	for i in 3:
 		var button: PlateButton = LineButton.create("0", UI.SMALL)
 		button.icon = PILE_ICONS[i]
-		button.position = HudView.BOARD.position + Vector2(3 + i * 28, 19)
+		button.position = HudView.BOARD.position + Vector2(3 + i * 28, 3)
 		button.size = Vector2(26, 13)
 		button.pressed.connect(_open_pile.bind(i))
 		_attach_info(button, [{"title": names[i], "lines": [PILE_HELP[i]], "dim": false}])
@@ -504,7 +513,6 @@ func _on_card_played(id: String, hand_index: int) -> void:
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
 			"damage", "damage_per_consumed", "block_to_damage":
-				stage.direct("enemy")
 				stage.play_swing()
 			"speed":
 				var amount: int = effect["amount"]
@@ -527,7 +535,6 @@ func _on_enemy_hit(amount: int, absorbed: int) -> void:
 
 func _on_enemy_acted(intent: Dictionary) -> void:
 	if intent["type"] == "attack":
-		stage.direct("player")
 		stage.play_lunge()
 	else:
 		_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
