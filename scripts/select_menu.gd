@@ -64,6 +64,13 @@ func _ready() -> void:
 		add_child(screen)
 		_viewports.append(viewport)
 		_shows.append(show)
+		# Trascinando sulla vetrina si gira il modello.
+		var grab := Control.new()
+		grab.position = inner.position
+		grab.size = inner.size
+		grab.mouse_default_cursor_shape = Control.CURSOR_DRAG
+		grab.gui_input.connect(_on_grab_input.bind(show))
+		add_child(grab)
 	_overlay = _layer()
 	_overlay.draw.connect(_draw_overlay)
 	_dynamic = _layer()
@@ -76,6 +83,11 @@ func _ready() -> void:
 	add_child(_info)
 	visibility_changed.connect(_on_visibility_changed)
 	rebuild()
+
+
+func _on_grab_input(event: InputEvent, show: Showcase) -> void:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		show.drag(event.relative.x * 0.035)
 
 
 func _layer() -> Control:
@@ -217,6 +229,8 @@ func _draw_overlay() -> void:
 			UI.width(small, hp, UI.SMALL) + 8.0, 10)
 		UI.plate(_overlay, hp_rect, UI.CORAL, UI.NAVY)
 		UI.text(_overlay, small, hp_rect, hp, UI.SMALL, UI.CREAM)
+		UI.text(_overlay, small, Rect2(win.position.x, win.position.y + 4.0, win.size.x, 10), "TRASCINA PER GIRARE", UI.SMALL,
+			Color(UI.CREAM, 0.55))
 		var name_rect := _name_rect(win)
 		UI.plate(_overlay, name_rect, UI.CREAM, UI.GOLD)
 		UI.text(_overlay, medium, Rect2(name_rect.position, name_rect.size - Vector2(0, 1)), str(unit["name"]).to_upper(),

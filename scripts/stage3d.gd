@@ -9,10 +9,10 @@ const Models := preload("res://scripts/models.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
 
-const CART_X := -2.8
-const ENEMY_X := 3.1
-const FOOT_PLAYER := Vector3(-2.2, 0, 0.0)
-const FOOT_ENEMY := Vector3(2.4, 0, 0.0)
+const CART_X := -4.1
+const ENEMY_X := 4.3
+const FOOT_PLAYER := Vector3(-3.6, 0, 0.0)
+const FOOT_ENEMY := Vector3(3.4, 0, 0.0)
 
 # Telecamera quasi isometrica: lontana, con campo stretto, e mai del tutto ferma.
 const MONSTER_SCALE := 1.2
@@ -21,7 +21,7 @@ const CAM_YAW := -0.44
 const CAM_PITCH := 0.56
 const CAM_DISTANCE := 44.0
 ## Altezza inquadrata, in unità di mondo: è una vista senza prospettiva.
-const CAM_SIZE := 6.3
+const CAM_SIZE := 7.9
 ## La scena è resa con un pixel di margine per lato: serve a compensare lo
 ## scatto della telecamera (vedi _update_camera).
 const RENDER_SIZE := Vector2i(482, 272)
@@ -167,7 +167,7 @@ func _build_team() -> void:
 	_parked = ModelsAtc.vehicle(k, _foot, vehicle)
 	# Fermo accanto al personaggio, appena dietro: abbassato perché qui non
 	# ci sono rotaie sotto le ruote.
-	_parked["root"].position = Vector3(-5.3, -Models.RAIL_TOP, -1.1)
+	_parked["root"].position = Vector3(-6.9, -Models.RAIL_TOP, -1.3)
 	_parked["root"].rotation.y = 0.18
 	var walker := ModelsAtc.character(k, _foot, character)
 	walker["root"].position = FOOT_PLAYER
@@ -307,7 +307,8 @@ func _process_rail(delta: float) -> void:
 	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4)
 	for wheel: Node3D in _cart["wheels"]:
 		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-	_cart_worker["arm"].rotation.z = -0.5 - _swing
+	ModelsAtc.pose(_cart_worker, _swing, time)
+	ModelsAtc.animate_vehicle(_cart, time, delta)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_player_shield.position = Vector3(CART_X + 1.7, 1.5, 0)
 
@@ -331,7 +332,8 @@ func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
 	w.position = FOOT_PLAYER + Vector3(clampf(_swing, 0.0, 1.0) * 0.25, absf(sin(time * 2.2)) * 0.025, 0)
 	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
-	_walker["arm"].rotation.z = -0.5 - _swing
+	ModelsAtc.pose(_walker, _swing, time)
+	ModelsAtc.animate_vehicle(_parked, time, delta)
 	for variant in _walkers:
 		if variant.has("skeleton"):
 			Models.synty_pose(variant, _swing if variant == _walker else 0.0)
@@ -409,7 +411,8 @@ func _update_camera(delta: float) -> void:
 	var right := camera.basis.x
 	var up := camera.basis.y
 
-	var target := Vector3(0.2, 1.0 if scenario == "foot" else 0.65, 0.0) + _focus_pull
+	# Un po' sotto il centro della scena: così in basso resta posto per le carte.
+	var target := Vector3(0.2, 0.45 if scenario == "foot" else 0.1, 0.0) + _focus_pull
 	if lineup:
 		target = Vector3(-1.5, 0.95, 0.6)
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
