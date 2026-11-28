@@ -23,6 +23,7 @@ var overlay: Control
 
 func _ready() -> void:
 	data.generate(7)
+	data.example_progress(2)
 	if OS.get_environment("MAP_STYLE") != "":
 		style = OS.get_environment("MAP_STYLE")
 

@@ -9,7 +9,16 @@ Video: `anteprima/anteprima.mp4`
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
-Due scenari, che si alternano col pulsante "Cambia scenario":
+Il gioco parte dalla **mappa**: lo spaccato del pianeta, con la rete di binari
+che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
+arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
+Eventi e soste per ora sono segnaposto.
+
+![Mappa](anteprima/mappa.png)
+
+Video del giro: `anteprima/giro-mappa-scontri.mp4`
+
+Due tipi di scontro:
 
 - **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
   del tratto.
@@ -36,6 +45,9 @@ decisioni.
 | `scripts/config.gd` | Tutti i numeri (vita, energia, velocità, tratti, nemico). **Segnaposto, non decisioni.** |
 | `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
+| `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |
+| `scripts/map_data.gd` | La rete di binari e i tipi di nodo (segnaposto) |
+| `scripts/map_screen.gd`, `map_section.gd` | La mappa giocabile e il suo disegno |
 | `scripts/main.gd` | Schermata di scontro: compone scena, scritte e mano |
 | `scripts/stage3d.gd` | I due scenari, la telecamera, le animazioni |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |

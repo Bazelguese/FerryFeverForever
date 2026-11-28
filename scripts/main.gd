@@ -22,6 +22,11 @@ var combat: Combat
 var speed_visual := 0.0
 var deal_next_refresh := false
 var scenario := "rail"
+## Quando lo scontro è avviato dalla mappa: niente pulsanti di prova, e alla
+## fine si avvisa chi l'ha avviato invece di ricominciare.
+var embedded := false
+var start_hp := -1
+signal combat_finished(victory: bool, player_hp: int)
 
 var stage: Stage3D
 var hud: HudView
@@ -35,6 +40,10 @@ var card_views: Array[CardView] = []
 
 func _ready() -> void:
 	_build()
+	if embedded:
+		for child in get_children():
+			if child is Button and child != end_turn_button:
+				child.visible = false
 	_new_combat()
 
 
@@ -166,7 +175,7 @@ func _new_combat() -> void:
 	combat.ended.connect(_on_ended)
 	hud.combat = combat
 	stage.set_scenario(scenario)
-	combat.start(0, scenario)
+	combat.start(0, scenario, start_hp)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
 
@@ -307,6 +316,12 @@ func _on_ended(victory: bool) -> void:
 		UI.YELLOW if victory else UI.CORAL)
 	overlay.modulate.a = 0.0
 	overlay.visible = true
+	if embedded:
+		for child in overlay.get_children():
+			if child is Button:
+				child.visible = false
+		get_tree().create_timer(2.6).timeout.connect(func() -> void:
+			combat_finished.emit(victory, combat.player_hp))
 	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.0)
 
 

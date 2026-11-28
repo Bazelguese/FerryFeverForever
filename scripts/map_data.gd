@@ -23,7 +23,6 @@ const TYPES := {
 
 var nodes: Array[Dictionary] = []
 var edges: Array = []
-## Esempio di partita in corso, per le anteprime.
 var current := 0
 var visited: Array[int] = []
 
@@ -62,13 +61,23 @@ func generate(seed_value: int) -> void:
 	nodes[start]["x"] = 0.5
 	nodes[boss]["x"] = 0.5
 
-	# Partita di esempio: due passi già fatti.
 	visited = [start]
 	current = start
-	for step in 2:
+
+
+## Si sposta su un nodo raggiungibile.
+func move_to(id: int) -> void:
+	current = id
+	visited.append(id)
+
+
+## Fa qualche passo a caso: serve solo alle anteprime.
+func example_progress(steps: int) -> void:
+	for step in steps:
 		var next := children(current)
-		current = next[rng.randi_range(0, next.size() - 1)]
-		visited.append(current)
+		if next.is_empty():
+			return
+		move_to(next[step % next.size()])
 
 
 func children(id: int) -> Array[int]:

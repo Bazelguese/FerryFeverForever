@@ -46,7 +46,8 @@ var enemy_intent_index := 0
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
 ## partire con un bonus di velocità (DESIGN.md §6); di norma si parte da zero.
-func start(bonus_speed: int = 0, scenario_name: String = "rail") -> void:
+## start_hp: vita con cui si entra nello scontro (-1 = piena).
+func start(bonus_speed: int = 0, scenario_name: String = "rail", start_hp: int = -1) -> void:
 	scenario = scenario_name
 	use_speed = scenario == "rail"
 	var enemy: Dictionary = Config.ENEMIES[scenario]
@@ -56,7 +57,7 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail") -> void:
 	finished = false
 	victory = false
 	player_max_hp = Config.WORKER_HP + Config.CART_HP
-	player_hp = player_max_hp
+	player_hp = player_max_hp if start_hp < 0 else clampi(start_hp, 1, player_max_hp)
 	player_block = 0
 	speed = maxi(0, bonus_speed) if use_speed else 0
 	enemy_max_hp = enemy["hp"]

@@ -19,6 +19,11 @@ const BANDS := [
 
 var data: MapData
 var time := 0.0
+## Nodo sotto il puntatore (-1 se nessuno).
+var hover := -1
+## Viaggio del carrello da un nodo all'altro: 1 = arrivato.
+var travel_from := -1
+var travel_t := 1.0
 
 
 func _ready() -> void:
@@ -45,6 +50,7 @@ func _draw() -> void:
 	_draw_strata()
 	_draw_rails()
 	_draw_nodes()
+	_draw_cart()
 
 
 # --- Superficie: la città mineraria sotto un cielo di polvere ---------------
@@ -193,12 +199,18 @@ func _draw_nodes() -> void:
 		if big:
 			origin = Vector2(p.x - 4, p.y - 4)
 		UI.pixel_icon(self, type["icon"], origin, cell, {"x": ink, "o": ink.lightened(0.3)})
-		if is_current:
-			# Il carrello fermo sul nodo.
-			var bob := roundf(sin(time * 5.0))
-			draw_rect(Rect2(p.x - 5, p.y - 15 + bob, 11, 5), Color("f2b01e"))
-			draw_rect(Rect2(p.x - 5, p.y - 11 + bob, 11, 1), Color("e2533a"))
-			draw_rect(Rect2(p.x - 4, p.y - 9 + bob, 2, 2), Color("0b0e2a"))
-			draw_rect(Rect2(p.x + 3, p.y - 9 + bob, 2, 2), Color("0b0e2a"))
-			draw_rect(Rect2(p.x - 1, p.y - 19 + bob, 3, 4), Color("7f93c9"))
-			draw_rect(Rect2(p.x - 2, p.y - 20 + bob, 5, 1), Color("f2b01e"))
+		if id == hover and open:
+			draw_rect(rect.grow(3), Color("f2b01e"), false, 1.0)
+
+
+func _draw_cart() -> void:
+	var p := node_pos(data.current)
+	if travel_from >= 0 and travel_t < 1.0:
+		p = node_pos(travel_from).lerp(p, travel_t).round()
+	var bob := roundf(sin(time * (14.0 if travel_t < 1.0 else 5.0)))
+	draw_rect(Rect2(p.x - 5, p.y - 15 + bob, 11, 5), Color("f2b01e"))
+	draw_rect(Rect2(p.x - 5, p.y - 11 + bob, 11, 1), Color("e2533a"))
+	draw_rect(Rect2(p.x - 4, p.y - 9 + bob, 2, 2), Color("0b0e2a"))
+	draw_rect(Rect2(p.x + 3, p.y - 9 + bob, 2, 2), Color("0b0e2a"))
+	draw_rect(Rect2(p.x - 1, p.y - 19 + bob, 3, 4), Color("7f93c9"))
+	draw_rect(Rect2(p.x - 2, p.y - 20 + bob, 5, 1), Color("f2b01e"))
