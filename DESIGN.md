@@ -188,7 +188,7 @@ Fragile, Forza e Bruciatura sono descritti in §6.1. Costi e valori numerici non
 | Mazzo | Solo il mazzo da scontro |
 
 **Velocità (accelerazione e frenata)**
-- Parte da **zero a ogni scontro**.
+- **Ogni mezzo ha la sua velocità di partenza**, da cui comincia ogni scontro in corsa: ATSniffer42b 4, TurboDiesel69 2. Il TurboDiesel parte più indietro proprio perché ha molte carte che accelerano. (Prima la velocità partiva da zero: con i binari non regge più, perché si comincerebbe sul bordo di fondo.)
 - Sale **da sola ogni turno** e anche **con le carte**.
 - Scende quando si subiscono colpi (dal riferimento del Turbo Duel).
 - Alcune carte richiedono una velocità minima, altre la consumano (dal riferimento del Turbo Duel).

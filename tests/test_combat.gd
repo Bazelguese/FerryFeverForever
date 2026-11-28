@@ -50,6 +50,10 @@ func new_combat(scenario: String = "rail", character: String = "junkiddo", vehic
 	var combat := Combat.new()
 	combat.rng.seed = seed_value
 	combat.start(0, scenario, character, vehicle)
+	# Le prove delle singole regole partono da fermi: la velocità di partenza
+	# dei mezzi ha la sua prova (test_start_speed).
+	combat.speed = 0
+	combat.enemy_speed = 0
 	return combat
 
 
@@ -111,9 +115,24 @@ func test_start() -> void:
 	check(c.energy == Config.ENERGY_PER_TURN, "energia piena al primo turno")
 	check(c.hand.size() == Config.CARDS_PER_TURN, "mano iniziale")
 	check(count_cards(c) == 12, "tutte le carte sono nel mazzo o in mano")
-	var bonus := Combat.new()
-	bonus.start(2)
-	check(bonus.speed == 2, "bonus di velocità a inizio scontro")
+	test_start_speed()
+
+
+func test_start_speed() -> void:
+	var c := Combat.new()
+	c.start(0, "rail", "junkiddo", "atsniffer42b")
+	check(c.speed == 4, "l'ATSniffer42b parte da velocità 4")
+	check(c.enemy_speed == int(Config.ENEMIES["rail"]["speed"]), "anche il nemico parte dalla sua velocità")
+	c = Combat.new()
+	c.start(0, "rail", "junkiddo", "turbodiesel69")
+	check(c.speed == 2, "il TurboDiesel69 parte da velocità 2")
+	c = Combat.new()
+	c.start(2, "rail", "junkiddo", "turbodiesel69")
+	check(c.speed == 4, "il bonus di un evento si somma alla partenza")
+	c = Combat.new()
+	c.start(0, "foot", "junkiddo", "atsniffer42b")
+	check(c.speed == 0 and c.enemy_speed == 0, "a piedi non c'è velocità di partenza")
+	check(not (c.same_lane() and c.speed == c.enemy_speed), "non si parte nella stessa casella")
 
 
 func test_two_faces() -> void:
