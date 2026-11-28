@@ -162,6 +162,10 @@ Per ascoltare i suoni uno per uno fuori dal gioco:
 
     FFF_WAV=/una/cartella godot --headless --path . --script res://tests/test_sound.gd
 
+Per sapere che suono è quello appena sentito, si avvia il gioco con la
+variabile d'ambiente `FFF_SOUND_LOG=1`: ogni suono che parte viene scritto
+nella console col nome della sua ricetta.
+
 Video con l'audio: `anteprima/suoni.mp4`
 
 ## Come si apre

@@ -11,6 +11,9 @@ extends Node
 ##   Sound.roll(metri, velocità)  in corsa, a ogni fotogramma
 ##
 ## I volumi generali stanno in config.gd.
+##
+## Per sapere che suono è quello appena sentito: con la variabile d'ambiente
+## FFF_SOUND_LOG=1 ogni suono che parte viene scritto nella console col suo nome.
 
 const Synth := preload("res://scripts/synth.gd")
 const Bank := preload("res://scripts/sound_bank.gd")
@@ -30,6 +33,7 @@ const JOINT := 8.0
 
 ## Falso: gli effetti tacciono (l'officina è uno strumento di lavoro).
 static var enabled := true
+static var logging := OS.get_environment("FFF_SOUND_LOG") != ""
 
 static var _node = null
 
@@ -199,6 +203,8 @@ func _fire(sound: String, pitch: float, volume: float, bus: String) -> void:
 		if player.get_playback_position() > oldest:
 			oldest = player.get_playback_position()
 			chosen = player
+	if logging:
+		print("suono %8.2f  %-12s %s" % [_clock, sound, "(ambiente)" if bus == AMBIENCE_BUS else ""])
 	var vary := float(recipe.get("vary", 0.0))
 	chosen.bus = bus
 	chosen.stream = _streams[sound]
