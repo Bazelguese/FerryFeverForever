@@ -83,10 +83,10 @@ func _ready() -> void:
 	add_child(camera)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Kit.NAVY
+	env.background_color = Color("161b46")
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Kit.NAVY
+	env.fog_light_color = Color("161b46")
 	env.fog_depth_begin = CAM_DISTANCE + 2.0
 	env.fog_depth_end = CAM_DISTANCE + 22.0
 	env.fog_density = 1.0
@@ -98,10 +98,30 @@ func _ready() -> void:
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-5.5, 10, 7), Vector3.ZERO)
 
+	_add_outline_pass()
 	_build_rail()
 	_build_foot()
 	set_scenario("rail")
 	_update_camera(1.0)
+
+
+## Rettangolo a tutto schermo che disegna il contorno a partire dalla
+## profondità (vedi shaders/outline.gdshader).
+func _add_outline_pass() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	quad.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/outline.gdshader")
+	# Prima degli aloni, che così si sommano sopra il contorno.
+	material.render_priority = -100
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 16384.0
+	camera.add_child(node)
+	node.position = Vector3(0, 0, -1)
 
 
 func set_scenario(value: String) -> void:

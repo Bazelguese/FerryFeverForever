@@ -25,12 +25,19 @@ Due tipi di scontro:
 - **A piedi**: il lavoratore contro un mostro in una sala in rovina. Niente
   velocità: mazzo e schermo cambiano di conseguenza.
 
-Stile: scena 3D costruita a codice con solidi semplici, resa a bassa risoluzione
-(427x240) e ingrandita senza sfumare, con ombre a fasce, ombre portate, luci
-calde e fredde, macchie di ruggine e contorno scuro: l'effetto è pixel art in
-movimento. Inquadratura quasi isometrica, con la telecamera che deriva
-lentamente e segue i colpi. Aspetto di personaggi e ambienti: proposte, non
-decisioni.
+Stile: tutto il gioco è disegnato su una griglia di 480x270 pixel, ingrandita
+quattro volte fino a 1920x1080. Scena 3D, scritte, carte e mappa stanno sulla
+stessa griglia: un pixel ha la stessa misura ovunque.
+
+- La scena 3D è costruita a codice e resa con ombre a fasce, ombre portate e
+  luci calde e fredde.
+- Il contorno è ricavato dalla forma (`shaders/outline.gdshader`): scuro dove
+  un oggetto sta davanti a un altro o dove cambia la vernice, chiaro sugli
+  spigoli.
+- Tre caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
+  esatto sulla griglia (vedi `scripts/ui.gd`).
+
+Aspetto di personaggi e ambienti: proposte, non decisioni.
 
 ## Come si apre
 
@@ -55,7 +62,7 @@ decisioni.
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
 | `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
-| `fonts/` | Jersey 20 e Pixelify Sans (licenza OFL, inclusa) |
+| `fonts/` | Micro 5 e Jersey 15 (licenza OFL, inclusa) |
 | `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 

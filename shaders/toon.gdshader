@@ -34,7 +34,7 @@ const vec3 PALETTE[16] = vec3[](
 	vec3(0.2623, 0.0908, 0.0176),
 	vec3(0.0782, 0.0802, 0.1384));
 // Lo sfondo resta più scuro dei personaggi, così i dettagli si leggono.
-uniform float tone = 0.55;
+uniform float tone = 0.74;
 
 varying vec3 local_pos;
 

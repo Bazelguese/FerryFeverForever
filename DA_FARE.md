@@ -32,7 +32,17 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 - **Meta progressione** tra una partita e l'altra.
 - **Quando si combatte sui binari e quando a piedi.**
 
-## 4. Aspetto
+## 4. Aspetto — IN CORSO (priorità attuale)
+
+Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioco a 1920x1080.
+
+1. FATTO — Griglia unica per scena, scritte, carte e mappa.
+2. FATTO — Contorno ricavato dalla forma invece che dal colore.
+3. Telecamera agganciata alla griglia: oggi i pixel "strisciano" quando si muove.
+4. Tavolozza vera con retinatura, al posto della riduzione dei livelli per canale.
+5. Rifinitura: luci, aloni, particelle.
+
+Altri punti aperti:
 
 - **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.
 - **Animazioni**: oggi sono rotazioni fatte a codice, rigide.

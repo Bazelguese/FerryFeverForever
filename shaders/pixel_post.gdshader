@@ -1,9 +1,8 @@
-// Dalla resa 3D alla pixel art: pochi livelli di colore, contorno scuro,
-// bordi dello schermo più bui e una leggera tinta polverosa.
+// Ultimo passaggio sulla scena 3D: pochi livelli di colore, bordi dello
+// schermo più bui e una leggera tinta polverosa. Il contorno ora lo fa
+// outline.gdshader, a partire dalla forma.
 shader_type canvas_item;
 
-uniform vec3 outline : source_color = vec3(0.025, 0.025, 0.075);
-uniform float threshold = 0.27;
 uniform float levels = 14.0;
 
 vec3 grade(vec3 c) {
@@ -15,11 +14,7 @@ vec3 grade(vec3 c) {
 
 void fragment() {
 	vec2 px = TEXTURE_PIXEL_SIZE;
-	vec3 c = grade(texture(TEXTURE, UV).rgb);
-	vec3 r = grade(texture(TEXTURE, UV + vec2(px.x, 0.0)).rgb);
-	vec3 d = grade(texture(TEXTURE, UV + vec2(0.0, px.y)).rgb);
-	float edge = max(distance(c, r), distance(c, d));
-	vec3 col = edge > threshold ? outline : c;
+	vec3 col = grade(texture(TEXTURE, UV).rgb);
 	vec2 q = floor(UV / px) * px - vec2(0.5);
 	float v = clamp(1.0 - dot(q, q) * 1.5, 0.0, 1.0);
 	col *= 0.55 + 0.45 * floor(v * 5.0 + 0.5) / 5.0;
