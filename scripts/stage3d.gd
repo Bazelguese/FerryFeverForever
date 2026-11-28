@@ -45,6 +45,49 @@ var cam_zoom := 1.0
 var cam_target := Vector3.ZERO
 var cart_x := CART_X
 var enemy_x := ENEMY_X
+
+# --- Binari affiancati (DESIGN.md §6.2) --------------------------------------
+## Distanza tra un binario e l'altro. Il secondo sta verso la telecamera.
+const LANE_GAP := 2.6
+## Spazio tra i due quando sono in fila sullo stesso binario: il nemico ha la
+## punta rivolta all'indietro, quindi gliene serve di più.
+const SAME_LANE_GAP_ENEMY := 4.6
+const SAME_LANE_GAP_PLAYER := 3.0
+## Dove sono giocatore e nemico: casella (la velocità) e binario. Li imposta
+## la schermata di scontro; qui i modelli ci scivolano sopra.
+var player_cell := 0
+var enemy_cell := 0
+var player_lane := 0
+var enemy_lane := 1
+var cells := 10
+var _player_at := Vector2.ZERO  # x e z a schermo, che inseguono la casella
+var _enemy_at := Vector2.ZERO
+var _lanes_ready := false
+
+
+## Posizione nella scena di una casella: l'ultima casella dietro sta dove la
+## scenografia mette il giocatore, la prima davanti dove mette il nemico.
+func cell_position(cell: int, lane: int) -> Vector2:
+	return Vector2(lerpf(cart_x, enemy_x, float(cell) / maxf(1.0, cells - 1.0)), lane * LANE_GAP)
+
+
+func _update_lanes(delta: float) -> void:
+	var player_goal := cell_position(player_cell, player_lane)
+	var enemy_goal := cell_position(enemy_cell, enemy_lane)
+	# Sullo stesso binario i modelli sono più lunghi di una casella: chi sta
+	# davanti si scosta quanto basta per non finire dentro l'altro.
+	if player_lane == enemy_lane:
+		if enemy_cell > player_cell:
+			enemy_goal.x = maxf(enemy_goal.x, player_goal.x + SAME_LANE_GAP_ENEMY)
+		else:
+			player_goal.x = maxf(player_goal.x, enemy_goal.x + SAME_LANE_GAP_PLAYER)
+	if not _lanes_ready:
+		_player_at = player_goal
+		_enemy_at = enemy_goal
+		_lanes_ready = true
+	var step := minf(1.0, delta * 5.0)
+	_player_at = _player_at.lerp(player_goal, step)
+	_enemy_at = _enemy_at.lerp(enemy_goal, step)
 var foot_player := FOOT_PLAYER
 var foot_enemy := FOOT_ENEMY
 var parked_pos := Vector3(-6.9, -Models.RAIL_TOP, -1.3)
@@ -437,13 +480,13 @@ func screen_position(world: Vector3) -> Vector2:
 ## Punto sopra il giocatore e sopra il nemico, per le scritte.
 func player_anchor() -> Vector3:
 	if scenario == "rail":
-		return Vector3(cart_x + 0.3, 3.5, 0)
+		return Vector3(_player_at.x + 0.3, 3.5, _player_at.y)
 	return foot_player + Vector3(0, 2.7, 0)
 
 
 func enemy_anchor() -> Vector3:
 	if scenario == "rail":
-		return Vector3(enemy_x - 1.2, 3.3, 0)
+		return Vector3(_enemy_at.x - 1.2, 3.3, _enemy_at.y)
 	return foot_enemy + Vector3(-0.6, 3.9, 0)
 
 
@@ -577,6 +620,11 @@ func _process_rail(delta: float) -> void:
 	_curve.visible = segment == "Curva"
 	_streaks.visible = speed_visual > 2.5
 
+	# Ognuno sta sulla sua casella, sul suo binario.
+	_update_lanes(delta)
+	_cart["root"].position = Vector3(_player_at.x, 0, _player_at.y)
+	_cart_light.position = Vector3(_player_at.x + 0.5, 3.2, _player_at.y + 2.4)
+
 	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
 	var body: Node3D = _cart["body"]
 	var bob := Data.anim(vehicle, "bob", 1.0)
@@ -591,22 +639,22 @@ func _process_rail(delta: float) -> void:
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
-	_player_shield.position = Vector3(cart_x + 1.7, 1.5, 0)
+	_player_shield.position = Vector3(_player_at.x + 1.7, 1.5, _player_at.y)
 
 	var enemy: Node3D = _drill["root"]
 	if enemy_dead:
-		enemy.position = Vector3(enemy_x + _death * 9.0, -_death * _death * 2.0, -_death * 2.0)
+		enemy.position = Vector3(_enemy_at.x + _death * 9.0, -_death * _death * 2.0, _enemy_at.y - _death * 2.0)
 		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
 		_smoke.emitting = false
 	else:
-		enemy.position = Vector3(enemy_x - _lunge * Data.anim("trivella", "lunge", 3.0),
-			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), 0)
+		enemy.position = Vector3(_enemy_at.x - _lunge * Data.anim("trivella", "lunge", 3.0),
+			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), _enemy_at.y)
 		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
 		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
 		for gear: Dictionary in _drill["gears"]:
 			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
-	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, 0)
+	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, enemy.position.z)
 	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
 
 
@@ -802,12 +850,14 @@ func _update_camera(delta: float) -> void:
 
 func _build_rail() -> void:
 	_rail = k.group(self)
-	# Binario.
-	for z: float in [-0.5, 0.5]:
-		k.box(_rail, Vector3(70, 0.12, 0.1), Vector3(0, Models.RAIL_TOP - 0.06, z), Kit.STEEL, 0.4)
+	# Due binari affiancati: il secondo sta verso la telecamera.
 	var sleepers := _loop(1.0, 1.0, _rail)
-	for i in range(-30, 32):
-		k.box(sleepers, Vector3(0.26, 0.1, 1.5), Vector3(i, 0.06, 0), Kit.WOOD_DARK, 0.4, Vector3.ZERO, 0.0, Kit.FLOOR)
+	for lane in 2:
+		var lane_z := lane * LANE_GAP
+		for z: float in [-0.5, 0.5]:
+			k.box(_rail, Vector3(70, 0.12, 0.1), Vector3(0, Models.RAIL_TOP - 0.06, lane_z + z), Kit.STEEL, 0.4)
+		for i in range(-30, 32):
+			k.box(sleepers, Vector3(0.26, 0.1, 1.5), Vector3(i, 0.06, lane_z), Kit.WOOD_DARK, 0.4, Vector3.ZERO, 0.0, Kit.FLOOR)
 
 	_build_rail_ground()
 	_build_bridge()
@@ -862,7 +912,8 @@ func _build_rail() -> void:
 func _build_rail_ground() -> void:
 	_ground = k.group(_rail)
 	k.box(_ground, Vector3(70, 1.0, 20), Vector3(0, -0.5, 0), Kit.FLOOR, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
-	k.box(_ground, Vector3(70, 0.08, 2.4), Vector3(0, 0.03, 0), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	for lane in 2:
+		k.box(_ground, Vector3(70, 0.08, 2.4), Vector3(0, 0.03, lane * LANE_GAP), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
 	# Gli oggetti di una scenografia scorrono col terreno.
 	_rail_set_loop = _loop(SET_PERIOD, 1.0, _ground)
 	# Tutto il resto è arredo: una scenografia può toglierlo.
