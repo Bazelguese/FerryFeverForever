@@ -4,6 +4,8 @@ extends Control
 const MapData := preload("res://scripts/map_data.gd")
 const MapScreen := preload("res://scripts/map_screen.gd")
 const Config := preload("res://scripts/config.gd")
+const Roster := preload("res://scripts/roster.gd")
+const SelectMenu := preload("res://scripts/select_menu.gd")
 const COMBAT_SCENE := preload("res://main.tscn")
 
 var data: MapData
@@ -13,10 +15,13 @@ var fade: ColorRect
 var player_hp := 0
 var player_max_hp := 0
 var pending_node := -1
+## La squadra scelta a inizio discesa.
+var character := Roster.DEFAULT_CHARACTER
+var vehicle := Roster.DEFAULT_VEHICLE
+var menu: SelectMenu
 
 
 func _ready() -> void:
-	player_max_hp = Config.WORKER_HP + Config.CART_HP
 	map = MapScreen.new()
 	map.data = MapData.new()
 	add_child(map)
@@ -27,10 +32,32 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.modulate.a = 0.0
 	add_child(fade)
+	# La squadra si sceglie prima di ogni discesa.
+	menu = SelectMenu.new()
+	menu.choose_fight = false
+	menu.confirmed.connect(_on_team_confirmed)
+	add_child(menu)
+	move_child(menu, fade.get_index())
+	data = MapData.new()
+	data.generate(randi())
+	map.set_data(data)
 	new_run()
 
 
+## Ogni discesa comincia dalla scelta della squadra.
 func new_run() -> void:
+	map.busy = true
+	menu.character = character
+	menu.vehicle = vehicle
+	menu.rebuild()
+	menu.visible = true
+
+
+func _on_team_confirmed(character_id: String, vehicle_id: String, _face: String) -> void:
+	character = character_id
+	vehicle = vehicle_id
+	menu.visible = false
+	player_max_hp = Roster.max_hp(character, vehicle)
 	data = MapData.new()
 	data.generate(randi())
 	player_hp = player_max_hp
@@ -63,6 +90,8 @@ func _start_combat(scenario: String) -> void:
 	combat = COMBAT_SCENE.instantiate()
 	combat.set("embedded", true)
 	combat.set("scenario", scenario)
+	combat.set("character", character)
+	combat.set("vehicle", vehicle)
 	combat.set("start_hp", player_hp)
 	add_child(combat)
 	move_child(combat, fade.get_index())

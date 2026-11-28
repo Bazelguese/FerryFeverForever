@@ -43,6 +43,120 @@
 - **Vita unica**: è la somma della vita del lavoratore e di quella del carretto.
 - Si parte con **una sola corporazione**. Se aggiungerne altre lo si valuta dopo, in base al valore aggiunto rispetto all'impegno.
 
+Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, così come "mezzo" e "carretto".
+
+**Chi porta cosa**
+- **La corporazione dà il tema.** I suoi personaggi e i suoi mezzi lo declinano in modi diversi.
+- **Il personaggio ha uno stile di gioco suo**, che non dipende dalla velocità (esempi: pistole da caricare, magia occulta, tank fisico, evocatore).
+- **Il mezzo fa la sua cosa usando la velocità**, e ogni mezzo la trasforma in qualcosa di diverso (esempi: scudo, danni).
+- **Lo stile di gioco finale nasce dalla coppia**: lo stesso personaggio cambia mestiere a seconda del mezzo.
+
+**Protagonista e supporto**
+- **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
+- **Sul mezzo (in corsa)**: il mezzo è il protagonista; il personaggio è a bordo e lo aiuta.
+
+**Oggetto di partenza**
+- Il personaggio e il mezzo hanno **ciascuno un proprio oggetto di partenza**, come la reliquia iniziale degli eroi di Slay the Spire.
+
+**Meta progressione**
+- Una parte riguarda il personaggio, una parte il mezzo. I contenuti sono da definire.
+
+### 4.1 Prima corporazione: Absolute Treasure Corp.
+
+Nomi introdotti da Davide come esempio e usati come base di lavoro. Tema: rottami e rifiuti.
+
+| | Nome | Stile |
+|---|---|---|
+| Personaggio | **Junkiddo** | Agile: gioca tante carte e le consuma |
+| Personaggio | **Junking** | Evocatore: evoca creature fatte di spazzatura |
+| Mezzo | **ATSniffer42b** | Genera scudo usando la velocità |
+| Mezzo | **TurboDiesel69** | Genera danni usando la velocità |
+
+Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 potenzia anche i danni delle creature evocate.
+
+**Mazzo di partenza di una coppia**: ogni personaggio e ogni mezzo porta sempre le sue 6 carte da scontro, qualunque sia il compagno. Il mazzo di partenza è la somma delle due metà (12 carte). Vale anche per le coppie incrociate: Junkiddo + TurboDiesel69 e Junking + ATSniffer42b.
+
+Le carte e gli oggetti di ciascuno sono in §4.2 e §4.3.
+
+### 4.2 Coppia di partenza: Junkiddo + ATSniffer42b
+
+**Oggetti di partenza**
+- **Junkiddo**: ogni volta che consuma una carta, un'altra carta costa 1 in meno (minimo 0).
+- **ATSniffer42b**: ogni volta che perdi velocità, per qualunque motivo (carte proprie o colpi nemici), ottieni il doppio in scudo.
+
+**Carte dell'ATSniffer42b** (ogni faccia ha il suo nome)
+
+| In corsa | Effetto | A piedi | Effetto |
+|---|---|---|---|
+| **Frenata** | Perdi velocità, ottieni scudo | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Carica euforica** | Perdi velocità, trasformi scudo in danno | **Paraurti rimovibile** | Trasformi scudo in danno (meno) |
+| **Slancio in curva** | Scudo pari alla velocità, senza consumarla | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Spinta frenetica** | Aumenti velocità, peschi | **Abbaglianti** | Danno (poco) a tutti i nemici |
+
+**Carte di Junkiddo**
+
+| Carta | In corsa | A piedi |
+|---|---|---|
+| **Iniezione** | Aumenta la velocità, infligge poco danno | Si consuma (nessun altro effetto: è voluto) |
+| **Vandalismo** | Diminuisce la velocità, infligge danno | Si consuma, infligge molto danno |
+| **Rifiuto affidabile** | Si consuma, ottieni velocità | Infligge danno |
+| **Estasi** | Si consuma, ottieni velocità | Infligge danno per ogni carta consumata |
+
+I doppioni (due "Portellone corazzato"; Rifiuto affidabile ed Estasi uguali in corsa) sono voluti.
+
+**Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
+
+| Junkiddo | Copie | ATSniffer42b | Copie |
+|---|---|---|---|
+| Iniezione | 2 | Frenata / Portellone corazzato | 2 |
+| Rifiuto affidabile | 2 | Spinta frenetica / Abbaglianti | 2 |
+| Vandalismo | 1 | Slancio in curva / Portellone corazzato | 1 |
+| Estasi | 1 | Carica euforica / Paraurti rimovibile | 1 |
+
+Costi in energia e valori numerici delle carte non sono ancora decisi.
+
+### 4.3 Seconda coppia: Junking + TurboDiesel69
+
+**Le evocazioni di Junking**
+- Ogni carta di evocazione è **una creatura sola che cambia forma**: a piedi è una creatura in campo, in corsa è un pezzo montato sul mezzo. La coppia creatura/pezzo è fissa.
+- **A piedi**: la creatura resta in campo, ha una sua vita e i nemici possono colpirla. Non ha durata: resta finché non viene distrutta. Fa il suo effetto da sola a ogni turno.
+- **In corsa**: il pezzo resta montato e lavora da solo a ogni turno. I nemici non possono romperlo, ma ha un numero di **cariche**: ogni attivazione ne consuma una, e a cariche finite si smonta.
+- C'è un **numero massimo** di creature in campo e di pezzi montati (valore da decidere).
+
+**Oggetti di partenza** (anche gli oggetti possono avere due facce)
+- **Junking, in corsa**: una volta per turno puoi spendere energia per attivare una tua evocazione, consumando una sua carica.
+- **Junking, a piedi**: 50% di probabilità che un attacco mortale venga parato da un'evocazione, che muore all'istante. Non può attivarsi più di 2 volte di fila.
+- **TurboDiesel69**: ogni volta che una carta di questo mezzo infligge danno oltre lo scudo avversario, ottieni 1 velocità.
+
+**Carte di Junking**
+
+| Carta | A piedi (creatura) | In corsa (pezzo montato) | Cariche |
+|---|---|---|---|
+| **Rottamuccello** | Infligge danno | Ottieni scudo | 3 |
+| **Rottamefante** | Ottieni scudo | Diminuisce la velocità avversaria e la tua, danneggia lo scudo nemico | 2 |
+| **Rottamedraco** | Infligge danno a tutti i nemici | Infligge bruciatura | 3 |
+| **Rottamante** | Ottieni scudo | Infligge danno | 3 |
+
+**Carte del TurboDiesel69** (ogni faccia ha il suo nome)
+
+| In corsa | Effetto | A piedi | Effetto |
+|---|---|---|---|
+| **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Fragile a tutti i nemici |
+| **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Fragile a tutti i nemici |
+| **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
+| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Forza a te e alle creature |
+
+**Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
+
+| Junking | Copie | TurboDiesel69 | Copie |
+|---|---|---|---|
+| Rottamuccello | 2 | Sgasata nera / Rombo intimidatorio | 2 |
+| Rottamante | 2 | Schianto in derapata / Idraulica d'eccellenza | 2 |
+| Rottamefante | 1 | Accelerata appariscente / Clacson | 1 |
+| Rottamedraco | 1 | Inchiodata d'emergenza / Clacson | 1 |
+
+Fragile, Forza e Bruciatura sono descritti in §6.1. Costi e valori numerici non sono ancora decisi.
+
 ---
 
 ## 5. I due mazzi (ispirato a Shroom and Gloom)
@@ -50,6 +164,15 @@
 - **Mazzo da scontro**: usato nei combattimenti.
 - **Mazzo eventi esterni**: usato negli eventi fuori dagli scontri.
 - Negli scontri si usa **solo** il mazzo da scontro.
+- Entrambi i mazzi contengono carte sia del personaggio sia del mezzo.
+
+**Le due facce di una carta**
+- Ogni carta ha **due effetti**: uno **"in corsa"** e uno **"a piedi"**. Vale quello dello scontro in cui ci si trova.
+- Non è una regola che uno dei due sia la versione ridotta dell'altro: possono essere due effetti diversi, entrambi interessanti.
+- Le due facce possono avere nomi diversi.
+
+**Consumare**
+- Una carta consumata **non è più giocabile fino alla fine dello scontro**.
 
 ---
 
@@ -71,6 +194,36 @@
 - Alcune carte richiedono una velocità minima, altre la consumano (dal riferimento del Turbo Duel).
 - **Troppa velocità punisce**: situazioni ambientali o effetti puniscono chi va troppo veloce.
 - Alcuni **eventi o condizioni** possono far partire uno scontro con un **bonus di velocità**.
+- **Anche i nemici in corsa hanno una velocità**, e stanno alle stesse regole del giocatore. I dettagli sono da definire.
+
+### 6.1 Effetti di stato
+
+Elenco approvato da Davide. Sono modi alternativi di vincere, oltre al danno diretto. Valori e dettagli sono da definire.
+
+**Dal genere**
+
+| Effetto | Cosa fa |
+|---|---|
+| **Forza** | Aumenta i danni per tutto lo scontro |
+| **Fragile** | Il nemico subisce più danni |
+| **Fiacco** | Il nemico infligge meno danni |
+| **Bruciatura** | Danno a ogni turno, che cala col tempo |
+| **Spine** | Chi ti colpisce si fa male |
+| **Condanna** | Si accumula sul nemico; quando supera la vita che gli resta, muore |
+
+**Propri di questo gioco**
+
+| Effetto | Cosa fa |
+|---|---|
+| **Deragliamento** | Dai velocità al nemico per fargli sfondare il limite del tratto: si fa male da solo |
+| **Stallo** | Un nemico portato a velocità zero perde o indebolisce la sua azione |
+| **Slancio** | Bonus che cresce finché non perdi velocità; si azzera al primo colpo subito |
+| **Ruggine** | Si accumula sul nemico e gli mangia lo scudo a ogni turno |
+| **Ricarica** | Ridà cariche ai pezzi montati |
+| **Bersaglio** | Il nemico marcato subisce di più da creature e pezzi |
+| **Scarto** | Bonus che crescono con le carte consumate nello scontro |
+
+Già assegnati: Fragile (Clacson), Forza (Idraulica d'eccellenza), Bruciatura (Rottamedraco in corsa).
 
 ---
 
@@ -102,11 +255,15 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 ## 9. Da decidere
 
-- Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
+- Tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
-- Identità della prima corporazione, dei suoi lavoratori e dei suoi carretti.
-- Struttura della mappa e contenuti della meta progressione.
-- Se esiste un terzo elemento passivo (tipo reliquia iniziale) legato alla corporazione.
+- Costi in energia e valori numerici delle carte delle due coppie.
+- Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
+- Numero massimo di creature in campo e di pezzi montati.
+- Come i nemici scelgono chi colpire quando ci sono creature in campo.
+- Velocità dei nemici in corsa: cosa comporta nel dettaglio.
+- Carte da trovare in partita e carte da evento.
+- Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).
 - Tipi di evento e come si risolvono nel dettaglio con le carte.
 
 ---

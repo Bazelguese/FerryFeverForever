@@ -1,0 +1,337 @@
+extends RefCounted
+## Modelli di Absolute Treasure Corp.: i due personaggi e i due mezzi.
+## Costruiti a codice con gli stessi mattoni degli altri (kit.gd).
+##
+## L'aspetto è una PROPOSTA ricavata dai nomi e dagli stili di gioco: non è
+## una decisione di design. Tutti guardano verso +x.
+##
+## Un personaggio restituisce {"root", "arm"}: "arm" è il braccio che colpisce.
+## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
+## "seat" è dove sta in piedi il personaggio (dentro "body").
+
+const Kit := preload("res://scripts/kit.gd")
+const Models := preload("res://scripts/models.gd")
+
+const FORWARD := Vector3(0, 0, -PI / 2.0)
+
+
+static func character(k: Kit, parent: Node3D, id: String) -> Dictionary:
+	match id:
+		"junkiddo":
+			return junkiddo(k, parent)
+		"junking":
+			return junking(k, parent)
+	return Models.worker(k, parent)
+
+
+static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
+	match id:
+		"atsniffer42b":
+			return atsniffer42b(k, parent)
+		"turbodiesel69":
+			return turbodiesel69(k, parent)
+	var cart := Models.cart(k, parent)
+	cart["seat"] = Vector3(0.42, 1.0, 0.05)
+	return cart
+
+
+# --- Junkiddo --------------------------------------------------------------
+
+## Ragazzino magro e svelto: pentola in testa, occhialoni, felpa rossa troppo
+## grande, tanica sulla schiena con le fiale dell'iniezione, piede di porco.
+static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
+	var root := k.group(parent)
+	var g := k.group(root)
+	g.scale = Vector3.ONE * 0.82
+	for z: float in [-0.12, 0.12]:
+		# Scarponi troppo grandi, gambe sottili, ginocchiere gialle.
+		k.blob(g, [[0.0, 0.2, 0.11, 0.07, 0.0], [0.12, 0.2, 0.11, 0.07, 0.0], [0.2, 0.11, 0.1, 0.0, 0.0],
+			[0.3, 0.1, 0.09, 0.0, 0.0]], Vector3(0, 0, z), Kit.RUBBER)
+		k.blob(g, [[0.0, 0.08, 0.09, 0.0, 0.0], [0.08, 0.08, 0.09, 0.0, 0.0]], Vector3(0.2, 0.02, z), Kit.CORAL, 0.3)
+		k.blob(g, [[0.26, 0.075, 0.075, 0.0, 0.0], [0.5, 0.08, 0.08, 0.02, 0.0], [0.74, 0.1, 0.095, 0.0, 0.0]],
+			Vector3(0, 0, z), Kit.STEEL_DARK, 0.4)
+		k.blob(g, [[0.0, 0.07, 0.085, 0.0, 0.0], [0.07, 0.09, 0.1, 0.0, 0.0], [0.15, 0.07, 0.085, 0.0, 0.0]],
+			Vector3(0.07, 0.42, z), Kit.YELLOW, 0.5)
+	# Pantaloncini e cintura con le bombolette.
+	k.blob(g, [[0.66, 0.15, 0.2, 0.0, 0.0], [0.86, 0.16, 0.21, 0.0, 0.0]], Vector3.ZERO, Kit.CLOTH_DARK, 0.5)
+	k.blob(g, [[0.82, 0.17, 0.22, 0.0, 0.0], [0.89, 0.17, 0.22, 0.0, 0.0]], Vector3.ZERO, Kit.LEATHER, 0.2)
+	for i in 3:
+		k.lathe(g, [Vector2(0.04, 0.0), Vector2(0.04, 0.13), Vector2(0.02, 0.16)], Vector3(0.1 - i * 0.1, 0.7, 0.24),
+			[Kit.TEAL, Kit.YELLOW, Kit.CORAL][i], 0.2, Vector3.ZERO, 6)
+	# Felpa rossa larga, col cappuccio abbassato sulla schiena.
+	k.blob(g, [[0.84, 0.19, 0.24, 0.0, 0.0], [1.02, 0.2, 0.26, 0.01, 0.0], [1.2, 0.19, 0.27, 0.0, 0.0],
+		[1.3, 0.14, 0.2, -0.01, 0.0], [1.36, 0.08, 0.1, 0.0, 0.0]], Vector3.ZERO, Kit.CORAL, 0.5, Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
+	k.blob(g, [[0.0, 0.12, 0.19, 0.0, 0.0], [0.1, 0.16, 0.22, -0.03, 0.0], [0.2, 0.1, 0.15, -0.06, 0.0]],
+		Vector3(-0.14, 1.2, 0), Kit.CORAL.darkened(0.2), 0.5, Vector3.ZERO, 8, 0.0, Kit.RUST_DARK)
+	k.box(g, Vector3(0.03, 0.14, 0.22), Vector3(0.2, 0.98, 0), Kit.CORAL.darkened(0.25))
+	# Tanica sulla schiena, con due fiale che brillano e il tubo fino al polso.
+	k.loft(g, [[Kit.rrect(0.2, 0.34, 0.05), 0.86], [Kit.rrect(0.22, 0.36, 0.05), 1.24], [Kit.rrect(0.12, 0.2, 0.04), 1.3]],
+		Vector3(-0.3, 0, 0), Kit.YELLOW, 0.7, Vector3.ZERO, true, 0.0, Kit.RUST)
+	k.box(g, Vector3(0.03, 0.26, 0.04), Vector3(-0.41, 1.05, 0), Kit.NAVY, 0.0, Vector3(0.6, 0, 0))
+	k.box(g, Vector3(0.03, 0.26, 0.04), Vector3(-0.41, 1.05, 0), Kit.NAVY, 0.0, Vector3(-0.6, 0, 0))
+	k.cyl(g, 0.04, 0.08, Vector3(-0.3, 1.34, 0.08), Kit.CORAL)
+	for z: float in [-0.21, 0.21]:
+		k.lathe(g, [Vector2(0.045, 0.0), Vector2(0.045, 0.3), Vector2(0.02, 0.34)], Vector3(-0.3, 0.9, z), Kit.TEAL, 0.0,
+			Vector3.ZERO, 6, 0.8)
+		k.ring(g, 0.055, 0.015, Vector3(-0.3, 1.0, z), Kit.IRON, Vector3.ZERO)
+	k.glow(g, Vector3(-0.3, 1.05, 0.3), 0.7, Kit.TEAL, 0.35)
+	k.tube(g, PackedVector3Array([Vector3(-0.3, 1.24, -0.21), Vector3(-0.2, 1.36, -0.3), Vector3(0.0, 1.2, -0.36),
+		Vector3(0.1, 0.96, -0.34)]), 0.022, Vector3.ZERO, Kit.RUBBER, 0.0, 5)
+	# Bandana sul muso.
+	k.lathe(g, [Vector2(0.13, 0.0), Vector2(0.17, 0.05), Vector2(0.16, 0.12), Vector2(0.12, 0.15)], Vector3(0.02, 1.34, 0),
+		Kit.NAVY, 0.2, Vector3.ZERO, 10)
+	# Testa grande, pentola per elmetto, occhialoni accesi.
+	k.ball(g, 0.19, Vector3(0.02, 1.58, 0), Kit.SKIN)
+	k.lathe(g, [Vector2(0.21, 0.0), Vector2(0.215, 0.12), Vector2(0.2, 0.2), Vector2(0.06, 0.22)], Vector3(0, 1.64, 0),
+		Kit.STEEL, 0.7, Vector3(0, 0, 0.12), 12)
+	k.lathe(g, [Vector2(0.235, 0.0), Vector2(0.235, 0.025)], Vector3(0, 1.64, 0), Kit.STEEL_DARK, 0.5, Vector3(0, 0, 0.12), 12)
+	k.cyl(g, 0.022, 0.26, Vector3(-0.32, 1.7, 0), Kit.IRON, 0.3, Kit.X_AXIS)
+	k.ring(g, 0.198, 0.03, Vector3(0.02, 1.6, 0), Kit.LEATHER, Vector3.ZERO)
+	for z: float in [-1.0, 1.0]:
+		k.lathe(g, [Vector2(0.085, 0.0), Vector2(0.085, 0.07), Vector2(0.07, 0.08)], Vector3(0.13, 1.6, z * 0.09), Kit.IRON, 0.2,
+			FORWARD, 8)
+		k.lathe(g, [Vector2(0.065, 0.0), Vector2(0.065, 0.015)], Vector3(0.21, 1.6, z * 0.09), Kit.TEAL, 0.0, FORWARD, 8, 1.0)
+	k.glow(g, Vector3(0.3, 1.6, 0), 0.6, Kit.TEAL, 0.3)
+	# Braccio sinistro con l'iniettore al polso.
+	k.tube(g, PackedVector3Array([Vector3(0, 1.26, -0.28), Vector3(-0.02, 1.06, -0.32), Vector3(0.1, 0.9, -0.33)]),
+		[0.08, 0.075, 0.07], Vector3.ZERO, Kit.CORAL, 0.5, 7, 0.0, Kit.RUST_DARK)
+	k.lathe(g, [Vector2(0.075, 0.0), Vector2(0.075, 0.16), Vector2(0.03, 0.19), Vector2(0.008, 0.36)], Vector3(0.1, 0.92, -0.34),
+		Kit.STEEL, 0.3, Vector3(0.1, 0, -1.9), 7)
+	k.lathe(g, [Vector2(0.035, 0.0), Vector2(0.035, 0.12)], Vector3(0.1, 1.0, -0.4), Kit.TEAL, 0.0, Vector3(0.1, 0, -1.9), 6, 0.8)
+	# Braccio destro col piede di porco: ruota per colpire.
+	var arm := k.group(g, Vector3(0.02, 1.26, 0.29))
+	k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(-0.02, 0.2, 0.02), Vector3(0.0, 0.38, 0.02)]), [0.08, 0.075, 0.065],
+		Vector3.ZERO, Kit.CORAL, 0.5, 7, 0.0, Kit.RUST_DARK)
+	k.blob(arm, [[0.0, 0.065, 0.065, 0.0, 0.0], [0.08, 0.085, 0.08, 0.0, 0.0], [0.16, 0.065, 0.065, 0.0, 0.0]],
+		Vector3(0, 0.36, 0.02), Kit.RUBBER, 0.0, Vector3.ZERO, 7)
+	k.tube(arm, PackedVector3Array([Vector3(0, 0.3, 0.03), Vector3(0, 1.3, 0.03), Vector3(0.05, 1.42, 0.03), Vector3(0.18, 1.46, 0.03),
+		Vector3(0.26, 1.38, 0.03)]), [0.03, 0.03, 0.032, 0.03, 0.012], Vector3.ZERO, Kit.YELLOW, 0.6, 5)
+	k.box(arm, Vector3(0.1, 0.05, 0.03), Vector3(-0.03, 0.31, 0.03), Kit.YELLOW, 0.6)
+	return {"root": root, "arm": arm}
+
+
+# --- Junking ---------------------------------------------------------------
+
+## Il re della discarica: grosso, mantello a brandelli, pancia corazzata da un
+## bidone, uno pneumatico per spallaccio, corona di ingranaggi e scettro.
+static func junking(k: Kit, parent: Node3D) -> Dictionary:
+	var root := k.group(parent)
+	var g := k.group(root)
+	g.scale = Vector3.ONE * 1.1
+	var cape := Color("7a1f2b")
+	for z: float in [-0.18, 0.18]:
+		k.blob(g, [[0.0, 0.2, 0.13, 0.06, 0.0], [0.14, 0.2, 0.13, 0.06, 0.0], [0.2, 0.14, 0.12, 0.0, 0.0],
+			[0.34, 0.13, 0.12, 0.0, 0.0]], Vector3(0, 0, z), Kit.IRON, 0.5)
+		k.blob(g, [[0.3, 0.13, 0.13, 0.0, 0.0], [0.5, 0.15, 0.15, 0.02, 0.0], [0.8, 0.16, 0.16, 0.0, 0.0]],
+			Vector3(0, 0, z), Kit.WOOD_DARK, 0.5)
+		k.box(g, Vector3(0.06, 0.2, 0.2), Vector3(0.16, 0.48, z), Kit.STEEL_DARK, 0.6)
+	# Pancia: un bidone tagliato, con le fasce e una valvola.
+	k.lathe(g, [Vector2(0.27, 0.0), Vector2(0.33, 0.06), Vector2(0.35, 0.3), Vector2(0.33, 0.52), Vector2(0.26, 0.58)],
+		Vector3(0.02, 0.74, 0), Kit.YELLOW, 0.85, Vector3.ZERO, 12, 0.0, Kit.RUST)
+	for y: float in [0.82, 1.24]:
+		k.lathe(g, [Vector2(0.36, 0.0), Vector2(0.36, 0.05)], Vector3(0.02, y, 0), Kit.IRON, 0.4, Vector3.ZERO, 12)
+	k.ring(g, 0.09, 0.022, Vector3(0.38, 1.04, 0.0), Kit.CORAL, Kit.X_AXIS)
+	k.box(g, Vector3(0.04, 0.16, 0.03), Vector3(0.38, 1.04, 0), Kit.IRON)
+	k.box(g, Vector3(0.04, 0.03, 0.16), Vector3(0.38, 1.04, 0), Kit.IRON)
+	# Petto largo e collo di pelliccia.
+	k.blob(g, [[1.28, 0.26, 0.34, 0.0, 0.0], [1.46, 0.27, 0.38, 0.0, 0.0], [1.58, 0.2, 0.3, -0.01, 0.0], [1.64, 0.1, 0.12, 0.0, 0.0]],
+		Vector3.ZERO, Kit.LEATHER, 0.5)
+	k.lathe(g, [Vector2(0.2, 0.0), Vector2(0.3, 0.05), Vector2(0.3, 0.13), Vector2(0.18, 0.18)], Vector3(-0.02, 1.52, 0),
+		Kit.BONE, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
+	# Mantello: una falda dietro e brandelli che pendono.
+	k.loft(g, [[Kit.rrect(0.1, 0.62, 0.04, 2), 0.36], [Kit.rrect(0.1, 0.78, 0.04, 2), 0.9], [Kit.rrect(0.14, 0.66, 0.05, 2), 1.56]],
+		Vector3(-0.3, 0, 0), cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
+	for i in 5:
+		var z := -0.3 + i * 0.15
+		k.tube(g, PackedVector3Array([Vector3(-0.33, 0.5, z), Vector3(-0.38, 0.3, z + 0.02), Vector3(-0.36, 0.1 + (i % 2) * 0.1, z)]),
+			[0.07, 0.06, 0.02], Vector3.ZERO, cape, 0.5, 4, 0.0, Kit.RUST_DARK)
+	# Spallacci: uno pneumatico a sinistra, un cofano d'auto a destra.
+	k.ring(g, 0.24, 0.1, Vector3(0.0, 1.56, -0.4), Kit.RUBBER, Vector3(0.5, 0, 0), 0.0, 0.3)
+	k.lathe(g, [Vector2(0.1, -0.04), Vector2(0.13, 0.0), Vector2(0.1, 0.04)], Vector3(0.0, 1.56, -0.4), Kit.STEEL, 0.5, Vector3(0.5, 0, 0), 8)
+	k.loft(g, [[Kit.rrect(0.36, 0.3, 0.06, 2), 0.0], [Kit.rrect(0.42, 0.34, 0.08, 2), 0.05], [Kit.rrect(0.3, 0.26, 0.08, 2), 0.1]],
+		Vector3(0.0, 1.54, 0.4), Kit.CORAL, 0.8, Vector3(-0.5, 0, 0), true, 0.0, Kit.RUST_DARK)
+	# Testa: barba incolta, occhi accesi sotto la corona.
+	k.ball(g, 0.2, Vector3(0.04, 1.84, 0), Kit.SKIN)
+	k.blob(g, [[0.0, 0.05, 0.08, 0.0, 0.0], [0.14, 0.17, 0.2, 0.0, 0.0], [0.3, 0.19, 0.21, -0.02, 0.0], [0.38, 0.12, 0.14, -0.03, 0.0]],
+		Vector3(0.1, 1.5, 0), Kit.CREAM, 0.5, Vector3(0, 0, -0.25), 9, 0.0, Kit.ROCK)
+	for z: float in [-0.08, 0.08]:
+		k.box(g, Vector3(0.03, 0.035, 0.06), Vector3(0.22, 1.88, z), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
+	k.box(g, Vector3(0.06, 0.05, 0.3), Vector3(0.2, 1.94, 0), Kit.IRON)
+	# Corona: un ingranaggio d'oro con le punte fatte di forchette e cristalli.
+	k.extrude(g, Kit.gear_outline(0.25, 9, 0.05), 0.1, Vector3(0.02, 2.02, 0), Kit.GOLD, 0.5)
+	k.lathe(g, [Vector2(0.19, 0.0), Vector2(0.19, 0.03)], Vector3(0.02, 2.07, 0), Kit.SKIN.darkened(0.3), 0.0, Vector3.ZERO, 10)
+	for i in 6:
+		var a := i * TAU / 6.0
+		var at := Vector3(0.02 + cos(a) * 0.2, 2.07, sin(a) * 0.2)
+		if i % 2 == 0:
+			k.crystal(g, 0.045, 0.24, at + Vector3(0, 0.1, 0), Vector3(sin(a) * 0.2, 0, -cos(a) * 0.2))
+		else:
+			k.box(g, Vector3(0.03, 0.2, 0.03), at + Vector3(0, 0.1, 0), Kit.GOLD, 0.4, Vector3(sin(a) * 0.25, 0, -cos(a) * 0.25))
+	k.glow(g, Vector3(0.1, 2.2, 0.2), 0.9, Kit.TEAL, 0.25)
+	# Braccio sinistro lungo il fianco, guanto di ferro.
+	k.tube(g, PackedVector3Array([Vector3(0, 1.48, -0.4), Vector3(-0.02, 1.2, -0.46), Vector3(0.08, 0.96, -0.44)]),
+		[0.12, 0.11, 0.1], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
+	k.blob(g, [[0.0, 0.1, 0.1, 0.0, 0.0], [0.1, 0.12, 0.12, 0.0, 0.0], [0.2, 0.08, 0.08, 0.0, 0.0]], Vector3(0.07, 0.98, -0.44),
+		Kit.IRON, 0.4, Vector3(0, 0, -2.4), 7)
+	# Braccio destro con lo scettro: un tubo con un ingranaggio e un cristallo.
+	var arm := k.group(g, Vector3(0.02, 1.48, 0.4))
+	k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(-0.02, 0.24, 0.02), Vector3(0.0, 0.46, 0.02)]), [0.12, 0.11, 0.1],
+		Vector3.ZERO, Kit.LEATHER, 0.5, 7)
+	k.blob(arm, [[0.0, 0.1, 0.1, 0.0, 0.0], [0.1, 0.12, 0.12, 0.0, 0.0], [0.2, 0.09, 0.09, 0.0, 0.0]], Vector3(0, 0.44, 0.02),
+		Kit.IRON, 0.4, Vector3.ZERO, 7)
+	k.lathe(arm, [Vector2(0.04, 0.0), Vector2(0.035, 0.6), Vector2(0.04, 1.2), Vector2(0.07, 1.26)], Vector3(0, 0.1, 0.03),
+		Kit.IRON, 0.5, Vector3.ZERO, 6)
+	for y: float in [0.5, 0.58]:
+		k.ring(arm, 0.055, 0.016, Vector3(0, y, 0.03), Kit.GOLD, Vector3.ZERO)
+	k.extrude(arm, Kit.gear_outline(0.22, 8, 0.06), 0.07, Vector3(0, 1.5, 0.03), Kit.GOLD, 0.6, Kit.Z_AXIS)
+	k.crystal(arm, 0.09, 0.3, Vector3(0, 1.5, 0.03), Kit.Z_AXIS)
+	k.glow(arm, Vector3(0, 1.5, 0.2), 0.9, Kit.TEAL, 0.35)
+	return {"root": root, "arm": arm}
+
+
+# --- ATSniffer42b ----------------------------------------------------------
+
+## Carro corazzato col muso lungo: annusa i tesori e si chiude a riccio.
+## Scafo d'acciaio a piastre, proboscide a segmenti, portellone, abbaglianti.
+static func atsniffer42b(k: Kit, parent: Node3D) -> Dictionary:
+	var root := k.group(parent)
+	var wheels := Models.wheel_set(k, root, [-0.72, 0.72], 0.3)
+	var b := k.group(root)
+	var hull := Color("4a66a8")
+	for z: float in [-0.44, 0.44]:
+		k.loft(b, [[Kit.rrect(2.6, 0.16, 0.04, 2), 0.66], [Kit.rrect(2.6, 0.16, 0.04, 2), 0.8]], Vector3(0, 0, z), Kit.IRON, 0.4)
+	# Scafo: basso e largo, con la torretta aperta dove sta il personaggio.
+	k.loft(b, [[Kit.rrect(2.3, 1.1, 0.14), 0.8], [Kit.rrect(2.5, 1.36, 0.18), 1.02], [Kit.rrect(2.5, 1.36, 0.18), 1.4],
+		[Kit.rrect(2.1, 1.1, 0.16), 1.66]], Vector3(-0.1, 0, 0), hull, 0.6, Vector3.ZERO, true, 0.0, Kit.RUST_DARK)
+	k.loft(b, [[Kit.rrect(1.0, 0.9, 0.2), 1.6], [Kit.rrect(1.06, 0.96, 0.22), 1.9], [Kit.rrect(1.1, 1.0, 0.22), 1.94],
+		[Kit.rrect(0.9, 0.8, 0.18), 1.94]], Vector3(-0.5, 0, 0), Kit.STEEL_DARK, 0.5, Vector3.ZERO, true, 0.0, Kit.RUST_DARK, true, false)
+	k.loft(b, [[Kit.rrect(0.86, 0.76, 0.16), 1.5], [Kit.rrect(0.9, 0.8, 0.18), 1.94]], Vector3(-0.5, 0, 0), Color("1a1c30"), 0.2,
+		Vector3.ZERO, true, 0.0, Kit.NAVY, true, false)
+	Models.rivets(k, b, Kit.rrect(1.14, 1.04, 0.22, 6), 1.9, 2, Kit.CREAM)
+	Models.rivets(k, b, Kit.rrect(2.54, 1.4, 0.18, 6), 1.36, 2, Kit.CREAM)
+	# Grembiuli corazzati sulle ruote, a strisce di pericolo.
+	for z: float in [-1.0, 1.0]:
+		k.box(b, Vector3(2.2, 0.36, 0.06), Vector3(-0.1, 0.72, z * 0.68), Kit.STEEL_DARK, 0.6, Vector3(z * 0.12, 0, 0), 0.0, Kit.RUST_DARK)
+		for i in 5:
+			k.box(b, Vector3(0.16, 0.34, 0.02), Vector3(-0.9 + i * 0.4, 0.72, z * 0.72), Kit.YELLOW, 0.5, Vector3(z * 0.12, 0, 0.5))
+	# Portellone corazzato sul fianco, con il volantino.
+	k.loft(b, [[Kit.rrect(0.7, 0.5, 0.1), 0.0], [Kit.rrect(0.7, 0.5, 0.1), 0.07]], Vector3(-0.5, 1.2, 0.68), Kit.YELLOW, 0.7,
+		Kit.Z_AXIS, true, 0.0, Kit.RUST)
+	k.ring(b, 0.14, 0.03, Vector3(-0.5, 1.2, 0.78), Kit.IRON, Kit.Z_AXIS, 0.0, 0.3)
+	for a in 3:
+		k.box(b, Vector3(0.26, 0.03, 0.03), Vector3(-0.5, 1.2, 0.78), Kit.IRON, 0.0, Vector3(0, 0, a * PI / 3.0))
+	for x: float in [-0.9, -0.1]:
+		k.box(b, Vector3(0.06, 0.2, 0.08), Vector3(x, 1.2, 0.7), Kit.IRON, 0.3)
+	# Matricola 42b.
+	k.box(b, Vector3(0.46, 0.2, 0.03), Vector3(0.5, 1.2, 0.69), Kit.CREAM, 0.4)
+	for mark: Array in [[0.36, 0.16], [0.46, 0.1], [0.58, 0.16], [0.66, 0.08]]:
+		k.box(b, Vector3(0.05, mark[1], 0.03), Vector3(mark[0], 1.2, 0.7), Kit.NAVY)
+	# Il muso: una proboscide a segmenti che si assottiglia, con le narici.
+	var snout := k.group(b, Vector3(1.05, 1.18, 0), Vector3(0, 0, -PI / 2.0 - 0.12))
+	k.lathe(snout, [Vector2(0.44, 0.0), Vector2(0.4, 0.3), Vector2(0.3, 0.7), Vector2(0.22, 1.05), Vector2(0.2, 1.2)], Vector3.ZERO,
+		hull.lightened(0.15), 0.6, Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
+	for s in 4:
+		var y := 0.24 + s * 0.26
+		var r := lerpf(0.42, 0.24, s / 3.0)
+		k.lathe(snout, [Vector2(r, 0.0), Vector2(r + 0.03, 0.03), Vector2(r, 0.07)], Vector3(0, y, 0), Kit.IRON, 0.4, Vector3.ZERO, 10)
+	k.lathe(snout, [Vector2(0.2, 0.0), Vector2(0.27, 0.06), Vector2(0.27, 0.16), Vector2(0.18, 0.2)], Vector3(0, 1.18, 0), Kit.CORAL, 0.5,
+		Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
+	for z: float in [-0.1, 0.1]:
+		k.lathe(snout, [Vector2(0.07, 0.0), Vector2(0.07, 0.03)], Vector3(0, 1.37, z), Kit.NAVY, 0.0, Vector3.ZERO, 8)
+	k.lathe(snout, [Vector2(0.04, 0.0), Vector2(0.04, 0.03)], Vector3(0.12, 1.37, 0), Kit.TEAL, 0.0, Vector3.ZERO, 6, 1.0)
+	for z: float in [-1.0, 1.0]:
+		k.tube(snout, PackedVector3Array([Vector3(0, 1.2, z * 0.26), Vector3(0.1, 1.4, z * 0.4), Vector3(0.24, 1.5, z * 0.52)]),
+			0.012, Vector3.ZERO, Kit.IRON, 0.0, 4)
+	k.glow(b, Vector3(2.35, 1.1, 0.25), 0.8, Kit.TEAL, 0.35)
+	# Paraurti: una barra grossa sotto il muso, con i ganci.
+	k.box(b, Vector3(0.16, 0.24, 1.5), Vector3(1.22, 0.74, 0), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	for z: float in [-0.6, 0.6]:
+		k.lathe(b, [Vector2(0.05, 0.0), Vector2(0.05, 0.12), Vector2(0.12, 0.14), Vector2(0.12, 0.2)], Vector3(1.28, 0.74, z),
+			Kit.STEEL_DARK, 0.4, FORWARD, 8)
+	k.box(b, Vector3(0.1, 0.26, 1.2), Vector3(-1.36, 0.78, 0), Kit.RUST, 0.5, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	# Abbaglianti: due fari grandi sulla torretta.
+	for z: float in [-0.3, 0.3]:
+		k.lathe(b, [Vector2(0.07, 0.0), Vector2(0.16, 0.07), Vector2(0.17, 0.14)], Vector3(0.02, 1.84, z), Kit.IRON, 0.3, FORWARD, 10)
+		k.lathe(b, [Vector2(0.14, 0.0), Vector2(0.14, 0.02)], Vector3(0.16, 1.84, z), Kit.CREAM, 0.0, FORWARD, 10, 1.0)
+		k.box(b, Vector3(0.05, 0.18, 0.05), Vector3(0.04, 1.72, z), Kit.IRON)
+	k.glow(b, Vector3(0.4, 1.84, 0.3), 1.5, Kit.LAMP, 0.4)
+	k.light(b, Vector3(0.6, 1.9, 0.5), Kit.LAMP, 4.0, 5.0)
+	# Antenna a parabola: è con quella che fiuta.
+	k.cyl(b, 0.025, 0.7, Vector3(-1.15, 2.0, -0.3), Kit.IRON, 0.3)
+	k.lathe(b, [Vector2(0.02, 0.0), Vector2(0.2, 0.05), Vector2(0.26, 0.14)], Vector3(-1.15, 2.36, -0.3), Kit.STEEL, 0.5,
+		Vector3(0, 0.5, -1.0), 10)
+	k.ball(b, 0.04, Vector3(-0.99, 2.47, -0.36), Kit.TEAL, 0.0, 1.0)
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 0.86, 0.0)}
+
+
+# --- TurboDiesel69 ---------------------------------------------------------
+
+## Bolide da discarica: basso, rosso, motore scoperto col compressore, scarichi
+## a canna d'organo che sputano fuoco, alettone e il numero 69.
+static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
+	var root := k.group(parent)
+	var wheels := Models.wheel_set(k, root, [0.86], 0.26)
+	wheels.append_array(Models.wheel_set(k, root, [-0.74], 0.36))
+	var b := k.group(root)
+	var red := Kit.CORAL
+	for z: float in [-0.42, 0.42]:
+		k.loft(b, [[Kit.rrect(2.7, 0.14, 0.04, 2), 0.62], [Kit.rrect(2.7, 0.14, 0.04, 2), 0.76]], Vector3(0.05, 0, z), Kit.IRON, 0.4)
+	# Vasca: bassa davanti, alta dietro, col bordo arrotolato.
+	k.blob(b, [[0.74, 1.3, 0.52, 0.0, 0.0], [1.0, 1.36, 0.6, -0.02, 0.0], [1.22, 1.0, 0.58, -0.36, 0.0], [1.5, 0.74, 0.54, -0.6, 0.0],
+		[1.56, 0.7, 0.5, -0.62, 0.0]], Vector3.ZERO, red, 0.7, Vector3.ZERO, 14, 0.0, Kit.RUST_DARK)
+	k.blob(b, [[1.1, 0.56, 0.4, -0.62, 0.0], [1.57, 0.6, 0.42, -0.62, 0.0]], Vector3.ZERO, Color("2a1410"), 0.3, Vector3.ZERO, 12, 0.0, Kit.NAVY)
+	# Fiamme dipinte sui fianchi e il numero.
+	for z: float in [-1.0, 1.0]:
+		for i in 4:
+			k.box(b, Vector3(0.5 - i * 0.08, 0.07, 0.02), Vector3(0.7 - i * 0.26, 0.86 + i * 0.07, z * (0.56 + i * 0.012)), Kit.YELLOW, 0.3,
+				Vector3(0, z * -0.12, 0.12))
+		k.cyl(b, 0.2, 0.03, Vector3(-0.66, 1.2, z * 0.59), Kit.CREAM, 0.4, Kit.Z_AXIS, -1.0, 12)
+		for mark: Array in [[-0.74, 0.2], [-0.58, 0.2]]:
+			k.box(b, Vector3(0.06, mark[1], 0.03), Vector3(mark[0], 1.2, z * 0.61), Kit.NAVY)
+	# Motore scoperto: blocco, testate, compressore e presa d'aria.
+	k.box(b, Vector3(0.8, 0.34, 0.5), Vector3(0.62, 1.2, 0), Kit.IRON, 0.5)
+	for z: float in [-1.0, 1.0]:
+		k.box(b, Vector3(0.74, 0.16, 0.2), Vector3(0.62, 1.36, z * 0.22), Kit.STEEL_DARK, 0.5, Vector3(z * 0.5, 0, 0))
+		for i in 4:
+			k.cyl(b, 0.04, 0.06, Vector3(0.36 + i * 0.17, 1.46, z * 0.26), Kit.CREAM, 0.2, Vector3(z * 0.5, 0, 0))
+	k.loft(b, [[Kit.rrect(0.6, 0.3, 0.06), 1.36], [Kit.rrect(0.66, 0.34, 0.08), 1.62]], Vector3(0.62, 0, 0), Kit.STEEL, 0.5)
+	for i in 5:
+		k.box(b, Vector3(0.03, 0.2, 0.36), Vector3(0.4 + i * 0.11, 1.5, 0), Kit.IRON)
+	k.lathe(b, [Vector2(0.1, 0.0), Vector2(0.12, 0.1), Vector2(0.2, 0.24), Vector2(0.22, 0.3)], Vector3(0.62, 1.62, 0), Kit.YELLOW, 0.6,
+		Vector3(0, 0, -0.5), 10)
+	k.lathe(b, [Vector2(0.18, 0.0), Vector2(0.18, 0.02)], Vector3(0.75, 1.86, 0), Kit.NAVY, 0.0, Vector3(0, 0, -0.5), 10)
+	# Turbina a chiocciola sul fianco.
+	k.lathe(b, [Vector2(0.1, -0.08), Vector2(0.2, -0.05), Vector2(0.2, 0.05), Vector2(0.1, 0.08)], Vector3(0.2, 1.2, 0.5), Kit.STEEL, 0.6,
+		Kit.Z_AXIS, 10)
+	k.lathe(b, [Vector2(0.09, 0.0), Vector2(0.09, 0.04)], Vector3(0.2, 1.2, 0.58), Kit.LAMP, 0.0, Kit.Z_AXIS, 8, 0.7)
+	k.tube(b, PackedVector3Array([Vector3(0.2, 1.38, 0.5), Vector3(0.3, 1.56, 0.4), Vector3(0.5, 1.6, 0.24)]), 0.06, Vector3.ZERO,
+		Kit.STEEL_DARK, 0.4, 6)
+	# Scarichi a canna d'organo: salgono dai lati e brillano in cima.
+	for z: float in [-1.0, 1.0]:
+		for i in 3:
+			var x := 0.9 - i * 0.24
+			var top := 1.86 + i * 0.16
+			k.tube(b, PackedVector3Array([Vector3(x, 1.3, z * 0.3), Vector3(x - 0.02, 1.34, z * 0.52), Vector3(x - 0.1, 1.5, z * 0.66),
+				Vector3(x - 0.22, top, z * 0.7)]), [0.05, 0.055, 0.06, 0.07], Vector3.ZERO, Kit.STEEL, 0.7, 6)
+			k.ball(b, 0.05, Vector3(x - 0.23, top + 0.02, z * 0.7), Kit.LAMP, 0.0, 1.0)
+		k.glow(b, Vector3(0.4, 2.1, z * 0.7), 1.1, Kit.LAMP, 0.4)
+	k.light(b, Vector3(0.4, 2.2, 0.7), Kit.LAMP, 3.5, 4.0)
+	# Rostro davanti: un cuneo d'acciaio.
+	k.extrude(b, PackedVector2Array([Vector2(0.0, -0.6), Vector2(0.5, 0.0), Vector2(0.0, 0.6)]), 0.3, Vector3(1.3, 0.72, 0), Kit.STEEL, 0.7)
+	k.box(b, Vector3(0.1, 0.34, 1.24), Vector3(1.28, 0.72, 0), Kit.YELLOW, 0.6)
+	# Faro singolo, basso.
+	k.lathe(b, [Vector2(0.06, 0.0), Vector2(0.13, 0.06), Vector2(0.14, 0.11)], Vector3(1.2, 1.06, 0), Kit.IRON, 0.3, FORWARD, 10)
+	k.lathe(b, [Vector2(0.11, 0.0), Vector2(0.11, 0.02)], Vector3(1.31, 1.06, 0), Kit.CREAM, 0.0, FORWARD, 10, 1.0)
+	# Alettone e roll-bar dietro.
+	for z: float in [-0.4, 0.4]:
+		k.box(b, Vector3(0.06, 0.6, 0.06), Vector3(-1.2, 1.8, z), Kit.IRON, 0.3, Vector3(0, 0, 0.15))
+	k.box(b, Vector3(0.5, 0.06, 1.3), Vector3(-1.26, 2.1, 0), Kit.NAVY, 0.3, Vector3(0, 0, 0.12))
+	for z: float in [-0.66, 0.66]:
+		k.box(b, Vector3(0.56, 0.26, 0.04), Vector3(-1.26, 2.16, z), red, 0.6, Vector3(0, 0, 0.12), 0.0, Kit.RUST_DARK)
+	k.tube(b, Models.arc(Vector3(-0.2, 1.5, -0.5), Vector3(-0.2, 1.5, 0.5), Vector3(0, 0.9, 0), 8), 0.04, Vector3.ZERO, Kit.IRON, 0.3, 5)
+	# Serbatoio del gasolio in coda.
+	k.lathe(b, [Vector2(0.1, -0.5), Vector2(0.2, -0.44), Vector2(0.2, 0.44), Vector2(0.1, 0.5)], Vector3(-1.3, 1.1, 0), Kit.YELLOW, 0.8,
+		Kit.Z_AXIS, 10, 0.0, Kit.RUST)
+	for z: float in [-0.26, 0.26]:
+		k.ring(b, 0.21, 0.025, Vector3(-1.3, 1.1, z), Kit.IRON, Kit.Z_AXIS)
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0)}

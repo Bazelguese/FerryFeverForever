@@ -69,6 +69,22 @@ static func width(font: Font, value: String, font_size: int) -> float:
 	return font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
+## Spezza un testo in righe che stanno nella larghezza data.
+static func wrap(font: Font, value: String, font_size: int, max_width: float) -> Array[String]:
+	var lines: Array[String] = []
+	var line := ""
+	for word in value.split(" "):
+		var attempt := word if line == "" else line + " " + word
+		if width(font, attempt, font_size) > max_width and line != "":
+			lines.append(line)
+			line = word
+		else:
+			line = attempt
+	if line != "":
+		lines.append(line)
+	return lines
+
+
 ## Disegna una piccola icona da una mappa di caratteri: un quadrato per lettera.
 static func pixel_icon(ci: CanvasItem, rows: Array, top_left: Vector2, cell: float, colors: Dictionary) -> void:
 	for y in rows.size():

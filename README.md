@@ -9,7 +9,20 @@ Video: `anteprima/anteprima.mp4`
 Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
-Il gioco parte dalla **mappa**: lo spaccato del pianeta, con la rete di binari
+Ogni discesa comincia dalla **scelta della squadra**: corporazione, personaggio
+e mezzo, mostrati in 3D su una pedana, con i loro oggetti di partenza. Il mazzo
+che ne risulta si apre con "Vedi il mazzo"; passando sopra una carta si leggono
+entrambe le sue facce.
+
+![Scelta della squadra](anteprima/menu-squadra.png)
+
+![Il mazzo di partenza](anteprima/menu-mazzo.png)
+
+![Junking in corsa, con i pezzi montati](anteprima/junking-in-corsa.png)
+
+![Junking a piedi, con le creature](anteprima/junking-a-piedi.png)
+
+Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
 arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
 Eventi e soste per ora sono segnaposto.
@@ -52,9 +65,14 @@ Aspetto di personaggi e ambienti: proposte, non decisioni.
 
 | File | Contenuto |
 |---|---|
-| `scripts/config.gd` | Tutti i numeri (vita, energia, velocità, tratti, nemico). **Segnaposto, non decisioni.** |
-| `scripts/card_db.gd` | Le 12 carte segnaposto e il mazzo di partenza |
+| `scripts/config.gd` | Tutti i numeri (energia, velocità, tratti, nemico, oggetti). **Segnaposto, non decisioni.** |
+| `scripts/roster.gd` | Corporazioni, personaggi, mezzi, oggetti di partenza e mazzi |
+| `scripts/card_db.gd` | Le 16 carte a due facce (in corsa / a piedi) |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
+| `scripts/select_menu.gd` | Menu di scelta della squadra |
+| `scripts/showcase3d.gd` | La vetrina 3D del menu: un personaggio o un mezzo sulla pedana |
+| `scripts/models_atc.gd` | Modelli di Absolute Treasure Corp.: Junkiddo, Junking, ATSniffer42b, TurboDiesel69 |
+| `scripts/info_box.gd` | Riquadro che descrive carte, oggetti ed evocazioni sotto il puntatore |
 | `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |
 | `scripts/map_data.gd` | La rete di binari e i tipi di nodo (segnaposto) |
 | `scripts/map_screen.gd`, `map_section.gd` | La mappa giocabile e il suo disegno |
@@ -84,3 +102,33 @@ Prove da riga di comando:
 - Limite del tratto: ogni turno è un tratto di binario, quello attuale e il
   prossimo sono visibili. A fine turno, 3 danni per ogni punto di velocità sopra
   il limite; il blocco non li ferma.
+- Squadra (`DESIGN.md` §4): un personaggio e un mezzo, 6 carte a testa, un
+  oggetto di partenza a testa. Le quattro coppie di Absolute Treasure Corp.
+  sono tutte giocabili.
+- Carte a due facce: la stessa carta ha un effetto in corsa e uno a piedi.
+- Consumare: la carta è fuori gioco fino a fine scontro.
+- Evocazioni di Junking: a piedi creature con una loro vita, che i nemici
+  possono colpire; in corsa pezzi montati con un numero di cariche. Agiscono da
+  sole a fine turno.
+- Effetti di stato: Fragile, Forza, Bruciatura.
+- Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
+  il limite del tratto.
+
+## Cosa è segnaposto
+
+Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
+provvisorio e serve solo a far girare il prototipo:
+
+- costi in energia, danni, scudo, vita, cariche;
+- numero massimo di evocazioni (3);
+- come il nemico sceglie se colpire una creatura (a caso, una volta su due, e
+  il bersaglio si vede nell'intenzione);
+- la carta di un'evocazione resta con lei e torna negli scarti quando lascia
+  il campo;
+- l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
+  fine scontro;
+- la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
+- "a tutti i nemici": per ora il nemico è uno solo;
+- creature e pezzi sono targhe a schermo, non hanno ancora un modello;
+- l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
+  nomi e dagli stili di gioco.

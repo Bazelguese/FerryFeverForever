@@ -14,6 +14,16 @@ var disabled := false:
 	set(value):
 		disabled = value
 		queue_redraw()
+## Targa scura: una scelta non attiva, oppure un'informazione che non si preme.
+var muted := false:
+	set(value):
+		muted = value
+		queue_redraw()
+## Colore della targa quando è attiva.
+var fill_color := UI.YELLOW:
+	set(value):
+		fill_color = value
+		queue_redraw()
 ## UI.SMALL oppure UI.MEDIUM.
 var font_size := UI.MEDIUM
 var _hover := false
@@ -51,12 +61,20 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
-	var fill := UI.YELLOW
-	if disabled:
+	var fill := fill_color
+	var ink := UI.NAVY
+	var border := UI.NAVY
+	if muted:
 		fill = UI.PANEL
-	elif _hover:
+		ink = UI.CREAM
+		border = UI.STEEL_DARK
+	if disabled and not muted:
+		fill = UI.PANEL
+		ink = UI.STEEL_DARK
+	elif _hover and not disabled:
 		fill = UI.CREAM
+		ink = UI.NAVY
 	var offset := Vector2(1, 1) if _down else Vector2.ZERO
-	UI.plate(self, Rect2(rect.position + offset, rect.size), fill, UI.NAVY, 1.0, not _down)
+	UI.plate(self, Rect2(rect.position + offset, rect.size), fill, border, 1.0, not _down)
 	var font := UI.small() if font_size == UI.SMALL else UI.medium()
-	UI.text(self, font, Rect2(offset, size - Vector2(0, 1)), text, font_size, UI.STEEL_DARK if disabled else UI.NAVY)
+	UI.text(self, font, Rect2(offset, size - Vector2(0, 1)), text, font_size, ink)
