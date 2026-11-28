@@ -7,6 +7,7 @@ const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
 const Stage3D := preload("res://scripts/stage3d.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
+const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
@@ -84,6 +85,7 @@ func _build() -> void:
 	screen.position = -Stage3D.MARGIN
 	var post := ShaderMaterial.new()
 	post.shader = POST
+	Palette.apply(post)
 	screen.material = post
 	add_child(screen)
 
@@ -240,6 +242,7 @@ func _process(delta: float) -> void:
 	# L'immagine della scena segue la frazione di pixel che la telecamera,
 	# muovendosi a scatti, non può rappresentare.
 	screen.position = -Stage3D.MARGIN + stage.pixel_offset
+	(screen.material as ShaderMaterial).set_shader_parameter("cell", stage.snap_cell)
 	hud.cart_anchor = cart_anchor()
 	hud.enemy_anchor = enemy_anchor()
 

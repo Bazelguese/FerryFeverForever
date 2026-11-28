@@ -120,6 +120,9 @@ stessa griglia: un pixel ha la stessa misura ovunque.
 - La telecamera non ha prospettiva e si sposta a scatti di un pixel esatto;
   la frazione che manca viene restituita spostando l'immagine già resa. Così i
   pixel non "strisciano" e il movimento resta fluido.
+- La scena dello scontro usa una tavolozza fissa di 40 colori, elencata in
+  `scripts/palette.gd`: dove una sfumatura cade fra due colori, i due si
+  alternano a scacchiera.
 - Due caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
   esatto sulla griglia (vedi `scripts/ui.gd`).
 

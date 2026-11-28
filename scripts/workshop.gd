@@ -21,6 +21,7 @@ const Config := preload("res://scripts/config.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
 const UI := preload("res://scripts/ui.gd")
+const Palette := preload("res://scripts/palette.gd")
 
 signal closed
 ## Chiede a chi gestisce il gioco di provare uno scontro con questa scenografia.
@@ -127,6 +128,7 @@ func _ready() -> void:
 	_screen.position = -Stage3D.MARGIN
 	var post := ShaderMaterial.new()
 	post.shader = POST
+	Palette.apply(post)
 	_screen.material = post
 	add_child(_screen)
 
@@ -161,6 +163,7 @@ func _layer() -> Control:
 
 func _process(delta: float) -> void:
 	_screen.position = -Stage3D.MARGIN + stage.pixel_offset
+	(_screen.material as ShaderMaterial).set_shader_parameter("cell", stage.snap_cell)
 	stage.view_shift = Vector2.ZERO if _panel_hidden else Vector2(-PANEL.size.x / 2.0, BAR_H / 2.0)
 	for slider: Widgets.NumberRow in _sliders:
 		if not slider.dragging and slider.getter.is_valid():

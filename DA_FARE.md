@@ -39,8 +39,8 @@ Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioc
 1. FATTO — Griglia unica per scena, scritte, carte e mappa.
 2. FATTO — Contorno ricavato dalla forma invece che dal colore.
 3. FATTO — Telecamera senza prospettiva, agganciata alla griglia, con compensazione della frazione di pixel: i pixel non strisciano più e il movimento resta fluido.
-4. Tavolozza vera con retinatura, al posto della riduzione dei livelli per canale.
-5. Rifinitura: luci, aloni, particelle.
+4. FATTO — Tavolozza di 40 colori (`scripts/palette.gd`) con retinatura ordinata, ancorata al mondo. Vale per scontri, vetrina del menu e mappa. Da rivedere insieme: i colori scelti e quanta retinatura.
+5. FATTO in prima versione — Luce calda sul mezzo del giocatore, lampo di luce e schegge sui colpi, lampada che tremola, scintille legate alla velocità, fumo che si dissolve. Non toccati: gli aloni (restano a cerchi retinati) e il pulviscolo.
 
 Altri punti aperti:
 

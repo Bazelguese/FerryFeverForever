@@ -67,6 +67,7 @@ var edit_pitch := 0.42
 var view_shift := Vector2.ZERO
 
 var _env: Environment
+var _cart_light: OmniLight3D
 var _sun: DirectionalLight3D
 var _ground_decor: Node3D
 var _foot_decor: Node3D
@@ -87,6 +88,8 @@ var shake := 0.0
 ## Di quanto va spostata l'immagine resa, in pixel della griglia, perché il
 ## movimento della telecamera risulti fluido anche se questa si muove a scatti.
 var pixel_offset := Vector2.ZERO
+## Di quanti pixel interi si è spostata la telecamera: serve alla retinatura.
+var snap_cell := Vector2.ZERO
 
 var _loops: Array[Dictionary] = []
 var _rail: Node3D
@@ -131,6 +134,13 @@ var _bank := 0.0
 var _focus := Vector3.ZERO
 var _focus_pull := Vector3.ZERO
 var _punch := 0.0
+## Rifiniture: lampo di luce sui colpi, schegge, luci che tremolano.
+var _hit_light: OmniLight3D
+var _hit_color := Color.WHITE
+var _hit_energy := 0.0
+var _burst_enemy: CPUParticles3D
+var _burst_player: CPUParticles3D
+var _flicker: Array[Dictionary] = []
 var _closeup := 0.0
 
 
@@ -163,6 +173,9 @@ func _ready() -> void:
 	_add_outline_pass()
 	_build_rail()
 	_build_foot()
+	_hit_light = k.light(self, Vector3.ZERO, Kit.CREAM, 0.0, 6.5)
+	_burst_enemy = _burst(Kit.YELLOW, 0.17)
+	_burst_player = _burst(Kit.CORAL, 0.15)
 	set_scenario("rail")
 	_update_camera(1.0)
 
@@ -235,6 +248,7 @@ func _place_actors() -> void:
 	if _cart.is_empty() or _parked.is_empty():
 		return
 	_cart["root"].position = Vector3(cart_x, 0, 0)
+	_cart_light.position.x = cart_x + 0.5
 	_parked["root"].position = parked_pos
 	_parked["root"].rotation.y = parked_yaw
 
@@ -421,11 +435,73 @@ func play_swing() -> void:
 func play_player_hit() -> void:
 	_player_flash = 1.0
 	_punch = 1.0
+	_impact(_burst_player, player_anchor() - Vector3(0, 1.8, 0), Kit.CORAL, Vector3(-1, 1.2, 0.4))
 
 
 func play_enemy_hit() -> void:
 	_enemy_flash = 1.0
 	_punch = maxf(_punch, 0.6)
+	# Davanti al nemico, non dentro: altrimenti il suo corpo le nasconde.
+	_impact(_burst_enemy, enemy_anchor() + Vector3(-0.4, -1.9, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5))
+
+
+## Un colpo andato a segno: schegge che schizzano via e un lampo di luce
+## che per un attimo rischiara chi sta intorno.
+func _impact(burst: CPUParticles3D, where: Vector3, color: Color, away: Vector3) -> void:
+	burst.position = where
+	burst.direction = away.normalized()
+	burst.restart()
+	burst.emitting = true
+	_hit_light.position = where + Vector3(0, 0.6, 1.4)
+	_hit_color = color
+	_hit_energy = 1.0
+
+
+func _burst(color: Color, size: float) -> CPUParticles3D:
+	var p := k.particles(self, Vector3.ZERO, color, size)
+	p.emitting = false
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 22
+	p.lifetime = 0.55
+	p.spread = 55.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 6.5
+	p.gravity = Vector3(0, -14, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_curve = _life_curve(1.0, 0.5)
+	return p
+
+
+## Grandezza di una particella lungo la sua vita: parte da `start`, arriva a
+## piena misura a `peak` e poi si rimpicciolisce fino a sparire.
+func _life_curve(start: float, peak: float) -> Curve:
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, start))
+	if peak > 0.0:
+		curve.add_point(Vector2(peak, 1.0))
+	curve.add_point(Vector2(1.0, 0.0))
+	return curve
+
+
+## Una lampada che tremola: luce e alone cambiano insieme, a scatti.
+func _add_flicker(light: OmniLight3D, glow: MeshInstance3D, amount: float) -> void:
+	_flicker.append({"light": light, "glow": glow, "energy": light.light_energy,
+		"strength": glow.material_override.get_shader_parameter("strength") if glow else 0.0,
+		"amount": amount, "seed": _flicker.size() * 7.3})
+
+
+func _update_polish(delta: float) -> void:
+	_hit_energy = maxf(0.0, _hit_energy - delta * 5.0)
+	_hit_light.light_color = _hit_color
+	_hit_light.light_energy = _hit_energy * 9.0
+	for f: Dictionary in _flicker:
+		# Otto scatti al secondo, ognuno con un'intensità a caso.
+		var tick := floorf(time * 8.0) + float(f["seed"])
+		var level := 1.0 - float(f["amount"]) * fposmod(sin(tick * 12.9898) * 43758.5453, 1.0)
+		(f["light"] as OmniLight3D).light_energy = float(f["energy"]) * level
+		if f["glow"]:
+			(f["glow"] as MeshInstance3D).material_override.set_shader_parameter("strength", float(f["strength"]) * level)
 
 
 func play_lunge() -> void:
@@ -463,6 +539,7 @@ func _process(delta: float) -> void:
 	_enemy_shield.visible = enemy_block > 0 and not enemy_dead
 	_player_shield.rotate_object_local(Vector3.UP, delta * 2.0)
 	_enemy_shield.rotate_object_local(Vector3.UP, delta * 2.0)
+	_update_polish(delta)
 	_update_camera(delta)
 
 
@@ -489,6 +566,8 @@ func _process_rail(delta: float) -> void:
 	ModelsAtc.pose(_cart_worker, _swing, time)
 	ModelsAtc.animate_vehicle(_cart, time, delta)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
+	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
+	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
 	_player_shield.position = Vector3(cart_x + 1.7, 1.5, 0)
 
 	var enemy: Node3D = _drill["root"]
@@ -630,6 +709,7 @@ func _update_camera(delta: float) -> void:
 	var frac_y := y - roundf(y)
 	camera.position = wanted - right * frac_x * texel - up * frac_y * texel
 	pixel_offset = Vector2(-frac_x, frac_y)
+	snap_cell = Vector2(roundf(x), -roundf(y))
 
 
 # === Scenario sui binari ====================================================
@@ -662,6 +742,8 @@ func _build_rail() -> void:
 
 	# Carrello con il lavoratore dentro.
 	# Il mezzo col personaggio a bordo lo costruisce _build_team.
+	# Luce calda sul mezzo del giocatore: lo stacca dal fondo della miniera.
+	_cart_light = k.light(_rail, Vector3(CART_X + 0.5, 3.2, 2.4), Kit.LAMP, 3.5, 6.0)
 	_sparks = k.particles(_rail, Vector3(-0.68, Models.RAIL_TOP, 0.5), Kit.YELLOW, 0.07)
 	_rail.remove_child(_sparks)
 	_sparks.direction = Vector3(-1, 0.5, 0.15)
@@ -669,8 +751,9 @@ func _build_rail() -> void:
 	_sparks.initial_velocity_min = 3.0
 	_sparks.initial_velocity_max = 6.0
 	_sparks.gravity = Vector3(0, -9, 0)
-	_sparks.lifetime = 0.35
-	_sparks.amount = 14
+	_sparks.lifetime = 0.4
+	_sparks.amount = 18
+	_sparks.scale_amount_curve = _life_curve(1.0, 0.0)
 
 	_drill = Models.drill(k, _rail)
 	Tweaks.apply(k, _drill, "trivella")
@@ -682,8 +765,9 @@ func _build_rail() -> void:
 	_smoke.initial_velocity_min = 1.2
 	_smoke.initial_velocity_max = 2.0
 	_smoke.gravity = Vector3(2.5, 0.6, 0)
-	_smoke.lifetime = 1.2
-	_smoke.amount = 8
+	_smoke.lifetime = 1.4
+	_smoke.amount = 9
+	_smoke.scale_amount_curve = _life_curve(0.35, 0.3)
 
 	_player_shield = _shield(self, 1.2)
 	_enemy_shield = _shield(self, 1.3)
@@ -903,8 +987,8 @@ func _build_foot() -> void:
 			Vector3(sin(ang) * 0.35, 0, -cos(ang) * 0.35))
 	k.box(_foot_decor, Vector3(0.24, 0.32, 0.24), Vector3(-4.6, 1.5, 2.4), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
 	k.box(_foot_decor, Vector3(0.32, 0.06, 0.32), Vector3(-4.6, 1.7, 2.4), Kit.IRON)
-	k.glow(_foot_decor, Vector3(-4.6, 1.5, 2.7), 2.6, Kit.LAMP, 0.45)
-	k.light(_foot_decor, Vector3(-4.4, 1.9, 2.2), Kit.LAMP, 5.0, 8.0)
+	var lamp_glow := k.glow(_foot_decor, Vector3(-4.6, 1.5, 2.7), 2.6, Kit.LAMP, 0.45)
+	_add_flicker(k.light(_foot_decor, Vector3(-4.4, 1.9, 2.2), Kit.LAMP, 5.0, 8.0), lamp_glow, 0.3)
 
 	# La tana: cristalli, una gabbia toracica enorme, ossa, catene.
 	for c: Array in [[7.2, 2.0, 2.6, 0.5, 0.1], [7.9, 1.3, 3.0, 0.4, -0.4], [6.6, 1.1, 3.3, 0.36, 0.5],
