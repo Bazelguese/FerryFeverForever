@@ -44,11 +44,10 @@ Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioc
 
 Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: fondo nero, carattere a spaziatura fissa (Departure Mono), parole chiave colorate, riquadri sottili con la linea che indica l'oggetto, aloni a retinatura. Carte scure in corsa e chiare a piedi, con il carattere piccolo per nomi e regole.
 
-- FATTO — Scontro, con un posto fisso per ogni cosa: barra in alto (turno e percorso), intenzione del nemico subito sotto, le due schede di vita negli angoli alti, pannello in basso con energia e velocità, mano, mazzo, oggetti e fine turno.
+- FATTO — Scontro. Regola: la scena si deve vedere. Niente fasce né pannelli pieni: una riga in alto per turno e percorso, vita e intenzione attaccate alle unità, energia e velocità in un angolo, mazzo e fine turno nell'altro. In mano le carte sono tessere basse con nome e regole; la carta intera sale sotto il puntatore.
 - FATTO — Carte, anche nella vista del mazzo.
 - FATTO — Menu di scelta della squadra e mappa.
 - Da fare — L'officina ha ancora l'aspetto di prima.
-- Da fare — Il riquadro con le due facce, al passaggio del puntatore, copre il centro della scena.
 - Da fare — Effetti in movimento: testo che compare, aloni che pulsano.
 - Da fare — Illustrazioni vere: ora ogni carta mostra il modello di chi la porta.
 

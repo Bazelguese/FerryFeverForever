@@ -23,6 +23,14 @@ func show_card(id: String, scenario: String, anchor: Rect2) -> void:
 	show_sections(list, anchor)
 
 
+## Mostra solo l'altra faccia: quella in uso si legge già sulla carta.
+func show_other_face(id: String, scenario: String, anchor: Rect2) -> void:
+	var face := "foot" if scenario == "rail" else "rail"
+	var lines: Array[String] = [CardDB.face_name(id, face).to_upper(), "COSTO %d" % CardDB.cost(id, face)]
+	lines.append_array(CardDB.face_lines(id, face))
+	show_sections([{"title": str(CardDB.SCENARIO_LABELS[face]).to_upper(), "lines": lines, "dim": true}], anchor)
+
+
 func show_text(title: String, text: String, anchor: Rect2) -> void:
 	show_sections([{"title": title.to_upper(), "lines": [text], "dim": false}], anchor)
 

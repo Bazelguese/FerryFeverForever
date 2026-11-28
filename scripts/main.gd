@@ -21,9 +21,8 @@ const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
 const HAND_CENTER_X := 250.0
-const HAND_TOP := 182.0
-## La scena sta un po' più in alto: sotto c'è il pannello della mano.
-const SCENE_SHIFT := Vector2(0, -14)
+const HAND_TOP := 222.0
+const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(20, 280)
 
 var combat: Combat
@@ -116,8 +115,8 @@ func _build() -> void:
 	add_child(object_layer)
 
 	end_turn_button = LineButton.create("FINE TURNO")
-	end_turn_button.position = Vector2(396, 244)
-	end_turn_button.size = Vector2(80, 20)
+	end_turn_button.position = Vector2(396, 251)
+	end_turn_button.size = Vector2(80, 17)
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
 
@@ -157,13 +156,13 @@ func _build() -> void:
 
 	# Pulsanti di prova, nella barra in alto.
 	var switch: PlateButton = LineButton.create("SCENARIO", UI.SMALL)
-	switch.position = Vector2(382, 5)
+	switch.position = Vector2(382, 3)
 	switch.size = Vector2(44, 12)
 	switch.pressed.connect(_switch_scenario)
 	add_child(switch)
 	move_child(switch, overlay.get_index())
 	var pick: PlateButton = LineButton.create("SQUADRA", UI.SMALL)
-	pick.position = Vector2(430, 5)
+	pick.position = Vector2(430, 3)
 	pick.size = Vector2(44, 12)
 	pick.pressed.connect(_show_menu)
 	add_child(pick)
@@ -171,7 +170,7 @@ func _build() -> void:
 	# Solo se è presente un pacchetto esterno di prova (cartella Assets/).
 	if stage.variant_count() > 1:
 		var who: PlateButton = LineButton.create("CAMBIA LAVORATORE", UI.SMALL)
-		who.position = Vector2(397, 26)
+		who.position = Vector2(397, 17)
 		who.size = Vector2(77, 12)
 		who.pressed.connect(func() -> void:
 			stage.player_variant = (stage.player_variant + 1) % stage.variant_count()
@@ -285,7 +284,7 @@ func cart_anchor() -> Vector2:
 
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 62.0))
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 44.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -321,7 +320,7 @@ func _rebuild_summons() -> void:
 			button.fill_color = UI.CORAL
 			button.muted = false
 			button.disabled = false
-		button.position = Vector2(6, hud.summons_top() + 10.0 + i * 14)
+		button.position = Vector2(6, hud.summons_top() + 10.0 + i * 13)
 		button.size = Vector2(80, 12)
 		var lines: Array[String] = ["Ogni turno:"]
 		lines.append_array(CardDB.effect_lines(summon["effects"]))
@@ -350,8 +349,8 @@ func _rebuild_objects() -> void:
 		var button: PlateButton = LineButton.create(str(unit["name"]).to_upper(), UI.SMALL)
 		button.muted = true
 		button.disabled = true
-		button.position = Vector2(398, 189 + i * 14)
-		button.size = Vector2(76, 12)
+		button.position = Vector2(398, 208 + i * 12)
+		button.size = Vector2(76, 11)
 		_attach_info(button, [{"title": "OGGETTO DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
 		object_layer.add_child(button)
@@ -372,7 +371,7 @@ func _attach_info(control: Control, sections: Array) -> void:
 func _on_card_hover(view: Control, inside: bool) -> void:
 	if inside and not view.moving:
 		_info_owner = view
-		info.show_card(view.card_id, scenario, Rect2(view.rest_position - Vector2(0, view.lift()), CardView.SIZE))
+		info.show_other_face(view.card_id, scenario, Rect2(view.rest_position - Vector2(0, view.lift()), CardView.SIZE))
 	elif _info_owner == view:
 		info.visible = false
 
@@ -387,12 +386,13 @@ func _rebuild_hand(deal: bool) -> void:
 		var view := CardView.new()
 		hand_layer.add_child(view)
 		var card: Dictionary = combat.hand[i]
+		view.compact = true
 		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
 		view.chosen.connect(_on_card_chosen)
 		view.hover_changed.connect(_on_card_hover)
 		var offset := i - (count - 1) / 2.0
 		# Niente rotazioni: a questa risoluzione una carta storta si sgrana.
-		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP + roundf(absf(offset)))
+		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP)
 		view.rest_position = target
 		if deal:
 			view.position = DECK_POS
@@ -437,7 +437,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 				stage.play_swing()
 			"speed":
 				var amount: int = effect["amount"]
-				_float_text(Vector2(55, 168), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
+				_float_text(Vector2(55, 214), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
 					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), false)
 			"block":
 				_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
@@ -470,7 +470,7 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
 	if speed_loss > 0:
-		_float_text(Vector2(55, 168), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
+		_float_text(Vector2(55, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
 
 
 func _on_noted(text: String, side: String) -> void:

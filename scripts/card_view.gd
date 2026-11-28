@@ -18,6 +18,9 @@ const SIZE := Vector2(72, 108)
 const ART_HEIGHT := 42.0
 ## Il testo sta a sinistra, entro questa larghezza: in mano le carte si
 ## coprono, e di ognuna resta visibile solo la parte sinistra.
+## In mano la carta è una tessera bassa, con nome e regole: copre poco della
+## scena. Sotto il puntatore sale la carta intera.
+const TILE_H := 46.0
 const TEXT_LEFT := 4.0
 const TEXT_WIDTH := 52.0
 
@@ -64,6 +67,8 @@ var hovered := false
 ## Dove sta la carta quando è ferma in mano: sotto il puntatore si alza.
 var rest_position := Vector2.ZERO
 var moving := false
+## Vero per le carte in mano: da ferme sono tessere (vedi TILE_H).
+var compact := false
 
 
 func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost: int = -1) -> void:
@@ -71,8 +76,8 @@ func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost:
 	scenario = scenario_name
 	cost = CardDB.cost(id, scenario) if shown_cost < 0 else shown_cost
 	playable = can_play
-	custom_minimum_size = SIZE
-	size = SIZE
+	custom_minimum_size = Vector2.ZERO
+	size = Vector2(SIZE.x, TILE_H) if compact else SIZE
 	mouse_entered.connect(_on_hover.bind(true))
 	mouse_exited.connect(_on_hover.bind(false))
 	queue_redraw()
@@ -87,7 +92,13 @@ func lift() -> float:
 func _on_hover(value: bool) -> void:
 	hovered = value
 	z_index = 10 if value else 0
-	if not moving:
+	if compact:
+		# La carta intera prende il posto della tessera e arriva fino al
+		# bordo basso, così il puntatore le resta sopra.
+		if not moving:
+			size = SIZE + Vector2(0, 11) if value else Vector2(SIZE.x, TILE_H)
+			position = rest_position - (Vector2(0, lift()) if value else Vector2.ZERO)
+	elif not moving:
 		position = rest_position + (Vector2(0, -lift()) if value and playable else Vector2.ZERO)
 	queue_redraw()
 	hover_changed.emit(self, value)
@@ -105,14 +116,67 @@ func _gui_input(event: InputEvent) -> void:
 			tween.tween_property(self, "position:x", rest_position.x, 0.04)
 
 
+## La tessera: nome e regole in breve, costo su una linguetta che sporge.
+func _draw_tile() -> void:
+	var w := SIZE.x
+	var h := TILE_H
+	var light := scenario == "foot"
+	var ink := UI.BLACK if light else UI.BONE
+	var soft := Color("7a7262") if light else UI.DIM
+	var small := UI.small()
+	# Linguetta del costo e bandierina della corporazione, sopra il bordo.
+	var discounted := cost < CardDB.cost(card_id, scenario)
+	draw_rect(Rect2(1, -11, 13, 13), UI.BLACK)
+	draw_rect(Rect2(2, -10, 11, 11), UI.TEAL if discounted else UI.AMBER)
+	draw_string(UI.mono(), Vector2(4, -1), str(cost), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.MONO, UI.BLACK)
+	draw_rect(Rect2(16, -5, 6, 6), UI.BLACK)
+	draw_rect(Rect2(17, -4, 4, 4), UI.YELLOW)
+	draw_rect(Rect2(-1, -1, w + 2, h + 2), UI.BLACK)
+	draw_rect(Rect2(0, 0, w, h), UI.BLACK if light else UI.DIM)
+	draw_rect(Rect2(1, 1, w - 2, h - 2), UI.BONE if light else UI.BLACK)
+	var y := 2.0
+	var name_lines := _wrap(CardDB.face_name(card_id, scenario).to_upper(), small, TEXT_WIDTH)
+	for i in name_lines.size():
+		UI.text(self, small, Rect2(TEXT_LEFT, y + i * 8, w, 9), name_lines[i], UI.SMALL, ink, HORIZONTAL_ALIGNMENT_LEFT)
+	y += 8.0 * name_lines.size() + 2.0
+	draw_rect(Rect2(TEXT_LEFT, y, 20, 1), soft)
+	var rows: Array = []
+	for rule in _tile_rules():
+		var key := _key_color(rule, light)
+		for piece in _wrap(rule.to_upper(), small, TEXT_WIDTH):
+			rows.append([piece, key])
+	var fits := int((h - 2.0 - y - 2.0) / 8.0)
+	if rows.size() > fits:
+		rows = rows.slice(0, fits - 1)
+		rows.append(["...", soft])
+	for i in rows.size():
+		_rule_line(y + 9.0 + i * 8.0, rows[i][0], ink, rows[i][1])
+	if not playable:
+		draw_rect(Rect2(-1, -11, w + 2, h + 12), Color(UI.BLACK, 0.62))
+
+
+## Regole in breve per la tessera: le evocazioni stanno su due righe.
+func _tile_rules() -> Array[String]:
+	var face: Dictionary = CardDB.face(card_id, scenario)
+	if not face.has("summon"):
+		return CardDB.face_lines(card_id, scenario)
+	var summon: Dictionary = face["summon"]
+	var lines: Array[String] = ["Pezzo x%d" % summon["charges"] if summon.has("charges") else "Creatura: %d" % summon["hp"]]
+	lines.append_array(CardDB.effect_lines(summon["effects"]))
+	return lines
+
+
 func _draw() -> void:
+	if compact and not hovered:
+		_draw_tile()
+		return
 	var w := SIZE.x
 	var h := SIZE.y
 	var light := scenario == "foot"
 	var paper := UI.BONE if light else UI.BLACK
 	var ink := UI.BLACK if light else UI.BONE
 	var soft := Color("7a7262") if light else UI.DIM
-	var lit := hovered and playable
+	var lit := hovered and (playable or compact)
 	if lit:
 		UI.glow(self, SIZE / 2.0, 60, Color(UI.AMBER, 0.45))
 
