@@ -50,6 +50,7 @@ Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: 
 - FATTO — Regia: niente stacchi. La telecamera si sposta piano fra le inquadrature delle scenografie fatte nell'officina per quel tipo di scontro (oggi due in corsa e due a piedi): resta qualche secondo su una, poi scivola fino all'altra.
 - FATTO — Reliquie con icona in alto a sinistra, sotto il turno. Energia attaccata al tachimetro. In basso a destra i tre mucchi (mazzo, scarti, consumate) col numero di carte e il fine turno; premendo un mucchio si apre l'elenco delle sue carte.
 - Da fare — Le icone delle reliquie sono segnaposto.
+- FATTO — Enfasi nello scontro. I colpi si sentono in proporzione al danno: fermo immagine brevissimo, scossa, schegge, lampo, contraccolpo di chi è colpito e numero più grande per i colpi forti. Chi attacca si carica prima di colpire. La carta giocata vola sul suo bersaglio e lascia un'onda del colore dell'effetto. Annuncio del nemico a inizio scontro, "fuori limite" quando sfori, colpo finale con fermo immagine lungo.
 - FATTO — Carte, anche nella vista del mazzo.
 - FATTO — Menu di scelta della squadra e mappa.
 - Da fare — L'officina ha ancora l'aspetto di prima.

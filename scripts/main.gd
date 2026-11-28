@@ -306,6 +306,8 @@ func _new_combat() -> void:
 	Sound.ambience(scenario)
 	Sound.play("fight")
 	combat.start(0, scenario, character, vehicle, start_hp)
+	# Inizio scontro: il nome di chi hai davanti.
+	hud.announce("CONTRO " + combat.enemy_name.to_upper(), UI.RED, 1.6)
 	hud.player_hp_visual = combat.player_hp
 	hud.enemy_hp_visual = combat.enemy_hp
 	hud._player_ghost = combat.player_hp
@@ -573,24 +575,51 @@ func _on_card_chosen(view: Control) -> void:
 
 # --- Animazioni ------------------------------------------------------------
 
+## Forza di un colpo da 0 a 1, dal danno: decide quanto si sente.
+func _power(amount: int) -> float:
+	return clampf(amount / 18.0, 0.12, 1.0)
+
+
+## Dove va a finire sullo schermo una carta giocata, e di che colore è
+## l'onda che lascia: sul nemico se fa danno, su di te se difende, sul
+## tachimetro se tocca la velocità.
+func _card_target(face: Dictionary) -> Array:
+	if face.has("summon"):
+		return [Vector2(hud.summons_left() + 40.0, hud.summons_top() + 16.0), UI.AMBER]
+	var kinds := {}
+	for effect: Dictionary in face["effects"]:
+		kinds[effect["type"]] = true
+	for kind: String in ["damage", "damage_per_consumed", "block_to_damage", "status", "enemy_speed", "enemy_block_damage"]:
+		if kinds.has(kind) and not (kind == "status" and str(face["effects"][0].get("status", "")) == "forza"):
+			return [enemy_anchor() + Vector2(0, 30), UI.RED]
+	if kinds.has("block"):
+		return [cart_anchor() + Vector2(0, 30), UI.SKY]
+	if kinds.has("speed") and combat.use_speed:
+		return [HudView.DIAL, UI.AMBER]
+	return [cart_anchor() + Vector2(0, 30), UI.AMBER]
+
+
 func _on_card_played(id: String, hand_index: int) -> void:
-	# La carta giocata vola verso il centro e svanisce.
+	var face := CardDB.face(id, scenario)
+	var aim := _card_target(face)
+	var target: Vector2 = aim[0]
+	# La carta giocata vola sul suo bersaglio rimpicciolendosi, e dove arriva
+	# parte un'onda del colore dell'effetto.
 	if hand_index < card_views.size():
 		var view := card_views[hand_index]
 		card_views.remove_at(hand_index)
 		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		view.moving = true
 		view.reparent(fx_layer)
-		# La carta giocata va al centro, resta un attimo in vista e sparisce.
 		view.pivot_offset = CardView.SIZE / 2.0
 		view.z_index = 0
-		Motion.turn(view, 0.0, 0.2)
-		Motion.fly(view, Vector2(204, 62), 0.22)
-		view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
-		Motion.vanish(view, 0.22, 0.34)
+		Motion.turn(view, 0.25, 0.16)
+		Motion.fly(view, target - CardView.SIZE / 2.0, 0.16, 0.0, false)
+		view.create_tween().tween_property(view, "scale", Vector2(0.3, 0.3), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		Motion.vanish(view, 0.06, 0.13)
+	get_tree().create_timer(0.14).timeout.connect(func() -> void: hud.pulse(target, aim[1]))
 	info.visible = false
 	Sound.play("card_play")
-	var face := CardDB.face(id, scenario)
 	if face.get("consume", false):
 		_float_text(Vector2(240, 150), "Consumata", UI.CORAL, false)
 		Sound.play("consume", 1.0, 0.12)
@@ -612,21 +641,27 @@ func _on_card_played(id: String, hand_index: int) -> void:
 				Sound.play("shield", 1.0, 0.06)
 
 
+## Il nemico è stato colpito. L'effetto aspetta l'istante in cui il colpo
+## va a segno, ed è grande quanto il danno.
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
-	if hud.enemy_block_seen > 0 and combat.enemy_block == 0:
-		hud.break_shield(false)
-	stage.play_enemy_hit()
-	hud.enemy_shake = 1.0
-	stage.shake = maxf(stage.shake, 0.5)
-	var where := enemy_anchor() + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
-	if amount > 0:
-		_float_text(where, "-%d" % amount, Color(1.0, 0.85, 0.3), true)
-		# Più il colpo è forte, più il suono è grave.
-		Sound.play("hit", clampf(1.2 - amount * 0.02, 0.75, 1.2))
-	elif absorbed > 0:
-		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
-	if absorbed > 0:
-		Sound.play("clang", 1.0, 0.0, 1.0 if amount <= 0 else 0.6)
+	var broke := hud.enemy_block_seen > 0 and combat.enemy_block == 0
+	get_tree().create_timer(Stage3D.SWING_HIT).timeout.connect(func() -> void:
+		if broke:
+			hud.break_shield(false)
+		var power := _power(amount) if amount > 0 else 0.1
+		stage.play_enemy_hit(power)
+		hud.enemy_shake = 0.35 + power * 0.65
+		if power > 0.5:
+			hud.deal_flash = power
+		var where := enemy_anchor() + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
+		if amount > 0:
+			_damage_number(where, amount, Color(1.0, 0.85, 0.3))
+			# Più il colpo è forte, più il suono è grave.
+			Sound.play("hit", clampf(1.2 - amount * 0.02, 0.75, 1.2))
+		elif absorbed > 0:
+			_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
+		if absorbed > 0:
+			Sound.play("clang", 1.0, 0.0, 1.0 if amount <= 0 else 0.6))
 
 
 func _on_enemy_acted(intent: Dictionary) -> void:
@@ -635,6 +670,7 @@ func _on_enemy_acted(intent: Dictionary) -> void:
 			stage.play_lunge()
 			Sound.play("lunge_rail" if scenario == "rail" else "lunge_foot")
 		"block":
+			hud.pulse(enemy_anchor() + Vector2(0, 30), UI.SKY)
 			_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
 			Sound.play("enemy_shield")
 		"speed":
@@ -645,31 +681,40 @@ func _on_enemy_acted(intent: Dictionary) -> void:
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
-	if kind == "attack" and hud.player_block_seen > 0 and combat.player_block == 0:
-		hud.break_shield(true)
-	var where := cart_anchor() + Vector2(0, 18)
-	if lost_hp > 0:
-		stage.play_player_hit()
-		hud.hit_flash = 1.0
-		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
-		var label := "-%d" % lost_hp
-		match kind:
-			"overspeed":
-				label += " troppo veloce!"
-			"edge":
-				label += " seminato!"
-			"ram":
-				label += " tamponato!"
-		_float_text(where, label, Color(1.0, 0.35, 0.25), kind == "attack")
-		# Un colpo, un tamponamento o l'ultima casella fanno male allo stesso
-		# modo; la troppa velocità ha il suo allarme.
-		Sound.play("overspeed" if kind == "overspeed" else "hurt")
-	elif kind == "attack":
-		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
-		Sound.play("clang")
-	if speed_loss > 0:
-		_float_text(Vector2(96, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
-		Sound.play("speed_down", 1.0, 0.15)
+	var broke := kind == "attack" and hud.player_block_seen > 0 and combat.player_block == 0
+	# Un attacco arriva quando il nemico finisce di avventarsi; il resto subito.
+	var wait := Stage3D.LUNGE_HIT if kind == "attack" else 0.01
+	get_tree().create_timer(wait).timeout.connect(func() -> void:
+		if broke:
+			hud.break_shield(true)
+		var where := cart_anchor() + Vector2(0, 18)
+		if lost_hp > 0:
+			var power := _power(lost_hp)
+			stage.play_player_hit(power)
+			hud.hit_flash = 0.4 + power * 0.8
+			if kind == "attack":
+				_damage_number(where, lost_hp, Color(1.0, 0.35, 0.25))
+			else:
+				var label := "-%d" % lost_hp
+				match kind:
+					"overspeed":
+						label += " troppo veloce!"
+						hud.announce("FUORI LIMITE", UI.RED, 1.0)
+					"edge":
+						label += " seminato!"
+					"ram":
+						label += " tamponato!"
+				_float_text(where, label, Color(1.0, 0.35, 0.25), false)
+			# Un colpo, un tamponamento o l'ultima casella fanno male allo stesso
+			# modo; la troppa velocità ha il suo allarme.
+			Sound.play("overspeed" if kind == "overspeed" else "hurt")
+		elif kind == "attack":
+			hud.pulse(where + Vector2(0, 12), UI.SKY, 0.8)
+			_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
+			Sound.play("clang")
+		if speed_loss > 0:
+			_float_text(Vector2(96, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
+			Sound.play("speed_down", 1.0, 0.15))
 
 
 func _on_noted(text: String, side: String) -> void:
@@ -686,6 +731,15 @@ func _on_noted(text: String, side: String) -> void:
 func _on_ended(victory: bool) -> void:
 	stage.enemy_dead = victory
 	stage.player_dead = not victory
+	# L'ultimo colpo: fermo immagine lungo, lampo e onda grande.
+	get_tree().create_timer(Stage3D.SWING_HIT if victory else Stage3D.LUNGE_HIT).timeout.connect(func() -> void:
+		stage.play_finisher()
+		if victory:
+			hud.deal_flash = 1.0
+			hud.pulse(enemy_anchor() + Vector2(0, 30), UI.AMBER, 2.0)
+		else:
+			hud.hit_flash = 1.6
+			hud.pulse(cart_anchor() + Vector2(0, 30), UI.RED, 2.0))
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
 	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
@@ -716,6 +770,23 @@ func _on_ended(victory: bool) -> void:
 
 func _on_logged(_text: String) -> void:
 	pass
+
+
+## Numero del danno: più grande e più lento a sparire se il colpo è forte.
+## Compare ingrandito e torna alla sua misura, come un timbro.
+func _damage_number(where: Vector2, amount: int, color: Color) -> void:
+	if amount < 5:
+		_float_text(where, "-%d" % amount, color, false)
+		return
+	var label: PixelLabel = PixelLabel.make("-%d" % amount, color, UI.MONO_BIG)
+	fx_layer.add_child(label)
+	label.position = where.round()
+	var size := 2.0 if amount >= 15 else 1.0
+	label.scale = Vector2.ONE * size * 1.8
+	label.create_tween().tween_property(label, "scale", Vector2.ONE * size, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var stay := 0.5 + _power(amount) * 0.6
+	Motion.fly(label, label.position - Vector2(0, 14.0 + 12.0 * size), 0.5 + stay, 0.0, false)
+	Motion.vanish(label, 0.35, stay)
 
 
 ## Turno nuovo: le carte vengono distribuite, e suona l'avviso. Aspetta un
