@@ -9,8 +9,8 @@ const Models := preload("res://scripts/models.gd")
 
 const CART_X := -2.8
 const ENEMY_X := 3.1
-const FOOT_PLAYER := Vector3(-2.6, 0, 1.2)
-const FOOT_ENEMY := Vector3(2.6, 0, 0.6)
+const FOOT_PLAYER := Vector3(-2.5, 0, 0.3)
+const FOOT_ENEMY := Vector3(2.5, 0, 0.3)
 
 # Telecamera quasi isometrica: lontana, con campo stretto, e mai del tutto ferma.
 const MONSTER_SCALE := 1.2
@@ -297,7 +297,7 @@ func _update_camera(delta: float) -> void:
 	_punch = maxf(0.0, _punch - delta * 3.0)
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
-	var target := Vector3(0.2, 1.5 if scenario == "foot" else 1.0, 0.0) + _focus_pull
+	var target := Vector3(0.2, 1.25 if scenario == "foot" else 1.0, 0.0) + _focus_pull
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
 	# Deriva lenta: un piccolo arco attorno alla scena, e un respiro di zoom.
 	var yaw := CAM_YAW + sin(time * 0.21) * 0.075 + sin(time * 0.37) * 0.02
@@ -309,7 +309,7 @@ func _update_camera(delta: float) -> void:
 	camera.position = _focus + dir * distance + Vector3(randf_range(-shake, shake), randf_range(-shake, shake), 0) * 0.3
 	camera.look_at(_focus)
 	camera.rotate_object_local(Vector3.FORWARD, _bank)
-	camera.fov = CAM_FOV + (1.5 if scenario == "foot" else 0.0) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
+	camera.fov = CAM_FOV + (2.0 if scenario == "foot" else 0.0) - _punch * 0.45 - smoothstep(0.0, 1.0, _closeup) * 1.3 + (minf(speed_visual, 10.0) * 0.06 if scenario == "rail" else 0.0)
 
 
 # === Scenario sui binari ====================================================

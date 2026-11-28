@@ -8,67 +8,114 @@ const Kit := preload("res://scripts/kit.gd")
 const RAIL_TOP := 0.22
 
 
+# --- Aiuti per le forme organiche ------------------------------------------
+
+## Curva morbida da "from" a "to", spinta di lato da "bulge".
+static func arc(from: Vector3, to: Vector3, bulge: Vector3, steps: int = 8) -> PackedVector3Array:
+	var path := PackedVector3Array()
+	var control := (from + to) / 2.0 + bulge
+	for i in steps + 1:
+		var t := float(i) / steps
+		path.append(from.lerp(control, t).lerp(control.lerp(to, t), t))
+	return path
+
+
+## Raggi che passano da "a" a "b" lungo un percorso.
+static func taper(a: float, b: float, count: int) -> Array:
+	var radii: Array = []
+	for i in count:
+		radii.append(lerpf(a, b, float(i) / maxf(1.0, count - 1.0)))
+	return radii
+
+
 # --- Lavoratore ------------------------------------------------------------
 
 ## Minatore con maschera, zaino con bombola e un ceppo spezzato alla caviglia.
 static func worker(k: Kit, parent: Node3D) -> Dictionary:
 	var root := k.group(parent)
 	for z: float in [-0.13, 0.13]:
-		k.box(root, Vector3(0.3, 0.16, 0.18), Vector3(0.04, 0.08, z), Kit.RUBBER)
-		k.box(root, Vector3(0.18, 0.5, 0.18), Vector3(0, 0.45, z), Kit.CLOTH_DARK, 0.35)
-		k.box(root, Vector3(0.21, 0.14, 0.2), Vector3(0.03, 0.47, z), Kit.LEATHER, 0.3)
+		# Scarpone con suola e puntale, gamba larga con ginocchiera.
+		k.blob(root, [[0.0, 0.17, 0.095, 0.06, 0.0], [0.1, 0.17, 0.095, 0.06, 0.0], [0.15, 0.11, 0.09, 0.0, 0.0],
+			[0.3, 0.1, 0.09, 0.0, 0.0]], Vector3(0, 0, z), Kit.RUBBER)
+		k.blob(root, [[0.0, 0.075, 0.08, 0.0, 0.0], [0.07, 0.075, 0.08, 0.0, 0.0]], Vector3(0.16, 0.02, z), Kit.STEEL, 0.4)
+		k.blob(root, [[0.26, 0.1, 0.095, 0.0, 0.0], [0.42, 0.12, 0.105, 0.02, 0.0], [0.5, 0.115, 0.105, 0.03, 0.0],
+			[0.66, 0.13, 0.115, 0.0, 0.0], [0.82, 0.12, 0.11, -0.01, 0.0]], Vector3(0, 0, z), Kit.CLOTH_DARK, 0.5)
+		k.blob(root, [[0.0, 0.07, 0.085, 0.0, 0.0], [0.06, 0.085, 0.095, 0.0, 0.0], [0.14, 0.07, 0.085, 0.0, 0.0]],
+			Vector3(0.08, 0.4, z), Kit.LEATHER, 0.3)
 	# Ceppo da schiavo, con la catena spezzata.
-	k.cyl(root, 0.12, 0.07, Vector3(0, 0.22, 0.13), Kit.IRON, 0.4)
-	for i in 3:
-		k.box(root, Vector3(0.09, 0.05, 0.06), Vector3(-0.16 - i * 0.1, 0.06 + (0.1 if i == 0 else 0.0), 0.2 + i * 0.03),
-			Kit.IRON, 0.4, Vector3(0, i * 0.5, 0.4 if i == 0 else 0.0))
+	k.ring(root, 0.13, 0.035, Vector3(0, 0.3, 0.13), Kit.IRON, Vector3.ZERO, 0.0, 0.4)
+	for i in 4:
+		k.ring(root, 0.05, 0.016, Vector3(-0.14 - i * 0.075, 0.26 - i * 0.07 if i < 3 else 0.04, 0.18 + i * 0.03), Kit.IRON,
+			Vector3(PI / 2.0, i * 1.2, 0) if i % 2 == 0 else Vector3(0, i * 1.2, 0))
 
-	k.box(root, Vector3(0.32, 0.13, 0.44), Vector3(0, 0.76, 0), Kit.LEATHER, 0.2)
-	k.box(root, Vector3(0.14, 0.18, 0.12), Vector3(0.06, 0.7, 0.26), Kit.LEATHER.darkened(0.2))
-	k.box(root, Vector3(0.1, 0.1, 0.06), Vector3(0.17, 0.76, 0), Kit.GOLD)
-	k.box(root, Vector3(0.3, 0.5, 0.44), Vector3(0, 1.08, 0), Kit.CLOTH, 0.4)
-	k.box(root, Vector3(0.05, 0.56, 0.08), Vector3(0.16, 1.08, 0.11), Kit.LEATHER, 0.0, Vector3(0.35, 0, 0))
-	k.box(root, Vector3(0.05, 0.56, 0.08), Vector3(0.16, 1.08, -0.11), Kit.LEATHER, 0.0, Vector3(-0.35, 0, 0))
-	k.box(root, Vector3(0.06, 0.2, 0.26), Vector3(0.17, 1.16, 0), Kit.STEEL_DARK, 0.5)
-	# Zaino, bombola e coperta arrotolata.
-	k.box(root, Vector3(0.22, 0.46, 0.38), Vector3(-0.26, 1.1, 0), Kit.RUST, 0.5, Vector3.ZERO, 0.0, Kit.RUST_DARK)
-	k.cyl(root, 0.09, 0.52, Vector3(-0.42, 1.12, 0.09), Kit.YELLOW, 0.55)
-	k.cyl(root, 0.05, 0.08, Vector3(-0.42, 1.42, 0.09), Kit.IRON)
-	k.cyl(root, 0.1, 0.44, Vector3(-0.27, 1.4, 0), Kit.CLOTH_DARK, 0.3, Kit.Z_AXIS)
-	k.box(root, Vector3(0.05, 0.05, 0.3), Vector3(-0.22, 1.44, 0.2), Kit.RUBBER, 0.0, Vector3(0, 0.9, 0))
-	# Sciarpa rossa.
-	k.box(root, Vector3(0.34, 0.11, 0.42), Vector3(0.01, 1.37, 0), Kit.CORAL, 0.3, Vector3.ZERO, 0.0, Kit.RUST_DARK)
-	k.box(root, Vector3(0.08, 0.34, 0.14), Vector3(-0.14, 1.2, -0.2), Kit.CORAL, 0.3, Vector3(0, 0, -0.3), 0.0, Kit.RUST_DARK)
-	# Testa, maschera, occhiali.
-	k.ball(root, 0.17, Vector3(0.02, 1.53, 0), Kit.SKIN)
-	k.box(root, Vector3(0.14, 0.17, 0.22), Vector3(0.15, 1.47, 0), Kit.IRON, 0.3)
-	k.cyl(root, 0.06, 0.12, Vector3(0.2, 1.4, 0.12), Kit.STEEL_DARK, 0.4, Vector3(0.7, 0, 1.0))
-	k.cyl(root, 0.06, 0.12, Vector3(0.2, 1.4, -0.12), Kit.STEEL_DARK, 0.4, Vector3(-0.7, 0, 1.0))
-	for z: float in [-0.075, 0.075]:
-		k.cyl(root, 0.058, 0.06, Vector3(0.17, 1.57, z), Kit.IRON, 0.0, Kit.X_AXIS)
-		k.cyl(root, 0.042, 0.07, Vector3(0.175, 1.57, z), Color("ffd070"), 0.0, Kit.X_AXIS, -1.0, 8, 1.0)
-	# Elmetto con lampada.
-	k.cyl(root, 0.2, 0.13, Vector3(0, 1.67, 0), Kit.YELLOW, 0.5, Vector3.ZERO, 0.16)
-	k.box(root, Vector3(0.52, 0.04, 0.46), Vector3(0.04, 1.61, 0), Kit.YELLOW, 0.5)
-	k.box(root, Vector3(0.09, 0.09, 0.11), Vector3(0.21, 1.69, 0), Kit.CREAM, 0.0, Vector3.ZERO, 1.0)
-	k.glow(root, Vector3(0.36, 1.69, 0), 0.8, Kit.LAMP, 0.5)
-	# Braccio sinistro lungo il fianco.
-	k.box(root, Vector3(0.2, 0.12, 0.2), Vector3(0, 1.3, -0.3), Kit.STEEL_DARK, 0.5)
-	k.box(root, Vector3(0.13, 0.34, 0.13), Vector3(0, 1.1, -0.3), Kit.CLOTH, 0.4)
-	k.box(root, Vector3(0.12, 0.3, 0.12), Vector3(0.08, 0.84, -0.3), Kit.CLOTH, 0.4, Vector3(0, 0, 0.5))
-	k.box(root, Vector3(0.14, 0.14, 0.14), Vector3(0.17, 0.7, -0.3), Kit.RUBBER)
+	# Bacino, cintura con fibbia, borse, borraccia.
+	k.blob(root, [[0.74, 0.17, 0.22, 0.0, 0.0], [0.9, 0.18, 0.23, 0.0, 0.0]], Vector3.ZERO, Kit.CLOTH_DARK, 0.4)
+	k.blob(root, [[0.84, 0.19, 0.24, 0.0, 0.0], [0.92, 0.19, 0.24, 0.0, 0.0]], Vector3.ZERO, Kit.LEATHER, 0.2)
+	k.box(root, Vector3(0.04, 0.09, 0.1), Vector3(0.19, 0.88, 0), Kit.GOLD)
+	k.loft(root, [[Kit.rrect(0.13, 0.11, 0.03, 2), 0.66], [Kit.rrect(0.14, 0.12, 0.03, 2), 0.84]], Vector3(0.05, 0, 0.27), Kit.LEATHER.darkened(0.2), 0.3)
+	k.lathe(root, [Vector2(0.03, 0.0), Vector2(0.085, 0.03), Vector2(0.085, 0.16), Vector2(0.03, 0.2), Vector2(0.025, 0.25)],
+		Vector3(-0.1, 0.62, -0.26), Kit.STEEL, 0.5, Vector3.ZERO, 8)
+	# Busto: giacca, bretelle incrociate, piastra sul petto.
+	k.blob(root, [[0.9, 0.17, 0.21, 0.0, 0.0], [1.08, 0.19, 0.24, 0.01, 0.0], [1.24, 0.2, 0.27, 0.0, 0.0],
+		[1.34, 0.17, 0.25, -0.01, 0.0], [1.4, 0.09, 0.11, 0.0, 0.0]], Vector3.ZERO, Kit.CLOTH, 0.5)
+	for z: float in [-1.0, 1.0]:
+		k.tube(root, PackedVector3Array([Vector3(-0.19, 1.0, -z * 0.1), Vector3(-0.2, 1.3, z * 0.12), Vector3(-0.02, 1.4, z * 0.16),
+			Vector3(0.17, 1.3, z * 0.13), Vector3(0.2, 1.1, -z * 0.02), Vector3(0.18, 0.94, -z * 0.14)]), 0.03, Vector3.ZERO, Kit.LEATHER, 0.2, 5)
+	k.loft(root, [[Kit.rrect(0.06, 0.22, 0.02, 2), 1.08], [Kit.rrect(0.06, 0.26, 0.02, 2), 1.28]], Vector3(0.2, 0, 0), Kit.STEEL_DARK, 0.5)
+	# Zaino con patta, coperta arrotolata, bombola con valvola e tubo fino alla maschera.
+	k.loft(root, [[Kit.rrect(0.22, 0.36, 0.06), 0.9], [Kit.rrect(0.26, 0.4, 0.07), 1.2], [Kit.rrect(0.2, 0.36, 0.07), 1.36]],
+		Vector3(-0.3, 0, 0), Kit.RUST, 0.5, Vector3.ZERO, true, 0.0, Kit.RUST_DARK)
+	k.loft(root, [[Kit.rrect(0.05, 0.3, 0.02, 2), 1.14], [Kit.rrect(0.05, 0.34, 0.02, 2), 1.34]], Vector3(-0.44, 0, 0), Kit.LEATHER, 0.3)
+	k.lathe(root, [Vector2(0.04, -0.24), Vector2(0.11, -0.2), Vector2(0.11, 0.2), Vector2(0.04, 0.24)], Vector3(-0.3, 1.46, 0),
+		Kit.CLOTH_DARK, 0.4, Kit.Z_AXIS, 8)
+	for z: float in [-0.12, 0.12]:
+		k.ring(root, 0.12, 0.02, Vector3(-0.3, 1.46, z), Kit.LEATHER, Vector3(PI / 2.0, 0, 0))
+	k.lathe(root, [Vector2(0.03, 0.0), Vector2(0.09, 0.05), Vector2(0.09, 0.44), Vector2(0.05, 0.5), Vector2(0.03, 0.56)],
+		Vector3(-0.47, 0.86, 0.1), Kit.YELLOW, 0.6, Vector3.ZERO, 8)
+	k.ring(root, 0.05, 0.015, Vector3(-0.47, 1.45, 0.1), Kit.CORAL, Vector3.ZERO)
+	k.tube(root, PackedVector3Array([Vector3(-0.47, 1.42, 0.1), Vector3(-0.4, 1.56, 0.2), Vector3(-0.1, 1.5, 0.26), Vector3(0.12, 1.42, 0.18),
+		Vector3(0.19, 1.44, 0.08)]), 0.028, Vector3.ZERO, Kit.RUBBER, 0.0, 5)
+	# Sciarpa rossa con il lembo che pende.
+	k.lathe(root, [Vector2(0.15, 0.0), Vector2(0.19, 0.04), Vector2(0.18, 0.1), Vector2(0.13, 0.13)], Vector3(0, 1.36, 0),
+		Kit.CORAL, 0.3, Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
+	k.tube(root, PackedVector3Array([Vector3(-0.1, 1.42, -0.16), Vector3(-0.2, 1.3, -0.24), Vector3(-0.22, 1.1, -0.27), Vector3(-0.3, 0.94, -0.3)]),
+		[0.06, 0.07, 0.06, 0.03], Vector3.ZERO, Kit.CORAL, 0.3, 5, 0.0, Kit.RUST_DARK)
+	# Testa, maschera con due filtri, occhiali che brillano.
+	k.ball(root, 0.165, Vector3(0.02, 1.55, 0), Kit.SKIN)
+	k.blob(root, [[0.0, 0.1, 0.11, 0.0, 0.0], [0.08, 0.085, 0.1, 0.0, 0.0], [0.14, 0.05, 0.06, 0.0, 0.0]], Vector3(0.1, 1.48, 0),
+		Kit.IRON, 0.3, Vector3(0, 0, -PI / 2.0), 8)
+	for z: float in [-1.0, 1.0]:
+		k.lathe(root, [Vector2(0.04, 0.0), Vector2(0.065, 0.02), Vector2(0.065, 0.1), Vector2(0.05, 0.12)], Vector3(0.17, 1.44, z * 0.09),
+			Kit.STEEL_DARK, 0.4, Vector3(z * 1.1, 0, -0.9), 8)
+		k.lathe(root, [Vector2(0.065, 0.0), Vector2(0.065, 0.05), Vector2(0.05, 0.06)], Vector3(0.14, 1.59, z * 0.075), Kit.IRON, 0.0, Vector3(0, 0, -PI / 2.0), 8)
+		k.lathe(root, [Vector2(0.045, 0.0), Vector2(0.045, 0.015)], Vector3(0.195, 1.59, z * 0.075), Color("ffd070"), 0.0, Vector3(0, 0, -PI / 2.0), 8, 1.0)
+	k.ring(root, 0.172, 0.025, Vector3(0.02, 1.59, 0), Kit.LEATHER, Vector3.ZERO)
+	# Elmetto a calotta con falda, cresta e lampada.
+	k.lathe(root, [Vector2(0.205, 0.0), Vector2(0.21, 0.04), Vector2(0.19, 0.11), Vector2(0.13, 0.17), Vector2(0.04, 0.2)],
+		Vector3(0, 1.63, 0), Kit.YELLOW, 0.6, Vector3.ZERO, 12)
+	k.lathe(root, [Vector2(0.28, 0.0), Vector2(0.28, 0.025), Vector2(0.2, 0.04)], Vector3(0.03, 1.625, 0), Kit.YELLOW, 0.6, Vector3.ZERO, 12)
+	k.tube(root, arc(Vector3(-0.2, 1.67, 0), Vector3(0.2, 1.67, 0), Vector3(0, 0.34, 0), 6), 0.025, Vector3.ZERO, Kit.GOLD, 0.4, 4)
+	k.lathe(root, [Vector2(0.04, 0.0), Vector2(0.07, 0.03), Vector2(0.075, 0.09)], Vector3(0.17, 1.74, 0), Kit.IRON, 0.3, Vector3(0, 0, -PI / 2.0), 8)
+	k.lathe(root, [Vector2(0.06, 0.0), Vector2(0.06, 0.015)], Vector3(0.262, 1.74, 0), Kit.CREAM, 0.0, Vector3(0, 0, -PI / 2.0), 8, 1.0)
+	k.glow(root, Vector3(0.4, 1.74, 0), 0.8, Kit.LAMP, 0.5)
+	# Braccio sinistro piegato lungo il fianco, con spallaccio e guanto.
+	k.lathe(root, [Vector2(0.13, 0.0), Vector2(0.12, 0.06), Vector2(0.05, 0.1)], Vector3(0, 1.3, -0.3), Kit.STEEL_DARK, 0.5, Vector3(-0.3, 0, 0), 8)
+	k.tube(root, PackedVector3Array([Vector3(0, 1.3, -0.3), Vector3(-0.02, 1.08, -0.33), Vector3(0.06, 0.9, -0.31), Vector3(0.16, 0.78, -0.28)]),
+		[0.085, 0.075, 0.07, 0.065], Vector3.ZERO, Kit.CLOTH, 0.5, 7)
+	k.blob(root, [[0.0, 0.075, 0.07, 0.0, 0.0], [0.07, 0.085, 0.08, 0.0, 0.0], [0.15, 0.06, 0.06, 0.0, 0.0]], Vector3(0.14, 0.8, -0.28),
+		Kit.RUBBER, 0.0, Vector3(0, 0, -2.2), 7)
 	# Braccio destro col piccone: ruota per colpire.
-	var arm := k.group(root, Vector3(0.02, 1.28, 0.31))
-	k.box(arm, Vector3(0.2, 0.12, 0.2), Vector3(0, 0.02, 0), Kit.STEEL_DARK, 0.5)
-	k.box(arm, Vector3(0.13, 0.46, 0.13), Vector3(0, 0.22, 0), Kit.CLOTH, 0.4)
-	k.box(arm, Vector3(0.15, 0.15, 0.15), Vector3(0, 0.48, 0), Kit.RUBBER)
-	k.cyl(arm, 0.04, 1.05, Vector3(0, 0.8, 0.02), Kit.WOOD, 0.3)
-	k.box(arm, Vector3(0.1, 0.16, 0.1), Vector3(0, 0.6, 0.02), Kit.LEATHER)
-	k.box(arm, Vector3(0.22, 0.13, 0.11), Vector3(0, 1.3, 0.02), Kit.STEEL, 0.5)
-	k.box(arm, Vector3(0.3, 0.09, 0.09), Vector3(0.22, 1.27, 0.02), Kit.STEEL, 0.5, Vector3(0, 0, -0.35))
-	k.box(arm, Vector3(0.18, 0.06, 0.07), Vector3(0.42, 1.18, 0.02), Kit.CREAM, 0.0, Vector3(0, 0, -0.7))
-	k.box(arm, Vector3(0.3, 0.09, 0.09), Vector3(-0.22, 1.27, 0.02), Kit.STEEL, 0.5, Vector3(0, 0, 0.35))
-	k.box(arm, Vector3(0.18, 0.06, 0.07), Vector3(-0.42, 1.18, 0.02), Kit.CREAM, 0.0, Vector3(0, 0, 0.7))
+	var arm := k.group(root, Vector3(0.02, 1.3, 0.31))
+	k.lathe(arm, [Vector2(0.13, 0.0), Vector2(0.12, 0.06), Vector2(0.05, 0.1)], Vector3.ZERO, Kit.STEEL_DARK, 0.5, Vector3(0.3, 0, 0), 8)
+	k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(-0.02, 0.2, 0.02), Vector3(0.0, 0.4, 0.02)]), [0.085, 0.075, 0.065], Vector3.ZERO, Kit.CLOTH, 0.5, 7)
+	k.blob(arm, [[0.0, 0.07, 0.07, 0.0, 0.0], [0.08, 0.09, 0.085, 0.0, 0.0], [0.17, 0.07, 0.07, 0.0, 0.0]], Vector3(0, 0.38, 0.02), Kit.RUBBER, 0.0, Vector3.ZERO, 7)
+	k.lathe(arm, [Vector2(0.045, 0.0), Vector2(0.036, 0.5), Vector2(0.04, 1.0), Vector2(0.05, 1.06)], Vector3(0, 0.3, 0.03), Kit.WOOD, 0.3, Vector3.ZERO, 6)
+	for y: float in [0.4, 0.46, 0.52]:
+		k.ring(arm, 0.05, 0.014, Vector3(0, y, 0.03), Kit.LEATHER, Vector3.ZERO)
+	k.loft(arm, [[Kit.rrect(0.14, 0.11, 0.03, 2), 1.3], [Kit.rrect(0.12, 0.1, 0.03, 2), 1.42]], Vector3(0, 0, 0.03), Kit.IRON, 0.4)
+	for side: float in [-1.0, 1.0]:
+		k.tube(arm, arc(Vector3(side * 0.05, 1.37, 0.03), Vector3(side * 0.52, 1.16, 0.03), Vector3(side * 0.08, 0.16, 0), 6),
+			[0.055, 0.055, 0.05, 0.045, 0.035, 0.022, 0.008], Vector3.ZERO, Kit.STEEL, 0.5, 5)
 	return {"root": root, "arm": arm}
 
 
@@ -312,87 +359,131 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 
 # --- Mostro a piedi (nemico segnaposto) ------------------------------------
 
-## Creatura gobba cresciuta nello strato: carne viola, costole scoperte con una
-## luce dentro, cristalli sulla schiena, e addosso i resti di chi c'era prima.
+## Creatura gobba cresciuta nello strato: muscoli viola, teschio lungo con le
+## corna, gabbia toracica aperta con una luce dentro, cristalli sulla schiena,
+## e addosso i resti di chi c'era prima. Guarda +x (la scena lo gira).
 static func monster(k: Kit, parent: Node3D) -> Dictionary:
 	var root := k.group(parent)
-	var body := k.group(root, Vector3(0, 0, 0))
-	# Gambe tozze con artigli.
-	for z: float in [-0.5, 0.5]:
-		k.box(body, Vector3(0.42, 0.8, 0.42), Vector3(0.2, 1.0, z), Kit.FLESH, 0.6, Vector3(0, 0, 0.45), 0.0, Kit.FLESH_DARK)
-		k.box(body, Vector3(0.32, 0.8, 0.32), Vector3(0.26, 0.42, z), Kit.FLESH_DARK, 0.4, Vector3(0, 0, -0.3), 0.0, Kit.ROCK)
-		k.box(body, Vector3(0.6, 0.18, 0.44), Vector3(0.52, 0.09, z), Kit.FLESH_DARK, 0.4, Vector3.ZERO, 0.0, Kit.ROCK)
-		for c: float in [-0.15, 0.0, 0.15]:
-			k.cyl(body, 0.06, 0.3, Vector3(0.88, 0.08, z + c), Kit.BONE, 0.0, Vector3(0, 0, -1.4), 0.0, 5)
-	# Torso gobbo.
+	var body := k.group(root)
+	var belly := Color("c58bc0")
+	# Zampe piegate all'indietro, piede largo, artigli ricurvi.
+	for z: float in [-0.52, 0.52]:
+		k.tube(body, PackedVector3Array([Vector3(-0.1, 1.5, z), Vector3(0.36, 1.05, z * 1.1), Vector3(0.1, 0.5, z * 1.15),
+			Vector3(0.3, 0.14, z * 1.15)]), [0.36, 0.3, 0.19, 0.17], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
+		k.blob(body, [[0.0, 0.34, 0.24, 0.0, 0.0], [0.1, 0.34, 0.24, 0.0, 0.0], [0.2, 0.2, 0.18, -0.08, 0.0]], Vector3(0.46, 0, z * 1.15),
+			Kit.FLESH_DARK, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
+		k.blob(body, [[0.0, 0.1, 0.12, 0.0, 0.0], [0.2, 0.16, 0.16, 0.0, 0.0], [0.34, 0.08, 0.1, 0.0, 0.0]], Vector3(0.36, 0.92, z * 1.12),
+			Kit.BONE, 0.4, Vector3(0, 0, -1.2), 7, 0.0, Kit.FLESH_DARK)
+		for c: float in [-0.17, 0.0, 0.17]:
+			k.tube(body, arc(Vector3(0.74, 0.1, z * 1.15 + c), Vector3(1.12, 0.02, z * 1.15 + c * 1.3), Vector3(0.04, 0.16, 0), 5),
+				taper(0.07, 0.008, 6), Vector3.ZERO, Kit.BONE, 0.0, 5)
+
+	# Torso: bacino stretto, petto enorme, gobba che sale dietro.
 	var torso := k.group(body, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
-	k.ball(torso, 0.95, Vector3.ZERO, Kit.FLESH, 0.7, 0.0, 2.2, Kit.FLESH_DARK)
-	k.ball(torso, 0.7, Vector3(-0.3, 0.7, 0), Kit.FLESH_DARK, 0.6, 0.0, 1.3, Kit.ROCK)
-	# Costole scoperte con il bagliore dentro.
-	k.ball(torso, 0.42, Vector3(0.52, 0.1, 0), Kit.TEAL, 0.0, 1.0)
-	for i in 4:
+	k.blob(torso, [[-1.05, 0.34, 0.4, 0.0, 0.0], [-0.7, 0.62, 0.7, 0.0, 0.0], [-0.2, 0.9, 1.0, -0.04, 0.0], [0.3, 0.98, 1.08, -0.12, 0.0],
+		[0.75, 0.8, 0.9, -0.26, 0.0], [1.05, 0.48, 0.56, -0.34, 0.0], [1.2, 0.16, 0.2, -0.36, 0.0]], Vector3.ZERO, Kit.FLESH, 0.6,
+		Vector3.ZERO, 14, 0.0, Kit.FLESH_DARK)
+	k.blob(torso, [[-0.9, 0.26, 0.32, 0.26, 0.0], [-0.5, 0.42, 0.52, 0.36, 0.0], [-0.1, 0.36, 0.44, 0.5, 0.0]], Vector3.ZERO, belly, 0.4,
+		Vector3.ZERO, 10, 0.0, Kit.FLESH)
+	# Gabbia toracica aperta: costole curve attorno a un nucleo che pulsa.
+	k.ball(torso, 0.44, Vector3(0.5, 0.3, 0), Kit.TEAL, 0.0, 1.0)
+	for i in 5:
+		var y := -0.06 + i * 0.2
+		var reach := 0.74 - absf(i - 2.0) * 0.07
 		for z: float in [-1.0, 1.0]:
-			k.box(torso, Vector3(0.1, 0.08, 0.62), Vector3(0.74, -0.34 + i * 0.26, z * 0.3), Kit.BONE, 0.3,
-				Vector3(0, -z * 0.6, 0), 0.0, Kit.FLESH_DARK)
-	k.box(torso, Vector3(0.1, 1.0, 0.1), Vector3(0.9, 0.04, 0), Kit.BONE, 0.3, Vector3.ZERO, 0.0, Kit.FLESH_DARK)
-	var chest_light := k.light(torso, Vector3(1.2, 0.1, 0), Kit.TEAL, 4.0, 4.0)
-	var chest_glow := k.glow(torso, Vector3(0.9, 0.1, 0.4), 2.2, Kit.TEAL, 0.3)
-	# Cristalli e croste di roccia sulla schiena.
-	for c: Array in [[-0.5, 1.2, 0.0, 0.9, 0.5], [-0.82, 0.76, 0.3, 0.7, 0.9], [-0.86, 0.6, -0.34, 0.74, 1.0],
-			[-0.2, 1.36, 0.36, 0.56, 0.2], [-0.16, 1.3, -0.4, 0.5, 0.1], [-0.96, 0.2, 0.0, 0.6, 1.3]]:
+			k.tube(torso, arc(Vector3(0.36, y + 0.06, z * reach), Vector3(0.98, y - 0.04, z * 0.07), Vector3(0.34, 0.0, z * 0.3), 7),
+				taper(0.075, 0.03, 8), Vector3.ZERO, Kit.BONE, 0.35, 5, 0.0, Kit.FLESH_DARK)
+	k.tube(torso, PackedVector3Array([Vector3(0.96, -0.2, 0), Vector3(1.02, 0.3, 0), Vector3(0.96, 0.84, 0)]), [0.05, 0.07, 0.05], Vector3.ZERO,
+		Kit.BONE, 0.35, 5, 0.0, Kit.FLESH_DARK)
+	var chest_light := k.light(torso, Vector3(1.3, 0.3, 0), Kit.TEAL, 4.0, 4.0)
+	var chest_glow := k.glow(torso, Vector3(0.95, 0.3, 0.4), 2.2, Kit.TEAL, 0.3)
+	# Cresta di spine d'osso lungo la schiena, cristalli, croste di roccia.
+	for i in 7:
+		var t := i / 6.0
+		var at := Vector3(-0.86 - sin(t * PI) * 0.34 + t * 0.2, -0.5 + t * 1.6, 0)
+		k.tube(torso, arc(at, at + Vector3(-0.5 + t * 0.2, 0.36 - absf(t - 0.5) * 0.2, 0), Vector3(0, 0.12, 0), 4),
+			taper(0.09, 0.008, 5), Vector3.ZERO, Kit.BONE, 0.3, 5, 0.0, Kit.FLESH_DARK)
+	for c: Array in [[-0.56, 1.1, 0.36, 1.0, 0.5], [-0.8, 0.66, 0.5, 0.8, 0.9], [-0.84, 0.5, -0.5, 0.84, 1.0],
+			[-0.3, 1.2, -0.36, 0.6, 0.2], [-0.94, 0.1, 0.4, 0.66, 1.3], [-0.9, -0.2, -0.36, 0.56, 1.4]]:
 		k.crystal(torso, 0.17, c[3], Vector3(c[0], c[1], c[2]), Vector3(c[2], 0, c[4]))
-	for r: Array in [[-0.6, 0.2, 0.62], [-0.3, -0.5, -0.66], [0.0, 0.9, 0.56]]:
-		k.box(torso, Vector3(0.5, 0.4, 0.3), Vector3(r[0], r[1], r[2]), Kit.ROCK_LIGHT, 0.4, Vector3(0.3, 0.5, 0.2), 0.0, Kit.ROCK)
+	for r: Array in [[-0.5, 0.2, 0.84], [-0.3, -0.4, -0.86], [0.0, 0.86, 0.74], [-0.76, 0.4, 0.0]]:
+		k.blob(torso, [[0.0, 0.2, 0.26, 0.0, 0.0], [0.14, 0.3, 0.34, 0.03, 0.0], [0.26, 0.14, 0.2, 0.0, 0.03]], Vector3(r[0], r[1], r[2]),
+			Kit.ROCK_LIGHT, 0.4, Vector3(0.6, r[0] * 3.0, 1.3), 6, 0.0, Kit.ROCK, false)
 	k.light(torso, Vector3(-0.9, 1.4, 0), Kit.TEAL, 2.5, 3.5)
-	# Viticci che ondeggiano.
+	# Coda che striscia a terra.
+	k.tube(body, PackedVector3Array([Vector3(-0.5, 1.3, 0), Vector3(-1.1, 0.8, 0.1), Vector3(-1.6, 0.3, 0.3), Vector3(-2.1, 0.14, 0.2),
+		Vector3(-2.6, 0.1, -0.1), Vector3(-2.9, 0.16, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
+	k.crystal(body, 0.1, 0.5, Vector3(-2.96, 0.3, -0.46), Vector3(0.6, 0, 0.9))
+	# Viticci che ondeggiano, con la punta che brilla.
 	var tendrils: Array = []
-	for t: Array in [[-0.9, -0.1, 0.4], [-0.95, 0.3, -0.3], [-0.8, -0.5, -0.1]]:
+	for t: Array in [[-0.9, -0.1, 0.5], [-0.95, 0.4, -0.4], [-0.8, -0.5, -0.1]]:
 		var chain: Array[Node3D] = []
 		var node := k.group(torso, Vector3(t[0], t[1], t[2]), Vector3(0, 0, 1.2))
-		for i in 5:
-			k.box(node, Vector3(0.16 - i * 0.02, 0.36, 0.16 - i * 0.02), Vector3(0, 0.18, 0), Kit.FLESH_DARK, 0.4,
-				Vector3.ZERO, 0.0, Kit.TEAL.darkened(0.4))
+		for i in 6:
+			var r0 := 0.085 - i * 0.012
+			k.lathe(node, [Vector2(r0, 0.0), Vector2(r0 + 0.012, 0.16), Vector2(r0 - 0.012, 0.32)], Vector3.ZERO, Kit.FLESH_DARK, 0.4,
+				Vector3.ZERO, 6, 0.0, Kit.TEAL.darkened(0.4))
 			chain.append(node)
-			node = k.group(node, Vector3(0, 0.36, 0))
+			node = k.group(node, Vector3(0, 0.32, 0))
+		k.ball(node, 0.07, Vector3.ZERO, Kit.TEAL, 0.0, 1.0)
 		tendrils.append(chain)
+	# Collo.
+	k.tube(body, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
+		Kit.FLESH_DARK, 0.5, 9, 0.0, Kit.ROCK)
 
-	# Testa bassa in avanti: teschio, corna, occhi a grappolo, mascella.
+	# Testa: teschio allungato, orbite, occhi a grappolo, zanne, mascella.
 	var head := k.group(body, Vector3(1.05, 1.86, 0))
-	k.ball(head, 0.42, Vector3.ZERO, Kit.FLESH_DARK, 0.5, 0.0, 0.76, Kit.ROCK)
-	k.box(head, Vector3(0.6, 0.26, 0.56), Vector3(0.34, 0.02, 0), Kit.BONE, 0.5, Vector3.ZERO, 0.0, Kit.FLESH_DARK)
-	k.box(head, Vector3(0.5, 0.1, 0.5), Vector3(0.32, -0.16, 0), Kit.MAW, 0.0, Vector3.ZERO, 0.4)
-	for z: float in [-0.2, -0.07, 0.07, 0.2]:
-		k.cyl(head, 0.045, 0.2, Vector3(0.56, -0.2, z), Kit.CREAM, 0.0, Vector3(0, 0, PI), 0.0, 5)
-	var jaw := k.group(head, Vector3(-0.05, -0.2, 0))
-	k.box(jaw, Vector3(0.64, 0.14, 0.5), Vector3(0.34, -0.06, 0), Kit.BONE, 0.5, Vector3.ZERO, 0.0, Kit.FLESH_DARK)
-	for z: float in [-0.18, -0.06, 0.06, 0.18]:
-		k.cyl(jaw, 0.045, 0.2, Vector3(0.58, 0.08, z), Kit.CREAM, 0.0, Vector3.ZERO, 0.0, 5)
+	var forward := Vector3(0, 0, -PI / 2.0)
+	k.blob(head, [[-0.4, 0.26, 0.3, 0.0, 0.0], [-0.1, 0.4, 0.42, 0.04, 0.0], [0.25, 0.36, 0.38, 0.03, 0.0], [0.55, 0.24, 0.28, -0.03, 0.0],
+		[0.8, 0.17, 0.2, -0.06, 0.0], [0.9, 0.08, 0.1, -0.07, 0.0]], Vector3.ZERO, Kit.BONE, 0.45, forward, 12, 0.0, Kit.FLESH_DARK)
+	k.blob(head, [[0.0, 0.2, 0.26, 0.0, 0.0], [0.3, 0.26, 0.3, 0.0, 0.0], [0.5, 0.14, 0.2, 0.0, 0.0]], Vector3(-0.1, 0.22, 0), Kit.FLESH_DARK, 0.4,
+		forward, 8, 0.0, Kit.ROCK)
+	k.box(head, Vector3(0.6, 0.12, 0.34), Vector3(0.42, -0.2, 0), Kit.MAW, 0.0, Vector3.ZERO, 0.4)
+	for z: float in [-0.19, -0.1, 0.0, 0.1, 0.19]:
+		k.lathe(head, [Vector2(0.05, 0.0), Vector2(0.005, 0.26 - absf(z) * 0.5)], Vector3(0.66 + absf(z) * 0.3, -0.16, z), Kit.CREAM, 0.0, Vector3(0, 0, PI), 5)
+	for z: float in [-0.26, 0.26]:
+		k.lathe(head, [Vector2(0.05, 0.0), Vector2(0.005, 0.2)], Vector3(0.36, -0.2, z), Kit.CREAM, 0.0, Vector3(0, 0, PI), 5)
+		k.ball(head, 0.13, Vector3(0.2, 0.14, z * 1.3), Kit.NAVY)
+	var jaw := k.group(head, Vector3(-0.1, -0.24, 0))
+	k.blob(jaw, [[0.0, 0.14, 0.3, 0.0, 0.0], [0.4, 0.14, 0.28, 0.0, 0.0], [0.72, 0.1, 0.2, 0.02, 0.0], [0.86, 0.05, 0.1, 0.03, 0.0]], Vector3(0, -0.06, 0),
+		Kit.BONE, 0.45, forward, 10, 0.0, Kit.FLESH_DARK)
+	for z: float in [-0.17, -0.08, 0.02, 0.12]:
+		k.lathe(jaw, [Vector2(0.045, 0.0), Vector2(0.005, 0.22)], Vector3(0.7 - absf(z) * 0.4, 0.02, z), Kit.CREAM, 0.0, Vector3.ZERO, 5)
 	var eyes: Array = []
-	for o: Array in [[0.3, 0.2, 0.3, 0.1], [0.44, 0.12, 0.26, 0.06], [0.2, 0.3, 0.2, 0.06], [0.1, 0.16, 0.38, 0.07],
-			[0.36, 0.22, -0.28, 0.08], [0.5, 0.14, -0.2, 0.05]]:
+	for o: Array in [[0.2, 0.15, 0.36, 0.11], [0.4, 0.22, 0.3, 0.07], [0.06, 0.32, 0.3, 0.07], [0.5, 0.1, 0.27, 0.05],
+			[0.2, 0.15, -0.36, 0.11], [0.42, 0.24, -0.28, 0.06], [0.3, 0.38, 0.1, 0.05]]:
 		eyes.append(k.ball(head, o[3], Vector3(o[0], o[1], o[2]), Color("ffd24a"), 0.0, 1.0))
-	var eye_glow := k.glow(head, Vector3(0.4, 0.2, 0.5), 1.3, Color("ffd24a"), 0.35)
+	var eye_glow := k.glow(head, Vector3(0.4, 0.2, 0.55), 1.3, Color("ffd24a"), 0.35)
+	# Corna che girano all'indietro e un paio più piccolo.
 	for z: float in [-1.0, 1.0]:
-		k.cyl(head, 0.09, 0.6, Vector3(-0.12, 0.42, z * 0.3), Kit.BONE, 0.3, Vector3(z * 0.5, 0, 0.5), 0.06, 6, 0.0, Kit.FLESH_DARK)
-		k.cyl(head, 0.06, 0.5, Vector3(-0.3, 0.82, z * 0.5), Kit.BONE, 0.3, Vector3(z * 0.2, 0, -0.4), 0.0, 6, 0.0, Kit.FLESH_DARK)
+		k.tube(head, PackedVector3Array([Vector3(-0.1, 0.34, z * 0.26), Vector3(-0.3, 0.7, z * 0.5), Vector3(-0.7, 0.86, z * 0.66),
+			Vector3(-1.0, 0.66, z * 0.7), Vector3(-1.06, 0.36, z * 0.62)]), [0.13, 0.115, 0.09, 0.06, 0.015], Vector3.ZERO, Kit.BONE, 0.4, 6, 0.0, Kit.FLESH_DARK)
+		k.tube(head, arc(Vector3(0.14, 0.36, z * 0.2), Vector3(0.3, 0.76, z * 0.36), Vector3(-0.1, 0.1, 0), 4), taper(0.06, 0.008, 5),
+			Vector3.ZERO, Kit.BONE, 0.3, 5, 0.0, Kit.FLESH_DARK)
 	# L'elmetto di un minatore rimasto infilzato su un corno.
-	k.cyl(head, 0.2, 0.14, Vector3(-0.22, 0.86, 0.5), Kit.YELLOW, 0.8, Vector3(0.5, 0, -0.5), 0.15)
+	k.lathe(head, [Vector2(0.2, 0.0), Vector2(0.2, 0.04), Vector2(0.17, 0.11), Vector2(0.05, 0.17)], Vector3(-0.66, 0.92, 0.7), Kit.YELLOW, 0.9,
+		Vector3(0.6, 0, 0.7), 10)
 
-	# Braccia lunghe fino a terra.
+	# Braccia da gorilla: spalla grossa, avambraccio più largo, mano con artigli.
 	var arms: Array[Node3D] = []
 	for z: float in [-1.0, 1.0]:
-		var arm := k.group(body, Vector3(0.5, 2.3, z * 0.86))
-		k.ball(arm, 0.34, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.box(arm, Vector3(0.3, 1.0, 0.3), Vector3(0.12, -0.5, 0), Kit.FLESH, 0.6, Vector3(0, 0, 0.25), 0.0, Kit.FLESH_DARK)
-		k.box(arm, Vector3(0.4, 1.0, 0.4), Vector3(0.46, -1.32, 0), Kit.FLESH_DARK, 0.5, Vector3(0, 0, 0.5), 0.0, Kit.ROCK)
-		k.box(arm, Vector3(0.44, 0.28, 0.48), Vector3(0.78, -1.84, 0), Kit.FLESH_DARK, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
-		for c: float in [-0.17, 0.0, 0.17]:
-			k.cyl(arm, 0.07, 0.56, Vector3(1.16, -1.94, c), Kit.BONE, 0.0, Vector3(0, 0, -1.3), 0.0, 5)
+		var arm := k.group(body, Vector3(0.5, 2.3, z * 0.96))
+		k.ball(arm, 0.4, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
+		k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0.1, -0.5, z * 0.06), Vector3(0.24, -0.96, z * 0.08), Vector3(0.5, -1.4, z * 0.04),
+			Vector3(0.74, -1.8, 0)]), [0.34, 0.27, 0.24, 0.34, 0.3], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
+		k.tube(arm, arc(Vector3(0.2, -0.96, z * 0.08), Vector3(-0.2, -0.7, z * 0.3), Vector3(-0.1, -0.16, 0), 4), taper(0.1, 0.008, 5),
+			Vector3.ZERO, Kit.BONE, 0.3, 5, 0.0, Kit.FLESH_DARK)
+		k.blob(arm, [[0.0, 0.26, 0.3, 0.0, 0.0], [0.16, 0.3, 0.32, 0.04, 0.0], [0.3, 0.2, 0.26, 0.1, 0.0]], Vector3(0.7, -2.1, 0), Kit.FLESH_DARK, 0.5,
+			Vector3.ZERO, 9, 0.0, Kit.ROCK)
+		for c: float in [-0.2, 0.0, 0.2]:
+			k.tube(arm, arc(Vector3(0.96, -1.96, c), Vector3(1.5, -2.24, c * 1.4), Vector3(0.12, 0.2, 0), 6), taper(0.09, 0.008, 7),
+				Vector3.ZERO, Kit.BONE, 0.0, 5)
 		if z > 0.0:
 			# Ceppo e catena al polso: forse un tempo era uno di loro.
-			k.ring(arm, 0.3, 0.07, Vector3(0.36, -1.1, 0), Kit.IRON, Vector3(0, 0, 0.5), 0.0, 0.5)
-			for i in 4:
-				k.box(arm, Vector3(0.07, 0.14, 0.09), Vector3(0.3, -1.3 - i * 0.14, 0.3), Kit.IRON, 0.5, Vector3(0, i * 0.8, 0))
+			k.ring(arm, 0.4, 0.07, Vector3(0.5, -1.4, 0.04), Kit.IRON, Vector3(0, 0, 0.5), 0.0, 0.5)
+			for i in 5:
+				k.ring(arm, 0.08, 0.025, Vector3(0.4, -1.56 - i * 0.12, 0.4), Kit.IRON,
+					Vector3(PI / 2.0, 0, 0) if i % 2 == 0 else Vector3(PI / 2.0, PI / 2.0, 0), 0.0, 0.5)
 		arms.append(arm)
 	return {"root": root, "body": body, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
 		"tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,

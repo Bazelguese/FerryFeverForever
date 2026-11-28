@@ -189,6 +189,11 @@ func loft(parent: Node3D, sections: Array, pos: Vector3, color: Color, grime: fl
 		var ya: float = sections[s][1]
 		var yb: float = sections[s + 1][1]
 		var m := a.size()
+		# "Fuori" si misura dal centro delle due sezioni, non dall'origine.
+		var axis := Vector3.ZERO
+		for i in m:
+			axis += Vector3(a[i].x + b[i].x, 0, a[i].y + b[i].y)
+		axis /= m * 2.0
 		var face_normals: Array[Vector3] = []
 		for i in m:
 			var j := (i + 1) % m
@@ -200,7 +205,7 @@ func loft(parent: Node3D, sections: Array, pos: Vector3, color: Color, grime: fl
 			if n.length() < 0.000001:
 				n = (b1 - b0).cross(b0 - a0)
 			n = n.normalized()
-			var center := (a0 + a1 + b0 + b1) / 4.0
+			var center := (a0 + a1 + b0 + b1) / 4.0 - axis
 			if n.dot(Vector3(center.x, 0, center.z)) < 0.0:
 				n = -n
 			face_normals.append(n)
@@ -241,6 +246,18 @@ func lathe(parent: Node3D, profile: Array, pos: Vector3, color: Color, grime: fl
 	for point: Vector2 in profile:
 		sections.append([circle(maxf(point.x, 0.005), segments), point.y])
 	return loft(parent, sections, pos, color, grime, rot, true, emissive, grime_color)
+
+
+## Forma organica: anelli ellittici [altezza, raggio x, raggio z, centro x, centro z].
+func blob(parent: Node3D, rings: Array, pos: Vector3, color: Color, grime: float = 0.0, rot: Vector3 = Vector3.ZERO,
+		segments: int = 10, emissive: float = 0.0, grime_color: Color = RUST, smooth: bool = true) -> MeshInstance3D:
+	var sections: Array = []
+	for r: Array in rings:
+		var outline := circle(maxf(float(r[1]), 0.005), segments, float(r[2]) / maxf(float(r[1]), 0.005))
+		for i in outline.size():
+			outline[i] += Vector2(float(r[3]), float(r[4]))
+		sections.append([outline, float(r[0])])
+	return loft(parent, sections, pos, color, grime, rot, smooth, emissive, grime_color)
 
 
 ## Contorno estruso in altezza (ingranaggi, piastre sagomate).
