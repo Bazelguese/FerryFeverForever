@@ -7,6 +7,7 @@ extends Control
 
 const CardDB := preload("res://scripts/card_db.gd")
 const UI := preload("res://scripts/ui.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 var title := ""
 var scenario := "rail"
@@ -38,6 +39,7 @@ func open(pile_title: String, cards: Array, face: String, pile_note: String) -> 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		Sound.play("close")
 		visible = false
 		accept_event()
 
