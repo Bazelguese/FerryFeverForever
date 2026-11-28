@@ -14,6 +14,25 @@ uniform bool use_tex = false;
 uniform sampler2D tex : source_color, filter_nearest;
 uniform float desaturate = 0.0;
 uniform vec3 tint : source_color = vec3(1.0);
+// Quanto avvicinare ogni colore al più simile della nostra tavolozza (0-1).
+uniform float palette_snap = 0.0;
+const vec3 PALETTE[16] = vec3[](
+	vec3(0.8879, 0.4342, 0.0130),
+	vec3(0.5271, 0.2307, 0.0080),
+	vec3(0.2542, 0.0578, 0.0144),
+	vec3(0.1070, 0.0252, 0.0080),
+	vec3(0.0232, 0.0273, 0.0685),
+	vec3(0.2122, 0.2918, 0.5841),
+	vec3(0.0423, 0.0578, 0.1683),
+	vec3(0.7605, 0.0865, 0.0423),
+	vec3(0.8632, 0.7605, 0.5210),
+	vec3(0.5841, 0.3613, 0.2086),
+	vec3(0.1590, 0.1981, 0.1022),
+	vec3(0.0685, 0.0865, 0.0513),
+	vec3(0.1470, 0.0685, 0.0273),
+	vec3(0.0116, 0.0137, 0.0296),
+	vec3(0.2623, 0.0908, 0.0176),
+	vec3(0.0782, 0.0802, 0.1384));
 // Lo sfondo resta più scuro dei personaggi, così i dettagli si leggono.
 uniform float tone = 0.55;
 
@@ -32,6 +51,19 @@ void fragment() {
 	if (use_tex) {
 		c = texture(tex, UV).rgb;
 		c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), desaturate) * tint;
+		if (palette_snap > 0.0) {
+			vec3 best = PALETTE[0];
+			float best_d = 100.0;
+			for (int i = 0; i < PALETTE.length(); i++) {
+				vec3 diff = sqrt(c) - sqrt(PALETTE[i]);
+				float d = dot(diff, diff);
+				if (d < best_d) {
+					best_d = d;
+					best = PALETTE[i];
+				}
+			}
+			c = mix(c, best, palette_snap);
+		}
 	}
 	if (grime > 0.0) {
 		// Chiazze larghe, non puntini: lo sporco deve leggersi come macchie.

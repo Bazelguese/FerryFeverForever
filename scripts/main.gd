@@ -109,6 +109,18 @@ func _build() -> void:
 	switch.pressed.connect(_switch_scenario)
 	add_child(switch)
 	move_child(switch, overlay.get_index())
+	# Solo se è presente un pacchetto esterno di prova (cartella Assets/).
+	if stage.variant_count() > 1:
+		var who := _button("CAMBIA LAVORATORE", Color.WHITE)
+		who.add_theme_font_size_override("font_size", 22)
+		who.position = Vector2(1070, 62)
+		who.size = Vector2(190, 36)
+		who.pressed.connect(func() -> void:
+			stage.player_variant = (stage.player_variant + 1) % stage.variant_count()
+			scenario = "foot"
+			_new_combat())
+		add_child(who)
+		move_child(who, overlay.get_index())
 
 
 func _button(text: String, _color: Color) -> Button:

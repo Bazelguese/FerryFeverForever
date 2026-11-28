@@ -67,7 +67,7 @@ func _make_unique(node: Node, copies: Dictionary) -> void:
 ## Riveste un modello importato con la resa del gioco, tenendo i suoi colori
 ## (presi dalla sua texture) e, volendo, ritingendoli e sporcandoli.
 func toonify(root: Node, grime: float = 0.0, desaturate: float = 0.0, tint: Color = Color.WHITE,
-		grime_color: Color = RUST, tone: float = 0.55) -> void:
+		grime_color: Color = RUST, tone: float = 0.55, palette_snap: float = 0.0) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false) + [root]:
 		if not node is MeshInstance3D or node.mesh == null:
 			continue
@@ -79,6 +79,7 @@ func toonify(root: Node, grime: float = 0.0, desaturate: float = 0.0, tint: Colo
 		m.set_shader_parameter("desaturate", desaturate)
 		m.set_shader_parameter("tint", tint)
 		m.set_shader_parameter("tone", tone)
+		m.set_shader_parameter("palette_snap", palette_snap)
 		_seed += 3.7
 		m.set_shader_parameter("seed", _seed)
 		if source is BaseMaterial3D and source.albedo_texture != null:

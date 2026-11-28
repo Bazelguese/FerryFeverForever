@@ -137,7 +137,7 @@ static func synty_prop(k: Kit, parent: Node3D, name: String, pos: Vector3, yaw: 
 	node.position = pos
 	node.rotation.y = yaw
 	node.scale = Vector3.ONE * size
-	k.toonify(node, grime, 0.25, Color(0.95, 0.88, 0.8))
+	k.toonify(node, grime, 0.1, Color.WHITE, Kit.RUST, 0.55, 0.8)
 	return node
 
 
@@ -149,8 +149,12 @@ static func synty_worker(k: Kit, parent: Node3D, reworked: bool) -> Dictionary:
 	model.rotation.y = PI / 2.0
 	root.add_child(model)
 	var skeleton: Skeleton3D = model.get_node("Skeleton3D")
+	# Nel pacchetto le mesh non dichiarano il loro scheletro: senza questo
+	# restano ferme a braccia aperte qualunque posa si imposti.
+	for mesh in skeleton.find_children("*", "MeshInstance3D", false, false):
+		mesh.skeleton = NodePath("..")
 	if reworked:
-		k.toonify(model, 0.55, 0.3, Color(1.25, 1.0, 0.7), Kit.RUST, 1.0)
+		k.toonify(model, 0.5, 0.2, Color(1.3, 1.0, 0.62), Kit.RUST, 1.0, 0.85)
 	else:
 		k.toonify(model, 0.0, 0.0, Color.WHITE, Kit.RUST, 1.0)
 	var gear := k.group(root, Vector3(0, 0.09, 0))

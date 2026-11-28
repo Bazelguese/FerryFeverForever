@@ -108,7 +108,8 @@ func set_scenario(value: String) -> void:
 	scenario = value
 	_rail.visible = value == "rail"
 	_foot.visible = value == "foot"
-	_walker = _walkers[clampi(player_variant, 0, _walkers.size() - 1)]
+	player_variant = clampi(player_variant, 0, _walkers.size() - 1)
+	_walker = _walkers[player_variant]
 	for w in _walkers:
 		w["root"].visible = w == _walker
 	var player_root: Node3D = _cart["root"] if value == "rail" else _walker["root"]
@@ -120,6 +121,10 @@ func set_scenario(value: String) -> void:
 	for eye: MeshInstance3D in eyes:
 		_eye_mats.append(eye.material_override)
 	reset()
+
+
+func variant_count() -> int:
+	return _walkers.size()
 
 
 func reset() -> void:
@@ -258,13 +263,13 @@ func _process_foot(delta: float) -> void:
 		if variant.has("skeleton"):
 			Models.synty_pose(variant, _swing if variant == _walker else 0.0)
 	_player_shield.position = FOOT_PLAYER + Vector3(1.2, 1.1, 0)
-	_lineup_props.visible = lineup
+	_lineup_props.visible = lineup or player_variant > 0
 	if lineup:
 		for i in _walkers.size():
 			var other: Node3D = _walkers[i]["root"]
 			other.visible = true
 			other.position = Vector3(-3.1 + i * 1.6, absf(sin(time * 2.2 + i)) * 0.02, 0.6)
-			other.rotation = Vector3(0, -1.1, 0)
+			other.rotation = Vector3(0, -0.35, 0)
 
 	var root: Node3D = _monster["root"]
 	root.visible = not lineup
@@ -635,11 +640,17 @@ func _build_foot() -> void:
 	if Models.synty_available():
 		_walkers.append(Models.synty_worker(k, _foot, false))
 		_walkers.append(Models.synty_worker(k, _foot, true))
-		Models.synty_prop(k, _lineup_props, "SM_Generic_TreeDead_01", Vector3(-4.6, 0, -1.6), 0.6, 1.2)
-		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_03", Vector3(1.6, 0, -1.4), 0.3, 1.4)
-		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_01", Vector3(-3.4, 0, 1.9), 1.3, 1.2)
-		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(0.9, 0, 1.6), 0.5, 1.0)
-		Models.synty_prop(k, _lineup_props, "SM_PolygonCity_Veh_Car_Small_01", Vector3(3.6, 0, -1.8), -0.5, 1.0, 0.7)
+		# Oggetti del pacchetto, rivestiti con la nostra resa e tavolozza.
+		Models.synty_prop(k, _lineup_props, "SM_PolygonApocalypse_Bld_House_01", Vector3(5.6, 0, -5.4), -0.5, 0.8, 0.6)
+		Models.synty_prop(k, _lineup_props, "SM_PolygonCity_Veh_Car_Small_01", Vector3(-5.6, 0, 2.8), 0.9, 1.0, 0.8)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_TreeDead_01", Vector3(-4.8, 0, -1.2), 0.6, 1.3)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_TreeDead_01", Vector3(1.2, 0, -4.2), 2.1, 1.0)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_TreeStump_01", Vector3(-0.6, 0, 3.0), 0.0, 1.2)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_03", Vector3(0.6, 0, -2.2), 0.3, 1.5)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_01", Vector3(-3.6, 0, 2.6), 1.3, 1.3)
+		Models.synty_prop(k, _lineup_props, "SM_Generic_Small_Rocks_05", Vector3(4.6, 0, 2.6), 2.0, 1.5)
+		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.4, 0, -2.0), 0.5, 1.0)
+		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.5, 1.0, -2.1), 0.9, 0.8)
 	_walker = _walkers[0]
 	_walker["root"].position = FOOT_PLAYER
 	_shadow(_walker["root"], Vector3(0.9, 0.02, 0.8))
