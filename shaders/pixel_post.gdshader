@@ -13,6 +13,8 @@ uniform float dither = 0.035;
 // Scatto intero della telecamera: la trama resta attaccata al mondo e non
 // allo schermo, così non "nuota" quando la telecamera si sposta.
 uniform vec2 cell = vec2(0.0);
+// Correzione del colore e bordi bui: servono alle scene 3D, non alla mappa.
+uniform bool scene_look = true;
 
 const float BAYER[16] = {
 	0.0, 8.0, 2.0, 10.0,
@@ -43,12 +45,15 @@ vec3 to_oklab(vec3 c) {
 
 void fragment() {
 	vec2 pixel = floor(UV / TEXTURE_PIXEL_SIZE);
-	vec3 col = grade(texture(TEXTURE, UV).rgb);
-	// Bordi dello schermo più bui, a gradini: così le superfici piatte
-	// restano piatte e la retinatura compare solo nelle sfumature vere.
-	vec2 q = pixel * TEXTURE_PIXEL_SIZE - vec2(0.5);
-	float v = clamp(1.0 - dot(q, q) * 1.5, 0.0, 1.0);
-	col *= 0.55 + 0.45 * floor(v * 5.0 + 0.5) / 5.0;
+	vec3 col = texture(TEXTURE, UV).rgb;
+	if (scene_look) {
+		col = grade(col);
+		// Bordi dello schermo più bui, a gradini: così le superfici piatte
+		// restano piatte e la retinatura compare solo nelle sfumature vere.
+		vec2 q = pixel * TEXTURE_PIXEL_SIZE - vec2(0.5);
+		float v = clamp(1.0 - dot(q, q) * 1.5, 0.0, 1.0);
+		col *= 0.55 + 0.45 * floor(v * 5.0 + 0.5) / 5.0;
+	}
 
 	if (palette_count > 0) {
 		vec3 lab = to_oklab(col);

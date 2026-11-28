@@ -3,6 +3,7 @@ extends Control
 
 const MapData := preload("res://scripts/map_data.gd")
 const MapSection := preload("res://scripts/map_section.gd")
+const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 
@@ -39,6 +40,14 @@ func _ready() -> void:
 	var screen := TextureRect.new()
 	screen.texture = viewport.get_texture()
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Stessa tavolozza delle scene 3D, senza la loro correzione del colore.
+	var post := ShaderMaterial.new()
+	post.shader = preload("res://shaders/pixel_post.gdshader")
+	Palette.apply(post)
+	post.set_shader_parameter("scene_look", false)
+	# Qui quasi tutto è a tinte piatte: retinatura leggera, solo per il cielo.
+	post.set_shader_parameter("dither", 0.015)
+	screen.material = post
 	screen.size = UI.SCREEN
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(screen)

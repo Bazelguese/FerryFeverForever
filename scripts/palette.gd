@@ -1,15 +1,15 @@
 extends RefCounted
-## La tavolozza della scena: ogni pixel delle scene 3D (scontro e vetrina del menu) finisce su uno di questi
+## La tavolozza della scena: ogni pixel delle scene 3D (scontro e vetrina del menu) e della mappa finisce su uno di questi
 ## colori. Ricavata dai fotogrammi del gioco, dal più scuro al più chiaro;
 ## i colori d'identità (crema, giallo, arancio, corallo, verde acqua) sono fissati a mano.
 ## Al massimo 48 colori.
 
 const COLORS: PackedStringArray = [
-	"060118", "060222", "070818", "181128", "181839", "201832", "2a1829", "381f09",
-	"22294a", "412a38", "273c59", "523318", "32438b", "54474a", "365570", "724542",
-	"734096", "9d5119", "635ab8", "73685c", "5e6891", "9755a1", "ae6a4b", "8f8581",
-	"818aac", "ea5139", "2cad7c", "ee7420", "b78bcc", "b09c7e", "dd9250", "38cd93",
-	"b6b1bc", "35e0b0", "f6b815", "e1d1bc", "a9e6c5", "f9e622", "f4e6c2", "fffd27",
+	"060118", "070818", "181128", "131735", "201832", "222141", "381f09", "3a2132",
+	"2c2950", "412a38", "46305a", "273f59", "5a3626", "54474a", "573b97", "365570",
+	"83422f", "875947", "635ab8", "5e6891", "ab542e", "9755a1", "a37114", "8a7c64",
+	"818aac", "ea5139", "2cad7c", "aa84cc", "ee7420", "afa39d", "dd9250", "38cd93",
+	"b6b1bc", "35e0b0", "f6b815", "e1d1bc", "f9e622", "f4e6c2", "fffd27", "ffffe5",
 ]
 
 
