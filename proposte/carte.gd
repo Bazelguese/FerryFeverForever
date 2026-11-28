@@ -333,7 +333,7 @@ func card_c(at: Vector2, id: String, face: String, corp: Color, hover := false, 
 	draw_rect(Rect2(0, 0, w, h), INK)
 	draw_rect(Rect2(1, 1, w - 2, h - 2), UI.CREAM if hover else (METAL if vehicle else PAPER_DARK))
 	art(id, Rect2(3, 3, w - 6, 50))
-	var paper := variant == "e"
+	var paper := variant == "e" or (variant == "f" and face == "foot")
 	draw_rect(Rect2(3, 53, w - 6, h - 56), PAPER if paper else SLATE)
 	if vehicle:
 		# I mezzi hanno la cornice di lamiera, coi rivetti.
@@ -386,8 +386,11 @@ func card(at: Vector2, id: String, face: String, corp: Color, hover := false, of
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, UI.SCREEN), Color("10142f"))
 	var size: Vector2 = {"a": A_SIZE, "b": B_SIZE}.get(variant, C_SIZE)
-	var title: String = {"a": "A — BOLLA DI CARICO", "b": "B — DUE METÀ", "c": "C — MANIFESTO", "d": "C+A — TESTO SU FONDO SCURO", "e": "C+A — TESTO SU CARTA"}[variant]
+	var title: String = {"a": "A — BOLLA DI CARICO", "b": "B — DUE METÀ", "c": "C — MANIFESTO", "d": "C+A — TESTO SU FONDO SCURO", "e": "C+A — TESTO SU CARTA", "f": "DUE FACCE, DUE STILI"}[variant]
 	big(Rect2(8, 2, 300, 14), "PROPOSTA " + title, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
+	if variant == "f":
+		_sheet_f()
+		return
 	var samples := [
 		["schianto_in_derapata", "rail", ATC, "mezzo"],
 		["vandalismo", "rail", ATC, "personaggio"],
@@ -413,3 +416,23 @@ func _draw() -> void:
 		if i != 2:
 			card(Vector2(left + i * spread, hand_top), hand[i], "rail", ATC, false, i == 4)
 	card(Vector2(left + 2 * spread, 270.0 - size.y - (3 if variant in ["a", "b"] else 12)), hand[2], "rail", ATC, true)
+
+
+## Ogni carta con le sue due facce affiancate: scura in corsa, chiara a piedi.
+func _sheet_f() -> void:
+	var ids := ["schianto_in_derapata", "vandalismo", "rottamedraco"]
+	for i in ids.size():
+		var x := 16.0 + i * 156.0
+		for k in 2:
+			var face: String = ["rail", "foot"][k]
+			card(Vector2(x + k * 74.0, 29), ids[i], face, ATC)
+			small(Rect2(x + k * 74.0, 15, 68, 9), CardDB.SCENARIO_LABELS[face], UI.STEEL)
+	var hand_top := 170.0
+	draw_rect(Rect2(0, hand_top - 16, 238, 300), Color("171a3a"))
+	draw_rect(Rect2(242, hand_top - 16, 238, 300), Color("241a2c"))
+	small(Rect2(8, hand_top - 13, 200, 9), "mano in uno scontro in corsa", UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
+	small(Rect2(250, hand_top - 13, 200, 9), "la stessa mano in uno scontro a piedi", UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
+	var hand := ["sgasata_nera", "rottamuccello", "inchiodata_emergenza"]
+	for k in 2:
+		for i in hand.size():
+			card(Vector2(12.0 + k * 242.0 + i * 74.0, hand_top), hand[i], ["rail", "foot"][k], ATC)
