@@ -12,6 +12,8 @@ const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
 const CardView := preload("res://scripts/card_view.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
+const LineButton := preload("res://scripts/line_button.gd")
+const Showcase := preload("res://scripts/showcase3d.gd")
 const PixelLabel := preload("res://scripts/pixel_label.gd")
 const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
@@ -19,7 +21,8 @@ const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
 const HAND_CENTER_X := 250.0
-const HAND_TOP := 184.0
+const HAND_TOP := 222.0
+const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(20, 280)
 
 var combat: Combat
@@ -49,10 +52,12 @@ var end_turn_button: PlateButton
 var overlay: Control
 var overlay_title: PixelLabel
 var card_views: Array[CardView] = []
+var _art_views: Array[SubViewport] = []
 
 
 func _ready() -> void:
 	_build()
+	_build_art()
 	if embedded:
 		for child in get_children():
 			if child is PlateButton and child != end_turn_button:
@@ -82,7 +87,7 @@ func _build() -> void:
 	screen.texture = viewport.get_texture()
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	screen.centered = false
-	screen.position = -Stage3D.MARGIN
+	screen.position = -Stage3D.MARGIN + SCENE_SHIFT
 	var post := ShaderMaterial.new()
 	post.shader = POST
 	Palette.apply(post)
@@ -109,9 +114,9 @@ func _build() -> void:
 	object_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(object_layer)
 
-	end_turn_button = PlateButton.make("FINE TURNO")
-	end_turn_button.position = Vector2(400, 242)
-	end_turn_button.size = Vector2(74, 21)
+	end_turn_button = LineButton.create("FINE TURNO")
+	end_turn_button.position = Vector2(396, 251)
+	end_turn_button.size = Vector2(80, 17)
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
 
@@ -130,48 +135,73 @@ func _build() -> void:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
 	add_child(overlay)
-	overlay_title = PixelLabel.make("", UI.YELLOW, UI.HUGE)
+	overlay_title = PixelLabel.make("", UI.AMBER, UI.MONO_BIG)
 	overlay_title.position = Vector2(240, 104)
 	overlay.add_child(overlay_title)
-	var again: PlateButton = PlateButton.make("NUOVO SCONTRO")
+	var again: PlateButton = LineButton.create("NUOVO SCONTRO")
 	again.position = Vector2(184, 150)
 	again.size = Vector2(112, 21)
 	again.pressed.connect(_new_combat)
 	overlay.add_child(again)
-	var other: PlateButton = PlateButton.make("CAMBIA SCENARIO")
+	var other: PlateButton = LineButton.create("CAMBIA SCENARIO")
 	other.position = Vector2(184, 176)
 	other.size = Vector2(112, 21)
 	other.pressed.connect(_switch_scenario)
 	overlay.add_child(other)
-	var team: PlateButton = PlateButton.make("SCEGLI SQUADRA")
+	var team: PlateButton = LineButton.create("SCEGLI SQUADRA")
 	team.position = Vector2(184, 202)
 	team.size = Vector2(112, 21)
 	team.pressed.connect(_show_menu)
 	overlay.add_child(team)
 
-	var switch: PlateButton = PlateButton.make("CAMBIA SCENARIO", UI.SMALL)
-	switch.position = Vector2(397, 6)
-	switch.size = Vector2(77, 13)
+	# Pulsanti di prova, nella barra in alto.
+	var switch: PlateButton = LineButton.create("SCENARIO", UI.SMALL)
+	switch.position = Vector2(382, 3)
+	switch.size = Vector2(44, 12)
 	switch.pressed.connect(_switch_scenario)
 	add_child(switch)
 	move_child(switch, overlay.get_index())
-	var pick: PlateButton = PlateButton.make("SCEGLI SQUADRA", UI.SMALL)
-	pick.position = Vector2(397, 22)
-	pick.size = Vector2(77, 13)
+	var pick: PlateButton = LineButton.create("SQUADRA", UI.SMALL)
+	pick.position = Vector2(430, 3)
+	pick.size = Vector2(44, 12)
 	pick.pressed.connect(_show_menu)
 	add_child(pick)
 	move_child(pick, overlay.get_index())
 	# Solo se è presente un pacchetto esterno di prova (cartella Assets/).
 	if stage.variant_count() > 1:
-		var who: PlateButton = PlateButton.make("CAMBIA LAVORATORE", UI.SMALL)
-		who.position = Vector2(397, 38)
-		who.size = Vector2(77, 13)
+		var who: PlateButton = LineButton.create("CAMBIA LAVORATORE", UI.SMALL)
+		who.position = Vector2(397, 17)
+		who.size = Vector2(77, 12)
 		who.pressed.connect(func() -> void:
 			stage.player_variant = (stage.player_variant + 1) % stage.variant_count()
 			scenario = "foot"
 			_new_combat())
 		add_child(who)
 		move_child(who, overlay.get_index())
+
+
+## Illustrazioni segnaposto delle carte: il modello di chi le porta, ripreso
+## una volta sola da una piccola vetrina fuori schermo e poi tenuto fermo.
+func _build_art() -> void:
+	var ids: Array = Roster.CHARACTERS.keys()
+	ids.append_array(Roster.VEHICLES.keys())
+	for id: String in ids:
+		var viewport := SubViewport.new()
+		viewport.size = Vector2i(96, 80)
+		viewport.own_world_3d = true
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(viewport)
+		var show := Showcase.new()
+		show.pixel_height = 80.0
+		show.unit_id = id
+		viewport.add_child(show)
+		_art_views.append(viewport)
+		CardView.art[id] = viewport.get_texture()
+	# Il modello cade sulla pedana nei primi istanti: si aspetta che sia fermo.
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		for viewport in _art_views:
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			viewport.get_child(0).process_mode = Node.PROCESS_MODE_DISABLED)
 
 
 func _show_menu() -> void:
@@ -241,7 +271,7 @@ func _process(delta: float) -> void:
 	hud.speed_visual = speed_visual
 	# L'immagine della scena segue la frazione di pixel che la telecamera,
 	# muovendosi a scatti, non può rappresentare.
-	screen.position = -Stage3D.MARGIN + stage.pixel_offset
+	screen.position = -Stage3D.MARGIN + SCENE_SHIFT + stage.pixel_offset
 	(screen.material as ShaderMaterial).set_shader_parameter("cell", stage.snap_cell)
 	hud.cart_anchor = cart_anchor()
 	hud.enemy_anchor = enemy_anchor()
@@ -249,13 +279,12 @@ func _process(delta: float) -> void:
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(stage.player_anchor()).round()
+	return stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
 
 
 func enemy_anchor() -> Vector2:
-	var point := stage.screen_position(stage.enemy_anchor()).round()
-	# Nome e intenzione stanno sopra questo punto: non devono uscire dallo schermo.
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 62.0))
+	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 44.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -284,14 +313,14 @@ func _rebuild_summons() -> void:
 		var text := "%s %d" % [str(summon["name"]).to_upper(), summon["charges"]]
 		if not combat.use_speed:
 			text = "%s %d/%d" % [str(summon["name"]).to_upper(), summon["hp"], summon["max_hp"]]
-		var button: PlateButton = PlateButton.make(text, UI.SMALL)
+		var button: PlateButton = LineButton.create(text, UI.SMALL)
 		button.muted = not active and not targeted
 		button.disabled = not active
 		if targeted:
 			button.fill_color = UI.CORAL
 			button.muted = false
 			button.disabled = false
-		button.position = Vector2(6, 54 + i * 14)
+		button.position = Vector2(6, hud.summons_top() + 10.0 + i * 13)
 		button.size = Vector2(80, 12)
 		var lines: Array[String] = ["Ogni turno:"]
 		lines.append_array(CardDB.effect_lines(summon["effects"]))
@@ -317,11 +346,11 @@ func _rebuild_objects() -> void:
 	var ids := [character, vehicle]
 	for i in ids.size():
 		var unit := Roster.get_unit(ids[i])
-		var button: PlateButton = PlateButton.make(str(unit["name"]).to_upper(), UI.SMALL)
+		var button: PlateButton = LineButton.create(str(unit["name"]).to_upper(), UI.SMALL)
 		button.muted = true
 		button.disabled = true
-		button.position = Vector2(398, 191 + i * 14)
-		button.size = Vector2(76, 12)
+		button.position = Vector2(398, 208 + i * 12)
+		button.size = Vector2(76, 11)
 		_attach_info(button, [{"title": "OGGETTO DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
 		object_layer.add_child(button)
@@ -342,7 +371,7 @@ func _attach_info(control: Control, sections: Array) -> void:
 func _on_card_hover(view: Control, inside: bool) -> void:
 	if inside and not view.moving:
 		_info_owner = view
-		info.show_card(view.card_id, scenario, Rect2(view.rest_position - Vector2(0, 10), CardView.SIZE))
+		info.show_other_face(view.card_id, scenario, Rect2(view.rest_position - Vector2(0, view.lift()), CardView.SIZE))
 	elif _info_owner == view:
 		info.visible = false
 
@@ -357,12 +386,13 @@ func _rebuild_hand(deal: bool) -> void:
 		var view := CardView.new()
 		hand_layer.add_child(view)
 		var card: Dictionary = combat.hand[i]
+		view.compact = true
 		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
 		view.chosen.connect(_on_card_chosen)
 		view.hover_changed.connect(_on_card_hover)
 		var offset := i - (count - 1) / 2.0
 		# Niente rotazioni: a questa risoluzione una carta storta si sgrana.
-		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP + roundf(absf(offset)))
+		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP)
 		view.rest_position = target
 		if deal:
 			view.position = DECK_POS
@@ -400,14 +430,14 @@ func _on_card_played(id: String, hand_index: int) -> void:
 	if face.get("consume", false):
 		_float_text(Vector2(240, 150), "Consumata", UI.CORAL, false)
 	if face.has("summon"):
-		_float_text(Vector2(46, 44), "Evocato" if scenario == "foot" else "Montato", UI.YELLOW, false)
+		_float_text(Vector2(46, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
 			"damage", "damage_per_consumed", "block_to_damage":
 				stage.play_swing()
 			"speed":
 				var amount: int = effect["amount"]
-				_float_text(Vector2(55, 176), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
+				_float_text(Vector2(55, 214), "%s%d velocità" % ["+" if amount >= 0 else "", amount],
 					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), false)
 			"block":
 				_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
@@ -440,7 +470,7 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
 	if speed_loss > 0:
-		_float_text(Vector2(55, 176), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
+		_float_text(Vector2(55, 214), "-%d velocità" % speed_loss, Color(1.0, 0.55, 0.25), false)
 
 
 func _on_noted(text: String, side: String) -> void:
@@ -454,7 +484,7 @@ func _on_ended(victory: bool) -> void:
 	stage.enemy_dead = victory
 	stage.player_dead = not victory
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
-	overlay_title.color = UI.YELLOW if victory else UI.CORAL
+	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
 	overlay.visible = true
 	if embedded:
@@ -472,7 +502,7 @@ func _on_logged(_text: String) -> void:
 
 ## Scritta che sale e svanisce. "big" per i danni, il resto più piccolo.
 func _float_text(where: Vector2, text: String, color: Color, big: bool) -> void:
-	var label: PixelLabel = PixelLabel.make(text.to_upper(), color, UI.MEDIUM if big else UI.SMALL)
+	var label: PixelLabel = PixelLabel.make(text.to_upper(), color, UI.MONO_BIG if big else UI.SMALL)
 	fx_layer.add_child(label)
 	label.position = where.round()
 	var tween := label.create_tween().set_parallel()

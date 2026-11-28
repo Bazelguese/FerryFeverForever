@@ -42,6 +42,15 @@ Piano per lo stile a pixel, deciso con Davide. Risoluzione scelta: 480x270, gioc
 4. FATTO — Tavolozza di 40 colori (`scripts/palette.gd`) con retinatura ordinata, ancorata al mondo. Vale per scontri, vetrina del menu e mappa. Da rivedere insieme: i colori scelti e quanta retinatura.
 5. FATTO in prima versione — Luce calda sul mezzo del giocatore, lampo di luce e schegge sui colpi, lampada che tremola, scintille legate alla velocità, fumo che si dissolve. Non toccati: gli aloni (restano a cerchi retinati) e il pulviscolo.
 
+Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: fondo nero, carattere a spaziatura fissa (Departure Mono), parole chiave colorate, riquadri sottili con la linea che indica l'oggetto, aloni a retinatura. Carte scure in corsa e chiare a piedi, con il carattere piccolo per nomi e regole.
+
+- FATTO — Scontro. Regola: la scena si deve vedere. Niente fasce né pannelli pieni: una riga in alto per turno e percorso, vita e intenzione attaccate alle unità, energia e velocità in un angolo, mazzo e fine turno nell'altro. In mano le carte sono tessere basse con nome e regole; la carta intera sale sotto il puntatore.
+- FATTO — Carte, anche nella vista del mazzo.
+- FATTO — Menu di scelta della squadra e mappa.
+- Da fare — L'officina ha ancora l'aspetto di prima.
+- Da fare — Effetti in movimento: testo che compare, aloni che pulsano.
+- Da fare — Illustrazioni vere: ora ogni carta mostra il modello di chi la porta.
+
 Altri punti aperti:
 
 - **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.

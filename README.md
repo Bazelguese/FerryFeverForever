@@ -126,6 +126,19 @@ stessa griglia: un pixel ha la stessa misura ovunque.
 - Due caratteri a pixel, ciascuno usato solo alla dimensione in cui cade
   esatto sulla griglia (vedi `scripts/ui.gd`).
 
+- L'interfaccia dello scontro ha uno stile suo: fondo nero, righe sottili,
+  frasi a spaziatura fissa con le parole chiave colorate (rosso il pericolo,
+  ambra ciò che è tuo, azzurro la difesa), aloni a puntini attorno a ciò che
+  è acceso. Le carte sono scure in corsa e chiare a piedi.
+
+![Scontro in corsa](anteprima/stile-corsa.png)
+
+![Scontro a piedi](anteprima/stile-piedi.png)
+
+![Scelta della squadra](anteprima/stile-menu.png)
+
+![Mappa](anteprima/stile-mappa.png)
+
 Aspetto di personaggi e ambienti: proposte, non decisioni.
 
 ## Come si apre
@@ -160,8 +173,9 @@ Aspetto di personaggi e ambienti: proposte, non decisioni.
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
+| `scripts/line_button.gd` | Pulsante a bordo sottile dello scontro |
 | `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
-| `fonts/` | Micro 5 e Jersey 15 (licenza OFL, inclusa) |
+| `fonts/` | Micro 5, Jersey 15 e Departure Mono (licenze OFL, incluse) |
 | `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 

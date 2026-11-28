@@ -28,7 +28,7 @@ func _ready() -> void:
 	super._ready()
 	sheet = variant
 	variant = "d"
-	mono = load("res://proposte/caratteri/DepartureMono-Regular.otf")
+	mono = load("res://fonts/DepartureMono-Regular.otf")
 	mono.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	mono.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	mono.hinting = TextServer.HINTING_NONE

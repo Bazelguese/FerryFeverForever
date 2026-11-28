@@ -6,6 +6,7 @@ const MapSection := preload("res://scripts/map_section.gd")
 const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
+const LineButton := preload("res://scripts/line_button.gd")
 
 signal node_chosen(id: int)
 
@@ -56,7 +57,7 @@ func _ready() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(_draw_overlay)
 	add_child(overlay)
-	notice_button = PlateButton.make("")
+	notice_button = LineButton.create("")
 	notice_button.position = Vector2(196, 154)
 	notice_button.size = Vector2(88, 21)
 	notice_button.visible = false
@@ -133,22 +134,21 @@ func show_notice(title: String, text: String, button: String, on_close: Callable
 func _draw_overlay() -> void:
 	var small := UI.small()
 	var medium := UI.medium()
-	UI.plate(overlay, Rect2(6, 5, 84, 19), UI.CREAM, UI.GOLD)
-	UI.text(overlay, UI.medium(), Rect2(6, 5, 84, 17), "LA DISCESA", UI.MEDIUM, UI.DARK_RED)
-	# Vita: la stessa che ci si porta da uno scontro all'altro.
-	var bar := Rect2(96, 8, 80, 13)
-	UI.plate(overlay, bar, UI.NAVY, UI.CREAM)
-	var inner := bar.grow(-2.0)
+	# Titolo e vita (la stessa che ci si porta da uno scontro all'altro),
+	# scritti sul cielo: una barra piena coprirebbe la città in superficie.
+	UI.mono_text(overlay, 8, 15, "LA DISCESA", UI.BONE)
+	var x := UI.mono_text(overlay, 100, 15, "VITA ", UI.DIM)
+	var hp_end := UI.mono_text(overlay, x, 15, "%d/%d" % [player_hp, player_max_hp], UI.BONE)
 	var fill := clampf(float(player_hp) / maxf(1.0, player_max_hp), 0.0, 1.0)
-	overlay.draw_rect(Rect2(inner.position, Vector2(roundf(inner.size.x * fill), inner.size.y)), UI.CORAL)
-	UI.text(overlay, small, Rect2(bar.position, bar.size - Vector2(0, 1)), "VITA %d/%d" % [player_hp, player_max_hp], UI.SMALL, UI.CREAM)
+	overlay.draw_rect(Rect2(100, 18, hp_end - 100.0, 2), UI.FAINT)
+	overlay.draw_rect(Rect2(100, 18, roundf((hp_end - 100.0) * fill), 2), UI.RED)
 
 	for i in MapSection.BANDS.size():
 		var y := float(MapSection.BANDS[i]["top"]) + 5.0 + (22.0 if i == 0 else 0.0)
 		var tag := Rect2(6, y, 44, 10)
-		overlay.draw_rect(tag, UI.NAVY)
-		overlay.draw_rect(Rect2(tag.position, Vector2(2, tag.size.y)), UI.STEEL_DARK)
-		UI.text(overlay, small, Rect2(tag.position + Vector2(5, 0), tag.size - Vector2(5, 0)), "STRATO %d" % (i + 1), UI.SMALL, UI.STEEL,
+		overlay.draw_rect(tag, Color(UI.BLACK, 0.8))
+		overlay.draw_rect(Rect2(tag.position, Vector2(1, tag.size.y)), UI.DIM)
+		UI.text(overlay, small, Rect2(tag.position + Vector2(5, 0), tag.size - Vector2(5, 0)), "STRATO %d" % (i + 1), UI.SMALL, UI.DIM,
 			HORIZONTAL_ALIGNMENT_LEFT)
 
 	_legend(small)
@@ -157,31 +157,31 @@ func _draw_overlay() -> void:
 	if section.hover >= 0:
 		var type: Dictionary = MapData.TYPES[data.nodes[section.hover]["type"]]
 		var label := str(type["name"]).to_upper()
-		var w := UI.width(medium, label, UI.MEDIUM) + 12.0
+		var w := UI.mono_width(label) + 12.0
 		var rect := node_rect(section.hover)
-		var tip := Rect2(roundf(clampf(rect.get_center().x - w / 2.0, 4.0, 476.0 - w)), rect.position.y - 20.0, w, 17.0)
-		UI.plate(overlay, tip, UI.CREAM, UI.GOLD)
-		UI.text(overlay, medium, Rect2(tip.position, tip.size - Vector2(0, 1)), label, UI.MEDIUM, UI.DARK_RED)
+		var tip := Rect2(roundf(clampf(rect.get_center().x - w / 2.0, 4.0, 476.0 - w)), maxf(4.0, rect.position.y - 20.0), w, 17.0)
+		UI.frame_box(overlay, tip, UI.AMBER, Color(UI.BLACK, 0.92))
+		UI.mono_text(overlay, tip.position.x + 6.0, tip.position.y + 12.0, label, UI.BONE, UI.MONO, false)
 	elif notice_title == "" and not busy and fmod(time, 1.2) < 0.9:
-		UI.text(overlay, small, Rect2(0, 259, 480, 10), "SCEGLI UNO DEI NODI CHE LAMPEGGIANO", UI.SMALL, UI.CREAM)
+		UI.rich(overlay, 240, 264, [["Scegli uno dei nodi che ", UI.BONE], ["lampeggiano", UI.AMBER]])
 
 	if notice_title != "":
-		overlay.draw_rect(Rect2(0, 0, 480, 270), Color(UI.NAVY, 0.72))
+		overlay.draw_rect(Rect2(0, 0, 480, 270), Color(UI.BLACK, 0.72))
 		var box := Rect2(120, 84, 240, 100)
-		UI.plate(overlay, box, UI.PANEL, UI.GOLD)
-		overlay.draw_rect(Rect2(box.position + Vector2(1, 1), Vector2(box.size.x - 2, 24)), UI.CREAM)
-		UI.text(overlay, UI.medium(), Rect2(box.position + Vector2(0, 1), Vector2(box.size.x, 22)), notice_title, UI.MEDIUM, UI.DARK_RED)
+		UI.frame_box(overlay, box, UI.DIM, UI.BLACK)
+		UI.mono_text(overlay, 240.0 - UI.mono_width(notice_title) / 2.0, box.position.y + 16.0, notice_title, UI.AMBER, UI.MONO, false)
+		overlay.draw_rect(Rect2(box.position.x + 8, box.position.y + 24, box.size.x - 16, 1), UI.FAINT)
 		var lines := notice_text.split("\\n")
 		for i in lines.size():
-			UI.text(overlay, small, Rect2(box.position.x + 8, box.position.y + 32 + i * 10, box.size.x - 16, 10), lines[i].to_upper(), UI.SMALL, UI.CREAM)
+			UI.text(overlay, small, Rect2(box.position.x + 8, box.position.y + 32 + i * 10, box.size.x - 16, 10), lines[i].to_upper(), UI.SMALL, UI.BONE)
 
 
 func _legend(small: Font) -> void:
 	var keys := ["rail", "foot", "event", "rest", "boss"]
 	var box := Rect2(382, 5, 93, 8.0 + keys.size() * 12.0)
-	UI.plate(overlay, box, UI.PANEL, UI.GOLD)
+	UI.frame_box(overlay, box, UI.DIM, Color(UI.BLACK, 0.88))
 	for i in keys.size():
 		var type: Dictionary = MapData.TYPES[keys[i]]
 		var y := box.position.y + 5.0 + i * 12.0
 		UI.pixel_icon(overlay, type["icon"], Vector2(box.position.x + 5, y), 1.0, {"x": type["color"], "o": Color(type["color"]).lightened(0.3)})
-		UI.text(overlay, small, Rect2(box.position.x + 18, y, 68, 9), str(type["name"]).to_upper(), UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+		UI.text(overlay, small, Rect2(box.position.x + 18, y, 68, 9), str(type["name"]).to_upper(), UI.SMALL, UI.BONE, HORIZONTAL_ALIGNMENT_LEFT)
