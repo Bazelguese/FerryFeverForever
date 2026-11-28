@@ -77,6 +77,32 @@ var _enemy_break := 0.0
 var _leave_wait := -1.0    # a fine scontro l'interfaccia esce dopo questa attesa
 
 
+## Colpo forte andato a segno: i bordi lampeggiano di chiaro (1 → 0).
+var deal_flash := 0.0
+# Onde che si allargano dove un effetto va a segno: {at, color, t, size}.
+var _pulses: Array = []
+# Scritta grande al centro per i momenti importanti.
+var _announce_text := ""
+var _announce_color := Color.WHITE
+var _announce_time := 0.0
+var _announce_len := 1.4
+
+
+## Un'onda che si allarga da un punto: dove una carta ha avuto effetto.
+func pulse(at: Vector2, color: Color, size: float = 1.0) -> void:
+	_pulses.append({"at": at.round(), "color": color, "t": 0.0, "size": size})
+
+
+## Scritta grande al centro, per poco: inizio scontro, limite sforato.
+func announce(text: String, color: Color, seconds: float = 1.4) -> void:
+	_announce_text = text
+	_announce_color = color
+	_announce_len = seconds
+	_announce_time = seconds
+	# L'annuncio del turno le lascerebbe sopra un'altra scritta.
+	_banner = 0.0
+
+
 ## Lo scudo di una delle due parti è stato appena rotto da un colpo.
 func break_shield(mine: bool) -> void:
 	if mine:
@@ -94,6 +120,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	time += delta
 	hit_flash = maxf(0.0, hit_flash - delta * 2.2)
+	deal_flash = maxf(0.0, deal_flash - delta * 3.5)
+	_announce_time = maxf(0.0, _announce_time - delta)
+	for wave: Dictionary in _pulses:
+		wave["t"] = float(wave["t"]) + delta * 2.6
+	_pulses = _pulses.filter(func(wave: Dictionary) -> bool: return float(wave["t"]) < 1.0)
 	enemy_shake = maxf(0.0, enemy_shake - delta * 3.0)
 	_intent_time += delta
 	_banner = maxf(0.0, _banner - delta)
@@ -106,7 +137,8 @@ func _process(delta: float) -> void:
 			if _turn_seen > 0 and combat.turn > 1:
 				_track_slide = 1.0
 			_turn_seen = combat.turn
-			_banner = 1.5
+			if _announce_time <= 0.0:
+				_banner = 1.5
 		# La parte chiara aspetta un momento e poi raggiunge la vita vera.
 		if combat.player_hp < _player_ghost - 0.5:
 			_player_hold += delta
@@ -188,6 +220,9 @@ func _draw() -> void:
 		return
 	if hit_flash > 0.0:
 		draw_texture(_edge_texture(), Vector2.ZERO, Color(UI.RED, minf(1.0, hit_flash)))
+	if deal_flash > 0.0:
+		draw_texture(_edge_texture(), Vector2.ZERO, Color(UI.BONE, minf(1.0, deal_flash)))
+	_draw_pulses()
 	# Entrata: la parte alta scende, il tachimetro sale.
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	draw_set_transform(Vector2(0, -roundf(arrive * 40.0)))
@@ -364,8 +399,39 @@ func _disc(center: Vector2, radius: int, color: Color) -> void:
 		draw_rect(Rect2(center.x - half, center.y + y, half * 2 + 1, 1), color)
 
 
+## Anelli che si allargano e si assottigliano: prima pieni, poi a tratti.
+func _draw_pulses() -> void:
+	for wave: Dictionary in _pulses:
+		var t: float = wave["t"]
+		var at: Vector2 = wave["at"]
+		var radius := (6.0 + Motion.ease_out(t, false) * 22.0) * float(wave["size"])
+		var color: Color = wave["color"]
+		UI.glow(self, at, int(radius), Color(color, (1.0 - t) * 0.6))
+		var steps := int(radius * 6.0)
+		for i in steps:
+			# Verso la fine l'anello perde pezzi invece di sfumare.
+			if t > 0.45 and (i / 3) % 2 == 0:
+				continue
+			var angle := TAU * i / steps
+			draw_rect(Rect2((at + Vector2(cos(angle), sin(angle)) * radius).round(), Vector2(1, 1)), color)
+
+
+func _draw_announce() -> void:
+	if _announce_time <= 0.0:
+		return
+	var age := _announce_len - _announce_time
+	var shown := _announce_text.substr(0, int(age * 40.0) + 1)
+	var alpha := clampf(_announce_time * 3.0, 0.0, 1.0)
+	var w := UI.mono_width(_announce_text, UI.MONO_BIG)
+	var x := roundf(240.0 - w / 2.0)
+	draw_rect(Rect2(0, 92, UI.SCREEN.x, 30), Color(UI.BLACK, 0.55 * alpha))
+	_mono(x, 114, shown, Color(_announce_color, alpha), UI.MONO_BIG)
+	draw_rect(Rect2(x, 119, roundf(w * clampf(age * 4.0, 0.0, 1.0)), 1), Color(_announce_color, alpha))
+
+
 func _draw_banner() -> void:
-	if _banner <= 0.0 or combat.finished:
+	_draw_announce()
+	if _banner <= 0.0 or combat.finished or _announce_time > 0.0:
 		return
 	var text := "TURNO %d" % combat.turn
 	var shown := text.substr(0, int((1.5 - _banner) * 26.0) + 1)

@@ -193,6 +193,11 @@ var _glyphs: Array = []
 var _swing := 0.0
 var _lunge := 0.0
 var _swipe := 0.0
+## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
+var _enemy_recoil := 0.0
+var _player_recoil := 0.0
+## Fermo immagine all'impatto: per questi secondi la scena quasi si ferma.
+var _hitstop := 0.0
 var _player_flash := 0.0
 var _enemy_flash := 0.0
 var _death := 0.0
@@ -490,37 +495,63 @@ func enemy_anchor() -> Vector3:
 	return foot_enemy + Vector3(-0.6, 3.9, 0)
 
 
+## Quanto dura la preparazione di un colpo prima che vada a segno: chi mostra
+## l'impatto (numeri, scosse) aspetta questo tempo, così tutto cade insieme.
+const SWING_HIT := 0.15
+const LUNGE_HIT := 0.2
+
+
+## Il giocatore attacca: si carica all'indietro, scatta, torna.
 func play_swing() -> void:
 	_pull(Vector3(1.0, 0, 0))
 	var tween := create_tween()
-	tween.tween_property(self, "_swing", 1.9, 0.08)
-	tween.tween_property(self, "_swing", -0.7, 0.09)
+	tween.tween_property(self, "_swing", -0.7, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "_swing", 2.0, 0.06)
+	tween.tween_property(self, "_swing", -0.5, 0.1)
 	tween.tween_property(self, "_swing", 0.0, 0.25)
 
 
-func play_player_hit() -> void:
-	_player_flash = 1.0
-	_punch = 1.0
-	_impact(_burst_player, player_anchor() - Vector3(0, 1.8, 0), Kit.CORAL, Vector3(-1, 1.2, 0.4))
+## "power" va da 0 a 1 ed è la forza del colpo: decide lampo, schegge,
+## contraccolpo, scossa e durata del fermo immagine.
+func play_player_hit(power: float = 0.5) -> void:
+	_player_flash = 0.5 + power * 0.5
+	_punch = 0.4 + power * 0.6
+	_player_recoil = power
+	_hitstop = 0.03 + power * 0.09
+	shake = maxf(shake, 0.4 + power * 1.3)
+	_burst_player.amount = int(6.0 + power * 30.0)
+	_impact(_burst_player, player_anchor() - Vector3(0, 1.8, 0), Kit.CORAL, Vector3(-1, 1.2, 0.4), power)
 
 
-func play_enemy_hit() -> void:
-	_enemy_flash = 1.0
-	_punch = maxf(_punch, 0.6)
+func play_enemy_hit(power: float = 0.5) -> void:
+	_enemy_flash = 0.5 + power * 0.5
+	_punch = maxf(_punch, 0.3 + power * 0.7)
+	_enemy_recoil = power
+	_hitstop = 0.03 + power * 0.09
+	shake = maxf(shake, 0.2 + power * 1.2)
+	_burst_enemy.amount = int(6.0 + power * 30.0)
 	# Davanti al nemico, non dentro: altrimenti il suo corpo le nasconde.
-	_impact(_burst_enemy, enemy_anchor() + Vector3(-0.4, -1.9, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5))
+	_impact(_burst_enemy, enemy_anchor() + Vector3(-0.4, -1.9, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5), power)
+
+
+## L'ultimo colpo dello scontro: fermo immagine lungo e scossa piena.
+func play_finisher() -> void:
+	_hitstop = 0.28
+	shake = 1.8
+	_punch = 1.0
 
 
 ## Un colpo andato a segno: schegge che schizzano via e un lampo di luce
 ## che per un attimo rischiara chi sta intorno.
-func _impact(burst: CPUParticles3D, where: Vector3, color: Color, away: Vector3) -> void:
+func _impact(burst: CPUParticles3D, where: Vector3, color: Color, away: Vector3, power: float = 0.5) -> void:
+	burst.initial_velocity_max = 4.0 + power * 6.0
 	burst.position = where
 	burst.direction = away.normalized()
 	burst.restart()
 	burst.emitting = true
 	_hit_light.position = where + Vector3(0, 0.6, 1.4)
 	_hit_color = color
-	_hit_energy = 1.0
+	_hit_energy = 0.5 + power * 0.9
 
 
 func _burst(color: Color, size: float) -> CPUParticles3D:
@@ -570,13 +601,16 @@ func _update_polish(delta: float) -> void:
 			(f["glow"] as MeshInstance3D).material_override.set_shader_parameter("strength", float(f["strength"]) * level)
 
 
+## Il nemico attacca: arretra per caricarsi, poi si avventa.
 func play_lunge() -> void:
 	_pull(Vector3(-1.0, 0, 0))
 	var tween := create_tween()
-	tween.tween_property(self, "_lunge", 1.0, 0.13).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(self, "_lunge", -0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "_lunge", 1.0, 0.08)
 	tween.tween_property(self, "_lunge", 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
 	var swipe := create_tween()
-	swipe.tween_property(self, "_swipe", 1.0, 0.1)
+	swipe.tween_interval(0.12)
+	swipe.tween_property(self, "_swipe", 1.0, 0.08)
 	swipe.tween_property(self, "_swipe", -0.6, 0.12)
 	swipe.tween_property(self, "_swipe", 0.0, 0.3)
 
@@ -587,6 +621,12 @@ func _pull(direction: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	# Fermo immagine: per un istante tutto rallenta quasi a zero.
+	if _hitstop > 0.0:
+		_hitstop -= delta
+		delta *= 0.06
+	_enemy_recoil = lerpf(_enemy_recoil, 0.0, minf(1.0, delta * 7.0))
+	_player_recoil = lerpf(_player_recoil, 0.0, minf(1.0, delta * 7.0))
 	time += delta
 	_player_flash = maxf(0.0, _player_flash - delta * 3.5)
 	_enemy_flash = maxf(0.0, _enemy_flash - delta * 6.0)
@@ -622,7 +662,8 @@ func _process_rail(delta: float) -> void:
 
 	# Ognuno sta sulla sua casella, sul suo binario.
 	_update_lanes(delta)
-	_cart["root"].position = Vector3(_player_at.x, 0, _player_at.y)
+	_cart["root"].position = Vector3(_player_at.x + clampf(_swing, -1.0, 2.0) * 0.22 - _player_recoil * 0.55, 0, _player_at.y)
+	_cart["root"].rotation.z = _player_recoil * 0.1 - clampf(_swing, 0.0, 2.0) * 0.02
 	_cart_light.position = Vector3(_player_at.x + 0.5, 3.2, _player_at.y + 2.4)
 
 	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
@@ -647,8 +688,9 @@ func _process_rail(delta: float) -> void:
 		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
 		_smoke.emitting = false
 	else:
-		enemy.position = Vector3(_enemy_at.x - _lunge * Data.anim("trivella", "lunge", 3.0),
-			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), _enemy_at.y)
+		enemy.position = Vector3(_enemy_at.x - _lunge * Data.anim("trivella", "lunge", 3.0) + _enemy_recoil * 0.7,
+			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0) + _enemy_recoil * 0.12, _enemy_at.y)
+		enemy.rotation = Vector3(0, 0, -_enemy_recoil * 0.09)
 		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
 		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
@@ -660,9 +702,9 @@ func _process_rail(delta: float) -> void:
 
 func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
-	w.position = foot_player + Vector3(clampf(_swing, 0.0, 1.0) * Data.anim(character, "step", 0.25),
+	w.position = foot_player + Vector3(clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25) - _player_recoil * 0.45,
 		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
-	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
+	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
 	ModelsAtc.pose(_walker, _swing, time)
 	ModelsAtc.animate_vehicle(_parked, time, delta)
 	for variant in _walkers:
@@ -686,7 +728,8 @@ func _process_foot(delta: float) -> void:
 		root.rotation = Vector3(0, PI, -_death * 0.9)
 		root.scale = Vector3.ONE * MONSTER_SCALE * (1.0 - _death * 0.25)
 	else:
-		root.position = foot_enemy + Vector3(-_lunge * Data.anim("mostro", "lunge", 2.6), _lunge * 0.3, _lunge * 0.4)
+		root.position = foot_enemy + Vector3(-_lunge * Data.anim("mostro", "lunge", 2.6) + _enemy_recoil * 0.55, _lunge * 0.3, _lunge * 0.4)
+		root.rotation = Vector3(0, PI, _enemy_recoil * 0.12)
 		_monster["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
 		_monster["head"].position.y = 1.86 + breath * 0.04
 		_monster["head"].rotation.z = sin(time * 0.9) * 0.08 - _lunge * 0.3
