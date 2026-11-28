@@ -8,6 +8,9 @@ const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
+const Tweaks := preload("res://scripts/model_tweaks.gd")
+const Data := preload("res://scripts/workshop_data.gd")
+const SetProps := preload("res://scripts/set_props.gd")
 
 const CART_X := -4.1
 const ENEMY_X := 4.3
@@ -27,8 +30,50 @@ const CAM_SIZE := 7.9
 const RENDER_SIZE := Vector2i(482, 272)
 const MARGIN := Vector2(1, 1)
 
+## Ogni quanto si ripetono lungo il binario gli oggetti di una scenografia.
+const SET_PERIOD := 24.0
+
 var k := Kit.new()
 var camera: Camera3D
+
+# --- Regolabili da una scenografia (vedi apply_set) ---------------------------
+var cam_yaw := CAM_YAW
+var cam_pitch := CAM_PITCH
+## Moltiplica l'altezza inquadrata: sopra 1 si vede di più.
+var cam_zoom := 1.0
+## Sposta il centro dell'inquadratura.
+var cam_target := Vector3.ZERO
+var cart_x := CART_X
+var enemy_x := ENEMY_X
+var foot_player := FOOT_PLAYER
+var foot_enemy := FOOT_ENEMY
+var parked_pos := Vector3(-6.9, -Models.RAIL_TOP, -1.3)
+var parked_yaw := 0.18
+## La scenografia in uso (vuota: la scena di partenza) e i suoi oggetti: per
+## ogni oggetto, i nodi che lo mostrano (sui binari sono più copie).
+var set_data := {}
+var set_holders: Array = []
+
+# --- Officina -----------------------------------------------------------------
+## Telecamera ferma: niente deriva, scossoni o primi piani.
+var still := false
+## Banco dei modelli: la telecamera inquadra "edit_focus" e si può girare.
+var edit_view := false
+var edit_focus := Vector3.ZERO
+var edit_size := 4.0
+var edit_yaw := CAM_YAW
+var edit_pitch := 0.42
+## Sposta l'immagine di tanti pixel: l'officina ha un pannello di lato.
+var view_shift := Vector2.ZERO
+
+var _env: Environment
+var _cart_light: OmniLight3D
+var _sun: DirectionalLight3D
+var _ground_decor: Node3D
+var _foot_decor: Node3D
+var _rail_set: Node3D
+var _rail_set_loop: Node3D
+var _foot_set: Node3D
 var scenario := "rail"
 var scroll := 0.0
 var time := 0.0
@@ -116,7 +161,9 @@ func _ready() -> void:
 	env.fog_depth_end = CAM_DISTANCE + 22.0
 	env.fog_density = 1.0
 	camera.environment = env
+	_env = env
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 90.0
@@ -171,23 +218,39 @@ func _build_team() -> void:
 			old["root"].get_parent().remove_child(old["root"])
 			old["root"].queue_free()
 	_cart = ModelsAtc.vehicle(k, _rail, vehicle)
-	_cart["root"].position = Vector3(CART_X, 0, 0)
 	_cart_worker = ModelsAtc.character(k, _cart["body"], character)
-	_cart_worker["root"].position = _cart["seat"]
 	if _sparks != null:
 		_cart["root"].add_child(_sparks)
-	_parked = ModelsAtc.vehicle(k, _foot, vehicle)
 	# Fermo accanto al personaggio, appena dietro: abbassato perché qui non
 	# ci sono rotaie sotto le ruote.
-	_parked["root"].position = Vector3(-6.9, -Models.RAIL_TOP, -1.3)
-	_parked["root"].rotation.y = 0.18
+	_parked = ModelsAtc.vehicle(k, _foot, vehicle)
 	var walker := ModelsAtc.character(k, _foot, character)
-	walker["root"].position = FOOT_PLAYER
+	walker["root"].position = foot_player
+	_seat_worker()
+	_place_actors()
 	if _walkers.is_empty():
 		_walkers.append(walker)
 	else:
 		_walkers[0] = walker
 	_walker = _walkers[clampi(player_variant, 0, _walkers.size() - 1)]
+
+
+## Il personaggio a bordo sta sul sedile del mezzo. Se il mezzo è stato
+## ingrandito o rimpicciolito in officina, il personaggio resta della sua taglia.
+func _seat_worker() -> void:
+	var worker: Node3D = _cart_worker["root"]
+	worker.position = _cart["seat"]
+	worker.scale = Vector3.ONE / maxf(0.05, float(_cart.get("tweak_scale", 1.0)))
+
+
+## Mette al loro posto mezzo in corsa e mezzo fermo.
+func _place_actors() -> void:
+	if _cart.is_empty() or _parked.is_empty():
+		return
+	_cart["root"].position = Vector3(cart_x, 0, 0)
+	_cart_light.position.x = cart_x + 0.5
+	_parked["root"].position = parked_pos
+	_parked["root"].rotation.y = parked_yaw
 
 
 func set_scenario(value: String) -> void:
@@ -198,15 +261,131 @@ func set_scenario(value: String) -> void:
 	_walker = _walkers[player_variant]
 	for w in _walkers:
 		w["root"].visible = w == _walker
-	var player_root: Node3D = _cart["root"] if value == "rail" else _walker["root"]
-	var enemy_root: Node3D = _drill["root"] if value == "rail" else _monster["root"]
+	_unique_materials()
+	reset()
+
+
+## Giocatore e nemico hanno materiali tutti loro, per lampeggiare quando
+## vengono colpiti.
+func _unique_materials() -> void:
+	var player_root: Node3D = _cart["root"] if scenario == "rail" else _walker["root"]
+	var enemy_root: Node3D = _drill["root"] if scenario == "rail" else _monster["root"]
 	_player_mats = k.make_unique(player_root)
 	_enemy_mats = k.make_unique(enemy_root)
 	_eye_mats = []
-	var eyes: Array = _drill["eyes"] if value == "rail" else _monster["eyes"]
+	var eyes: Array = _drill["eyes"] if scenario == "rail" else _monster["eyes"]
 	for eye: MeshInstance3D in eyes:
 		_eye_mats.append(eye.material_override)
-	reset()
+
+
+## Officina: riapplica i ritocchi a tutti i modelli in scena.
+func refresh_models() -> void:
+	for pair: Array in models_in_scene():
+		Tweaks.apply(k, pair[0], pair[1])
+	_seat_worker()
+	_unique_materials()
+
+
+## Tutti i modelli costruiti, con il loro nome nei dati: [modello, id].
+func models_in_scene() -> Array:
+	return [[_cart, vehicle], [_parked, vehicle], [_cart_worker, character], [_walkers[0], character],
+		[_drill, "trivella"], [_monster, "mostro"]]
+
+
+## Il modello "id" visibile nello scenario attuale (vuoto se non c'è).
+func model_shown(id: String) -> Dictionary:
+	if id == "trivella":
+		return _drill
+	if id == "mostro":
+		return _monster
+	if id == vehicle:
+		return _cart if scenario == "rail" else _parked
+	if id == character:
+		return _cart_worker if scenario == "rail" else _walkers[0]
+	return {}
+
+
+# === Scenografie ============================================================
+
+## Applica una scenografia dell'officina (workshop_data.gd): telecamera,
+## posizione degli attori, luce, oggetti di scena. Con un dizionario vuoto
+## torna la scena di partenza. Va chiamata dopo set_scenario. Con "rebuild"
+## falso gli oggetti vengono solo rimessi al loro posto, non ricostruiti.
+func apply_set(data: Dictionary, rebuild: bool = true) -> void:
+	set_data = data
+	var cam: Dictionary = data.get("camera", {})
+	cam_yaw = float(cam.get("yaw", CAM_YAW))
+	cam_pitch = float(cam.get("pitch", CAM_PITCH))
+	cam_zoom = float(cam.get("zoom", 1.0))
+	cam_target = Vector3(float(cam.get("x", 0.0)), float(cam.get("y", 0.0)), 0)
+	var actors: Dictionary = data.get("actors", {})
+	cart_x = CART_X
+	enemy_x = ENEMY_X
+	foot_player = FOOT_PLAYER
+	foot_enemy = FOOT_ENEMY
+	parked_pos = Vector3(-6.9, -Models.RAIL_TOP, -1.3)
+	parked_yaw = 0.18
+	if str(data.get("base", scenario)) == "rail":
+		cart_x = Data.vec(actors.get("player"), Vector3(CART_X, 0, 0)).x
+		enemy_x = Data.vec(actors.get("enemy"), Vector3(ENEMY_X, 0, 0)).x
+	else:
+		foot_player = Data.vec(actors.get("player"), FOOT_PLAYER)
+		foot_enemy = Data.vec(actors.get("enemy"), FOOT_ENEMY)
+		parked_pos = Data.vec(actors.get("parked"), parked_pos)
+		parked_yaw = float(actors.get("parked_yaw", 0.18))
+	var light: Dictionary = data.get("light", {})
+	var sky := Color(str(light.get("sky", "161b46")))
+	_env.background_color = sky
+	_env.fog_light_color = sky
+	_sun.light_energy = float(light.get("sun", 1.0))
+	var decor := bool(data.get("decor", true))
+	_ground_decor.visible = decor
+	_foot_decor.visible = decor
+	_place_actors()
+	if rebuild or set_holders.size() != (data.get("props", []) as Array).size():
+		rebuild_props()
+	else:
+		for i in set_holders.size():
+			place_prop(i)
+	if not enemy_dead:
+		_drill["root"].position = Vector3(enemy_x, 0, 0)
+		_monster["root"].position = foot_enemy
+
+
+## Ricostruisce gli oggetti della scenografia.
+func rebuild_props() -> void:
+	for holder: Node3D in [_rail_set, _rail_set_loop, _foot_set]:
+		for child in holder.get_children():
+			holder.remove_child(child)
+			child.queue_free()
+	set_holders = []
+	var rail := str(set_data.get("base", scenario)) == "rail"
+	var props: Array = set_data.get("props", [])
+	for i in props.size():
+		var spec: Dictionary = props[i]
+		var copies: Array = []
+		if not rail:
+			copies.append(SetProps.build(k, _foot_set, spec, i))
+		elif SetProps.is_light(spec):
+			# Le luci stanno ferme rispetto all'inquadratura.
+			copies.append(SetProps.build(k, _rail_set, spec, i))
+		else:
+			# Gli oggetti scorrono col terreno e si ripetono.
+			for copy in 2:
+				copies.append(SetProps.build(k, _rail_set_loop, spec, i))
+		set_holders.append(copies)
+		place_prop(i)
+
+
+## Rimette un oggetto dove dicono i dati, senza ricostruirlo.
+func place_prop(index: int) -> void:
+	var spec: Dictionary = set_data["props"][index]
+	var copies: Array = set_holders[index]
+	for c in copies.size():
+		var holder: Node3D = copies[c]
+		holder.position = Data.vec(spec.get("pos"), Vector3.ZERO) + Vector3(c * SET_PERIOD, 0, 0)
+		holder.rotation = Vector3(0, float(spec.get("yaw", 0.0)), 0)
+		holder.scale = Data.vec(spec.get("scale"), Vector3.ONE)
 
 
 func variant_count() -> int:
@@ -220,9 +399,9 @@ func reset() -> void:
 	_lunge = 0.0
 	_swipe = 0.0
 	_smoke.emitting = true
-	_drill["root"].position = Vector3(ENEMY_X, 0, 0)
+	_drill["root"].position = Vector3(enemy_x, 0, 0)
 	_drill["root"].rotation = Vector3.ZERO
-	_monster["root"].position = FOOT_ENEMY
+	_monster["root"].position = foot_enemy
 	_monster["root"].rotation = Vector3(0, PI, 0)
 	_monster["root"].scale = Vector3.ONE * MONSTER_SCALE
 
@@ -235,14 +414,14 @@ func screen_position(world: Vector3) -> Vector2:
 ## Punto sopra il giocatore e sopra il nemico, per le scritte.
 func player_anchor() -> Vector3:
 	if scenario == "rail":
-		return Vector3(CART_X + 0.3, 3.5, 0)
-	return FOOT_PLAYER + Vector3(0, 2.7, 0)
+		return Vector3(cart_x + 0.3, 3.5, 0)
+	return foot_player + Vector3(0, 2.7, 0)
 
 
 func enemy_anchor() -> Vector3:
 	if scenario == "rail":
-		return Vector3(ENEMY_X - 1.2, 3.3, 0)
-	return FOOT_ENEMY + Vector3(-0.6, 3.9, 0)
+		return Vector3(enemy_x - 1.2, 3.3, 0)
+	return foot_enemy + Vector3(-0.6, 3.9, 0)
 
 
 func play_swing() -> void:
@@ -377,9 +556,11 @@ func _process_rail(delta: float) -> void:
 
 	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
 	var body: Node3D = _cart["body"]
-	body.position.y = sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004)
-	body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4)
-	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4)
+	var bob := Data.anim(vehicle, "bob", 1.0)
+	var sway := Data.anim(vehicle, "sway", 1.0)
+	body.position.y = sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004) * bob
+	body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4) * sway
+	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4) * sway
 	for wheel: Node3D in _cart["wheels"]:
 		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
 	ModelsAtc.pose(_cart_worker, _swing, time)
@@ -387,18 +568,19 @@ func _process_rail(delta: float) -> void:
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
-	_player_shield.position = Vector3(CART_X + 1.7, 1.5, 0)
+	_player_shield.position = Vector3(cart_x + 1.7, 1.5, 0)
 
 	var enemy: Node3D = _drill["root"]
 	if enemy_dead:
-		enemy.position = Vector3(ENEMY_X + _death * 9.0, -_death * _death * 2.0, -_death * 2.0)
+		enemy.position = Vector3(enemy_x + _death * 9.0, -_death * _death * 2.0, -_death * 2.0)
 		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
 		_smoke.emitting = false
 	else:
-		enemy.position = Vector3(ENEMY_X - _lunge * 3.0, sin(time * 8.0 + 1.0) * 0.012, 0)
+		enemy.position = Vector3(enemy_x - _lunge * Data.anim("trivella", "lunge", 3.0),
+			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0), 0)
 		for wheel: Node3D in _drill["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2))
+		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
 		for gear: Dictionary in _drill["gears"]:
 			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
 	_enemy_shield.position = Vector3(enemy.position.x - 3.0, 1.5, 0)
@@ -407,14 +589,15 @@ func _process_rail(delta: float) -> void:
 
 func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
-	w.position = FOOT_PLAYER + Vector3(clampf(_swing, 0.0, 1.0) * 0.25, absf(sin(time * 2.2)) * 0.025, 0)
+	w.position = foot_player + Vector3(clampf(_swing, 0.0, 1.0) * Data.anim(character, "step", 0.25),
+		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
 	w.rotation.z = -clampf(_swing, 0.0, 1.0) * 0.12
 	ModelsAtc.pose(_walker, _swing, time)
 	ModelsAtc.animate_vehicle(_parked, time, delta)
 	for variant in _walkers:
 		if variant.has("skeleton"):
 			Models.synty_pose(variant, _swing if variant == _walker else 0.0)
-	_player_shield.position = FOOT_PLAYER + Vector3(1.2, 1.1, 0)
+	_player_shield.position = foot_player + Vector3(1.2, 1.1, 0)
 	_lineup_props.visible = lineup or player_variant > 0
 	if lineup:
 		for i in _walkers.size():
@@ -425,27 +608,28 @@ func _process_foot(delta: float) -> void:
 
 	var root: Node3D = _monster["root"]
 	root.visible = not lineup
-	var breath := sin(time * 1.6)
+	var breath := sin(time * 1.6) * Data.anim("mostro", "breath", 1.0)
+	var wave := Data.anim("mostro", "tendrils", 1.0)
 	if enemy_dead:
-		root.position = FOOT_ENEMY + Vector3(0, -_death * 1.4, 0)
+		root.position = foot_enemy + Vector3(0, -_death * 1.4, 0)
 		root.rotation = Vector3(0, PI, -_death * 0.9)
 		root.scale = Vector3.ONE * MONSTER_SCALE * (1.0 - _death * 0.25)
 	else:
-		root.position = FOOT_ENEMY + Vector3(-_lunge * 2.6, _lunge * 0.3, _lunge * 0.4)
+		root.position = foot_enemy + Vector3(-_lunge * Data.anim("mostro", "lunge", 2.6), _lunge * 0.3, _lunge * 0.4)
 		_monster["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
 		_monster["head"].position.y = 1.86 + breath * 0.04
 		_monster["head"].rotation.z = sin(time * 0.9) * 0.08 - _lunge * 0.3
 		_monster["jaw"].rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 - _lunge * 0.7
 		var arms: Array = _monster["arms"]
 		arms[0].rotation.z = sin(time * 1.3) * 0.05
-		arms[1].rotation.z = sin(time * 1.3 + 1.0) * 0.05 + _swipe * 1.3
+		arms[1].rotation.z = sin(time * 1.3 + 1.0) * 0.05 + _swipe * Data.anim("mostro", "swipe", 1.3)
 		var tendrils: Array = _monster["tendrils"]
 		for t in tendrils.size():
 			var chain: Array = tendrils[t]
 			for i in chain.size():
 				if i > 0:
-					chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3
-					chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25
+					chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3 * wave
+					chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25 * wave
 	_enemy_shield.position = root.position + Vector3(-1.9, 1.6, 0)
 	var pulse := 0.7 + 0.3 * sin(time * 2.4)
 	_monster["chest_light"].light_energy = (0.0 if enemy_dead else 4.0) * pulse
@@ -480,7 +664,9 @@ func _update_camera(delta: float) -> void:
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
 
-	var dir := Vector3(sin(CAM_YAW) * cos(CAM_PITCH), sin(CAM_PITCH), cos(CAM_YAW) * cos(CAM_PITCH))
+	var yaw := edit_yaw if edit_view else cam_yaw
+	var pitch := edit_pitch if edit_view else cam_pitch
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	camera.position = dir * CAM_DISTANCE
 	camera.look_at(Vector3.ZERO)
 	_bank = lerpf(_bank, 0.06 if (scenario == "rail" and segment == "Curva") else 0.0, minf(1.0, delta * 2.5))
@@ -489,22 +675,33 @@ func _update_camera(delta: float) -> void:
 	var up := camera.basis.y
 
 	# Un po' sotto il centro della scena: così in basso resta posto per le carte.
-	var target := Vector3(0.2, 0.45 if scenario == "foot" else 0.1, 0.0) + _focus_pull
+	var target := Vector3(0.2, 0.45 if scenario == "foot" else 0.1, 0.0) + cam_target + _focus_pull
 	if lineup:
 		target = Vector3(-1.5, 0.95, 0.6)
 	_focus = _focus.lerp(target, minf(1.0, delta * 3.0))
+	if edit_view:
+		_focus = edit_focus
+	elif still:
+		_focus = target - _focus_pull
 	# Deriva lenta: la scena scivola piano di lato e in su, non ruota.
 	var drift := right * (sin(time * 0.19) * 0.45 + sin(time * 0.43) * 0.12) + up * sin(time * 0.13) * 0.16
 	var jolt := (right * randf_range(-shake, shake) + up * randf_range(-shake, shake)) * 0.3
+	if still:
+		drift = Vector3.ZERO
+		jolt = Vector3.ZERO
 	var wanted := _focus + drift + jolt + dir * CAM_DISTANCE
 
-	var size := 3.3 if lineup else CAM_SIZE * (1.11 if scenario == "foot" else 1.0)
-	size *= 1.0 - smoothstep(0.0, 1.0, _closeup) * 0.14 - _punch * 0.045
-	if scenario == "rail":
-		size *= 1.0 + minf(speed_visual, 10.0) * 0.006
+	var size := 3.3 if lineup else CAM_SIZE * cam_zoom * (1.11 if scenario == "foot" else 1.0)
+	if edit_view:
+		size = edit_size
+	elif not still:
+		size *= 1.0 - smoothstep(0.0, 1.0, _closeup) * 0.14 - _punch * 0.045
+		if scenario == "rail":
+			size *= 1.0 + minf(speed_visual, 10.0) * 0.006
 	# Altezza inquadrata proporzionale ai pixel resi, margine compreso.
 	camera.size = size * float(RENDER_SIZE.y) / 270.0
 	var texel := camera.size / float(RENDER_SIZE.y)
+	wanted += (-right * view_shift.x + up * view_shift.y) * texel
 
 	var x := wanted.dot(right) / texel
 	var y := wanted.dot(up) / texel
@@ -546,7 +743,7 @@ func _build_rail() -> void:
 	# Carrello con il lavoratore dentro.
 	# Il mezzo col personaggio a bordo lo costruisce _build_team.
 	# Luce calda sul mezzo del giocatore: lo stacca dal fondo della miniera.
-	k.light(_rail, Vector3(CART_X + 0.5, 3.2, 2.4), Kit.LAMP, 3.5, 6.0)
+	_cart_light = k.light(_rail, Vector3(CART_X + 0.5, 3.2, 2.4), Kit.LAMP, 3.5, 6.0)
 	_sparks = k.particles(_rail, Vector3(-0.68, Models.RAIL_TOP, 0.5), Kit.YELLOW, 0.07)
 	_rail.remove_child(_sparks)
 	_sparks.direction = Vector3(-1, 0.5, 0.15)
@@ -559,6 +756,8 @@ func _build_rail() -> void:
 	_sparks.scale_amount_curve = _life_curve(1.0, 0.0)
 
 	_drill = Models.drill(k, _rail)
+	Tweaks.apply(k, _drill, "trivella")
+	_rail_set = k.group(_rail)
 	_shadow(_drill["root"], Vector3(4.6, 0.02, 1.9), Vector3(-0.5, 0, 0))
 	_smoke = k.particles(_drill["root"], _drill["smoke_at"], Color("8d93b8"), 0.24)
 	_smoke.direction = Vector3(1, 1, 0)
@@ -578,18 +777,23 @@ func _build_rail_ground() -> void:
 	_ground = k.group(_rail)
 	k.box(_ground, Vector3(70, 1.0, 20), Vector3(0, -0.5, 0), Kit.FLOOR, 0.5, Vector3.ZERO, 0.0, Kit.ROCK)
 	k.box(_ground, Vector3(70, 0.08, 2.4), Vector3(0, 0.03, 0), Color("4a3a4c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	# Gli oggetti di una scenografia scorrono col terreno.
+	_rail_set_loop = _loop(SET_PERIOD, 1.0, _ground)
+	# Tutto il resto è arredo: una scenografia può toglierlo.
+	_ground_decor = k.group(_ground)
+	var decor := _ground_decor
 	# Parete di fondo a strati: ogni strato è una civiltà sepolta.
-	k.box(_ground, Vector3(70, 3.0, 1.2), Vector3(0, 1.5, -5.0), Color("33203c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
-	k.box(_ground, Vector3(70, 2.4, 1.0), Vector3(0, 4.2, -5.3), Color("3c2430"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
-	k.box(_ground, Vector3(70, 6.0, 1.0), Vector3(0, 8.4, -5.7), Color("271a3c"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
+	k.box(decor, Vector3(70, 3.0, 1.2), Vector3(0, 1.5, -5.0), Color("33203c"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	k.box(decor, Vector3(70, 2.4, 1.0), Vector3(0, 4.2, -5.3), Color("3c2430"), 0.5, Vector3.ZERO, 0.0, Kit.FLOOR)
+	k.box(decor, Vector3(70, 6.0, 1.0), Vector3(0, 8.4, -5.7), Color("271a3c"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
 	# Tubature lungo la parete.
-	k.cyl(_ground, 0.16, 70, Vector3(0, 2.2, -4.3), Kit.YELLOW, 0.8, Kit.X_AXIS, -1.0, 8)
-	k.cyl(_ground, 0.1, 70, Vector3(0, 1.75, -4.3), Kit.RUST, 0.4, Kit.X_AXIS, -1.0, 8, 0.0, Kit.RUST_DARK)
+	k.cyl(decor, 0.16, 70, Vector3(0, 2.2, -4.3), Kit.YELLOW, 0.8, Kit.X_AXIS, -1.0, 8)
+	k.cyl(decor, 0.1, 70, Vector3(0, 1.75, -4.3), Kit.RUST, 0.4, Kit.X_AXIS, -1.0, 8, 0.0, Kit.RUST_DARK)
 
 	var rng := RandomNumberGenerator.new()
 	var period := 24.0
-	var wall := _loop(period, 1.0, _ground)
-	var props := _loop(period, 1.0, _ground)
+	var wall := _loop(period, 1.0, decor)
+	var props := _loop(period, 1.0, decor)
 	for copy in 4:
 		var ox := (copy - 2) * period
 		rng.seed = 21
@@ -725,86 +929,89 @@ func _build_foot() -> void:
 		k.box(_foot, Vector3(rng.randf_range(0.6, 1.8), 0.03, 0.08),
 			Vector3(rng.randf_range(-9, 9), 0.02, rng.randf_range(-5, 5)), Kit.TEAL, 0.0, Vector3(0, rng.randf_range(0, 3), 0), 0.9)
 
+	# Tutto il resto è arredo: una scenografia può toglierlo.
+	_foot_decor = k.group(_foot)
+	_foot_set = k.group(_foot)
 	# Parete di blocchi antichi.
 	for row in 6:
 		for col in range(-8, 9):
 			if rng.randf() < 0.12 and row > 2:
 				continue
-			k.box(_foot, Vector3(2.5, 1.56, 1.0 + rng.randf_range(0.0, 0.5)),
+			k.box(_foot_decor, Vector3(2.5, 1.56, 1.0 + rng.randf_range(0.0, 0.5)),
 				Vector3(col * 2.6 + (1.3 if row % 2 == 0 else 0.0), 0.8 + row * 1.6, -8.0),
 				Color("2f2248") if rng.randf() < 0.6 else Color("3a2a52"), 0.5, Vector3.ZERO, 0.0, Color("1a1430"))
 	# Portale con l'occhio inciso.
-	k.box(_foot, Vector3(5.2, 8.0, 0.8), Vector3(1.0, 4.0, -7.2), Color("1b1636"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
-	k.box(_foot, Vector3(6.2, 0.7, 1.2), Vector3(1.0, 8.2, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.box(_foot_decor, Vector3(5.2, 8.0, 0.8), Vector3(1.0, 4.0, -7.2), Color("1b1636"), 0.4, Vector3.ZERO, 0.0, Kit.NAVY)
+	k.box(_foot_decor, Vector3(6.2, 0.7, 1.2), Vector3(1.0, 8.2, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
 	for x: float in [-1.9, 3.9]:
-		k.box(_foot, Vector3(0.7, 8.0, 1.2), Vector3(x, 4.0, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
-	_glyphs.append(k.ring(_foot, 1.3, 0.12, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
-	_glyphs.append(k.ring(_foot, 0.55, 0.14, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
+		k.box(_foot_decor, Vector3(0.7, 8.0, 1.2), Vector3(x, 4.0, -7.1), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	_glyphs.append(k.ring(_foot_decor, 1.3, 0.12, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
+	_glyphs.append(k.ring(_foot_decor, 0.55, 0.14, Vector3(1.0, 4.6, -6.76), Kit.TEAL, Kit.Z_AXIS, 1.0))
 	for a in 10:
 		var ang := a * TAU / 10.0
-		_glyphs.append(k.box(_foot, Vector3(0.7, 0.1, 0.06), Vector3(1.0 + cos(ang) * 1.95, 4.6 + sin(ang) * 1.95, -6.78),
+		_glyphs.append(k.box(_foot_decor, Vector3(0.7, 0.1, 0.06), Vector3(1.0 + cos(ang) * 1.95, 4.6 + sin(ang) * 1.95, -6.78),
 			Kit.TEAL, 0.0, Vector3(0, 0, ang), 1.0))
 	for y: float in [1.0, 1.6, 2.2]:
-		_glyphs.append(k.box(_foot, Vector3(2.8 - y * 0.6, 0.1, 0.06), Vector3(1.0, y, -6.78), Kit.TEAL, 0.0, Vector3.ZERO, 1.0))
+		_glyphs.append(k.box(_foot_decor, Vector3(2.8 - y * 0.6, 0.1, 0.06), Vector3(1.0, y, -6.78), Kit.TEAL, 0.0, Vector3.ZERO, 1.0))
 	for m: MeshInstance3D in _glyphs:
 		m.material_override = m.material_override.duplicate()
-	k.glow(_foot, Vector3(1.0, 4.6, -6.5), 9.0, Kit.TEAL, 0.16)
-	k.light(_foot, Vector3(1.0, 4.4, -5.2), Kit.TEAL, 5.0, 9.0)
-	k.box(_foot, Vector3(6.0, 0.3, 2.0), Vector3(1.0, 0.15, -6.2), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
-	k.box(_foot, Vector3(7.0, 0.16, 2.6), Vector3(1.0, 0.05, -5.8), Kit.CONCRETE.darkened(0.2), 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.glow(_foot_decor, Vector3(1.0, 4.6, -6.5), 9.0, Kit.TEAL, 0.16)
+	k.light(_foot_decor, Vector3(1.0, 4.4, -5.2), Kit.TEAL, 5.0, 9.0)
+	k.box(_foot_decor, Vector3(6.0, 0.3, 2.0), Vector3(1.0, 0.15, -6.2), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.box(_foot_decor, Vector3(7.0, 0.16, 2.6), Vector3(1.0, 0.05, -5.8), Kit.CONCRETE.darkened(0.2), 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
 
 	# Colonne: una intera, due spezzate con i rocchi a terra.
 	_pillar(Vector3(-5.6, 0, -5.4), 7.5)
 	_pillar(Vector3(7.4, 0, -5.2), 2.6)
 	_pillar(Vector3(-10.4, 0, -2.0), 4.0)
-	k.cyl(_foot, 0.6, 2.4, Vector3(8.6, 0.6, -2.6), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, 0.7, 0), -1.0, 8, 0.0, Kit.ROCK)
-	k.cyl(_foot, 0.6, 1.4, Vector3(6.2, 0.6, -3.4), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, -0.3, 0), -1.0, 8, 0.0, Kit.ROCK)
+	k.cyl(_foot_decor, 0.6, 2.4, Vector3(8.6, 0.6, -2.6), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, 0.7, 0), -1.0, 8, 0.0, Kit.ROCK)
+	k.cyl(_foot_decor, 0.6, 1.4, Vector3(6.2, 0.6, -3.4), Kit.CONCRETE, 0.6, Vector3(PI / 2.0, -0.3, 0), -1.0, 8, 0.0, Kit.ROCK)
 
 	# Fine corsa del binario, con il carrello parcheggiato.
 	for z: float in [-0.5, 0.5]:
-		k.box(_foot, Vector3(9.0, 0.12, 0.1), Vector3(-9.6, Models.RAIL_TOP - 0.06, -2.6 + z), Kit.STEEL, 0.5)
+		k.box(_foot_decor, Vector3(9.0, 0.12, 0.1), Vector3(-9.6, Models.RAIL_TOP - 0.06, -2.6 + z), Kit.STEEL, 0.5)
 	for i in 9:
-		k.box(_foot, Vector3(0.26, 0.1, 1.5), Vector3(-13.6 + i, 0.06, -2.6), Kit.WOOD, 0.4, Vector3.ZERO, 0.0, Kit.WOOD_DARK)
-	k.box(_foot, Vector3(0.3, 1.0, 1.5), Vector3(-5.0, 0.5, -2.6), Kit.WOOD_DARK, 0.4)
-	k.box(_foot, Vector3(0.1, 0.5, 1.3), Vector3(-5.18, 0.7, -2.6), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
-	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -2.0), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
-	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -3.2), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
-	Models.barrel(k, _foot, Vector3(-8.6, 0, -0.6), Kit.CORAL)
-	Models.barrel(k, _foot, Vector3(-9.3, 0, -0.9), Kit.YELLOW, true)
-	Models.crate(k, _foot, Vector3(-7.6, 0, -0.5), 0.7, 0.4)
+		k.box(_foot_decor, Vector3(0.26, 0.1, 1.5), Vector3(-13.6 + i, 0.06, -2.6), Kit.WOOD, 0.4, Vector3.ZERO, 0.0, Kit.WOOD_DARK)
+	k.box(_foot_decor, Vector3(0.3, 1.0, 1.5), Vector3(-5.0, 0.5, -2.6), Kit.WOOD_DARK, 0.4)
+	k.box(_foot_decor, Vector3(0.1, 0.5, 1.3), Vector3(-5.18, 0.7, -2.6), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	k.box(_foot_decor, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -2.0), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
+	k.box(_foot_decor, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -3.2), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
+	Models.barrel(k, _foot_decor, Vector3(-8.6, 0, -0.6), Kit.CORAL)
+	Models.barrel(k, _foot_decor, Vector3(-9.3, 0, -0.9), Kit.YELLOW, true)
+	Models.crate(k, _foot_decor, Vector3(-7.6, 0, -0.5), 0.7, 0.4)
 
 	# Lampada da campo vicino al lavoratore.
 	for a in 3:
 		var ang := a * TAU / 3.0
-		k.cyl(_foot, 0.03, 1.5, Vector3(-4.6 + cos(ang) * 0.25, 0.7, 2.4 + sin(ang) * 0.25), Kit.IRON, 0.0,
+		k.cyl(_foot_decor, 0.03, 1.5, Vector3(-4.6 + cos(ang) * 0.25, 0.7, 2.4 + sin(ang) * 0.25), Kit.IRON, 0.0,
 			Vector3(sin(ang) * 0.35, 0, -cos(ang) * 0.35))
-	k.box(_foot, Vector3(0.24, 0.32, 0.24), Vector3(-4.6, 1.5, 2.4), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
-	k.box(_foot, Vector3(0.32, 0.06, 0.32), Vector3(-4.6, 1.7, 2.4), Kit.IRON)
-	var lamp_glow := k.glow(_foot, Vector3(-4.6, 1.5, 2.7), 2.6, Kit.LAMP, 0.45)
-	_add_flicker(k.light(_foot, Vector3(-4.4, 1.9, 2.2), Kit.LAMP, 5.0, 8.0), lamp_glow, 0.3)
+	k.box(_foot_decor, Vector3(0.24, 0.32, 0.24), Vector3(-4.6, 1.5, 2.4), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
+	k.box(_foot_decor, Vector3(0.32, 0.06, 0.32), Vector3(-4.6, 1.7, 2.4), Kit.IRON)
+	var lamp_glow := k.glow(_foot_decor, Vector3(-4.6, 1.5, 2.7), 2.6, Kit.LAMP, 0.45)
+	_add_flicker(k.light(_foot_decor, Vector3(-4.4, 1.9, 2.2), Kit.LAMP, 5.0, 8.0), lamp_glow, 0.3)
 
 	# La tana: cristalli, una gabbia toracica enorme, ossa, catene.
 	for c: Array in [[7.2, 2.0, 2.6, 0.5, 0.1], [7.9, 1.3, 3.0, 0.4, -0.4], [6.6, 1.1, 3.3, 0.36, 0.5],
 			[8.3, 0.9, 2.2, 0.3, -0.7], [7.4, 0.7, 1.9, 0.26, 0.8], [-1.0, 0.8, -4.6, 0.26, 0.3], [-1.5, 0.5, -4.3, 0.2, -0.5]]:
-		k.crystal(_foot, c[3], c[1] * 1.6, Vector3(c[0], c[1] * 0.7, c[2]), Vector3(c[4] * 0.5, 0, c[4]))
-	k.light(_foot, Vector3(7.2, 2.2, 3.0), Kit.TEAL, 5.0, 6.5)
-	k.glow(_foot, Vector3(7.3, 1.6, 3.2), 5.0, Kit.TEAL, 0.25)
+		k.crystal(_foot_decor, c[3], c[1] * 1.6, Vector3(c[0], c[1] * 0.7, c[2]), Vector3(c[4] * 0.5, 0, c[4]))
+	k.light(_foot_decor, Vector3(7.2, 2.2, 3.0), Kit.TEAL, 5.0, 6.5)
+	k.glow(_foot_decor, Vector3(7.3, 1.6, 3.2), 5.0, Kit.TEAL, 0.25)
 	for i in 5:
 		var rx := 4.6 + i * 0.75
 		for s: float in [-1.0, 1.0]:
-			k.box(_foot, Vector3(0.14, 1.9, 0.16), Vector3(rx, 0.9, -3.6 + s * 1.0), Kit.BONE, 0.5, Vector3(s * 0.25, 0, 0.1), 0.0, Kit.ROCK)
-			k.box(_foot, Vector3(0.14, 1.1, 0.16), Vector3(rx + 0.1, 2.0, -3.6 + s * 0.5), Kit.BONE, 0.5, Vector3(s * 1.0, 0, 0.1), 0.0, Kit.ROCK)
-	k.cyl(_foot, 0.12, 4.4, Vector3(6.2, 2.4, -3.6), Kit.BONE, 0.5, Kit.X_AXIS, -1.0, 6, 0.0, Kit.ROCK)
-	Models.bones(k, _foot, Vector3(4.6, 0, 2.6))
-	Models.bones(k, _foot, Vector3(1.4, 0, -3.6))
-	Models.bones(k, _foot, Vector3(5.8, 0, 0.9))
-	Models.rubble(k, _foot, Vector3(7.6, 0, -4.2), rng, 9, 1.6, Kit.CONCRETE)
-	Models.rubble(k, _foot, Vector3(-3.0, 0, -5.4), rng, 7, 1.8, Kit.CONCRETE)
-	Models.rubble(k, _foot, Vector3(0.0, 0, 4.4), rng, 6, 3.0)
-	Models.slab(k, _foot, Vector3(-7.0, 0.35, 3.4), Vector3(2.2, 0.3, 1.5), Vector3(0.12, 0.5, 0.1))
+			k.box(_foot_decor, Vector3(0.14, 1.9, 0.16), Vector3(rx, 0.9, -3.6 + s * 1.0), Kit.BONE, 0.5, Vector3(s * 0.25, 0, 0.1), 0.0, Kit.ROCK)
+			k.box(_foot_decor, Vector3(0.14, 1.1, 0.16), Vector3(rx + 0.1, 2.0, -3.6 + s * 0.5), Kit.BONE, 0.5, Vector3(s * 1.0, 0, 0.1), 0.0, Kit.ROCK)
+	k.cyl(_foot_decor, 0.12, 4.4, Vector3(6.2, 2.4, -3.6), Kit.BONE, 0.5, Kit.X_AXIS, -1.0, 6, 0.0, Kit.ROCK)
+	Models.bones(k, _foot_decor, Vector3(4.6, 0, 2.6))
+	Models.bones(k, _foot_decor, Vector3(1.4, 0, -3.6))
+	Models.bones(k, _foot_decor, Vector3(5.8, 0, 0.9))
+	Models.rubble(k, _foot_decor, Vector3(7.6, 0, -4.2), rng, 9, 1.6, Kit.CONCRETE)
+	Models.rubble(k, _foot_decor, Vector3(-3.0, 0, -5.4), rng, 7, 1.8, Kit.CONCRETE)
+	Models.rubble(k, _foot_decor, Vector3(0.0, 0, 4.4), rng, 6, 3.0)
+	Models.slab(k, _foot_decor, Vector3(-7.0, 0.35, 3.4), Vector3(2.2, 0.3, 1.5), Vector3(0.12, 0.5, 0.1))
 	for ch: Array in [[-2.5, -4.0, 5.2], [3.6, -5.0, 6.4], [9.0, -1.0, 4.4], [-8.0, -4.6, 6.0]]:
-		k.box(_foot, Vector3(0.07, 14.0 - ch[2], 0.07), Vector3(ch[0], ch[2] + (14.0 - ch[2]) / 2.0, ch[1]), Kit.IRON, 0.4)
-		k.box(_foot, Vector3(0.24, 0.3, 0.08), Vector3(ch[0] + 0.06, ch[2] - 0.1, ch[1]), Kit.RUST, 0.4)
+		k.box(_foot_decor, Vector3(0.07, 14.0 - ch[2], 0.07), Vector3(ch[0], ch[2] + (14.0 - ch[2]) / 2.0, ch[1]), Kit.IRON, 0.4)
+		k.box(_foot_decor, Vector3(0.24, 0.3, 0.08), Vector3(ch[0] + 0.06, ch[2] - 0.1, ch[1]), Kit.RUST, 0.4)
 
 	_dust(_foot, Vector3(0.15, 0.25, 0.1), 0.35)
 
@@ -826,16 +1033,17 @@ func _build_foot() -> void:
 		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.5, 1.0, -2.1), 0.9, 0.8)
 	_walker = _walkers[0]
 	_monster = Models.monster(k, _foot)
+	Tweaks.apply(k, _monster, "mostro")
 	_shadow(_monster["root"], Vector3(3.0, 0.02, 2.4), Vector3(0.4, 0, 0))
 
 
 func _pillar(pos: Vector3, height: float) -> void:
-	k.box(_foot, Vector3(1.7, 0.5, 1.7), pos + Vector3(0, 0.25, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
-	k.cyl(_foot, 0.6, height, pos + Vector3(0, 0.5 + height / 2.0, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
+	k.box(_foot_decor, Vector3(1.7, 0.5, 1.7), pos + Vector3(0, 0.25, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+	k.cyl(_foot_decor, 0.6, height, pos + Vector3(0, 0.5 + height / 2.0, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
 	for y in int(height / 1.5):
-		k.cyl(_foot, 0.64, 0.1, pos + Vector3(0, 1.4 + y * 1.5, 0), Kit.CONCRETE.darkened(0.2), 0.5, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
+		k.cyl(_foot_decor, 0.64, 0.1, pos + Vector3(0, 1.4 + y * 1.5, 0), Kit.CONCRETE.darkened(0.2), 0.5, Vector3.ZERO, -1.0, 8, 0.0, Kit.ROCK)
 	if height > 6.0:
-		k.box(_foot, Vector3(1.8, 0.5, 1.8), pos + Vector3(0, 0.75 + height, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
+		k.box(_foot_decor, Vector3(1.8, 0.5, 1.8), pos + Vector3(0, 0.75 + height, 0), Kit.CONCRETE, 0.6, Vector3.ZERO, 0.0, Kit.ROCK)
 
 
 # === Pezzi comuni ===========================================================
