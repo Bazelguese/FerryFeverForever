@@ -21,7 +21,7 @@ const LEFT_WIN := Rect2(6, 26, 231, 138)
 const RIGHT_WIN := Rect2(243, 26, 231, 138)
 const LEFT_INFO := Rect2(6, 167, 231, 74)
 const RIGHT_INFO := Rect2(243, 167, 231, 74)
-const DECK_PANEL := Rect2(4, 50, 472, 170)
+const DECK_PANEL := Rect2(4, 36, 472, 198)
 
 var corporation := Roster.DEFAULT_CORPORATION
 var character := Roster.DEFAULT_CHARACTER
@@ -287,7 +287,7 @@ func _draw_deck() -> void:
 		UI.text(_deck_layer, small, Rect2(float(entry["x"]), float(entry["y"]), CardView.SIZE.x, 9), "X%d" % entry["count"],
 			UI.SMALL, UI.CREAM)
 	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 22.0, 380, 9),
-		"12 CARTE: 6 DEL PERSONAGGIO (GIALLE) E 6 DEL MEZZO (AZZURRE).", UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+		"12 CARTE: 6 DEL PERSONAGGIO E 6 DEL MEZZO. SCURE IN CORSA, CHIARE A PIEDI.", UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
 	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 13.0, 380, 9),
 		"PASSA SOPRA UNA CARTA PER LEGGERE ENTRAMBE LE FACCE. COSTI E NUMERI SONO SEGNAPOSTO.", UI.SMALL, UI.STEEL,
 		HORIZONTAL_ALIGNMENT_LEFT)

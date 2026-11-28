@@ -12,7 +12,7 @@ var color := Color.WHITE:
 	set(value):
 		color = value
 		queue_redraw()
-## UI.SMALL, UI.MEDIUM oppure UI.HUGE.
+## UI.SMALL, UI.MEDIUM, UI.HUGE oppure UI.MONO_BIG.
 var font_size := UI.MEDIUM
 var centered := true
 
@@ -31,6 +31,8 @@ func text_width() -> float:
 
 
 func _font() -> Font:
+	if font_size == UI.MONO_BIG:
+		return UI.mono()
 	return UI.small() if font_size == UI.SMALL else UI.medium()
 
 
@@ -39,5 +41,5 @@ func _draw() -> void:
 	var w := text_width()
 	var base := Vector2(roundf(-w / 2.0) if centered else 0.0, roundf(font.get_ascent(font_size)))
 	for offset: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
-		draw_string(font, base + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UI.NAVY)
+		draw_string(font, base + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UI.BLACK)
 	draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

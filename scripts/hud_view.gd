@@ -1,6 +1,10 @@
 extends Control
-## Tutto ciò che si legge sopra la scena: binario in arrivo, vita, intenzione
-## del nemico, contatore della velocità, energia. Griglia a 480x270.
+## Tutto ciò che si legge sopra la scena: percorso, intenzione del nemico,
+## vita, energia, velocità. Griglia a 480x270.
+##
+## Stile: testo a spaziatura fissa con le parole chiave colorate, riquadri
+## sottili con una linea che indica l'oggetto, aloni a retinatura attorno a
+## ciò che è acceso.
 
 const Config := preload("res://scripts/config.gd")
 const Combat := preload("res://scripts/combat.gd")
@@ -28,174 +32,168 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if combat == null:
 		return
-	var small := UI.small()
-	UI.plate(self, Rect2(6, 6, 52, 15), UI.YELLOW, UI.NAVY)
-	UI.text(self, UI.medium(), Rect2(6, 6, 52, 14), "TURNO %d" % combat.turn, UI.MEDIUM, UI.NAVY)
-	if combat.use_speed:
-		_draw_track()
-		_draw_speed()
-	else:
-		UI.plate(self, Rect2(64, 4, 96, 19), UI.CREAM, UI.GOLD)
-		UI.text(self, UI.medium(), Rect2(64, 4, 96, 18), "SCONTRO A PIEDI", UI.MEDIUM, UI.DARK_RED)
+	draw_texture(UI.vignette(), Vector2.ZERO)
+	_draw_header()
 	_draw_units()
 	_draw_energy()
-	UI.text(self, small, Rect2(398, 220, 78, 9), "MAZZO %d  SCARTI %d" % [combat.draw_pile.size(), combat.discard_pile.size()],
-		UI.SMALL, UI.CREAM)
-	UI.text(self, small, Rect2(398, 229, 78, 9), "CONSUMATE %d" % combat.consumed_pile.size(), UI.SMALL,
-		UI.CREAM if combat.consumed_pile.size() > 0 else UI.STEEL_DARK)
-	UI.text(self, small, Rect2(398, 181, 78, 9), "OGGETTI DI PARTENZA", UI.SMALL, UI.STEEL)
+	if combat.use_speed:
+		_draw_speed()
+	UI.mono_text(self, 400, 219, "MAZZO %d" % combat.draw_pile.size(), UI.DIM)
+	UI.mono_text(self, 400, 230, "SCARTI %d" % combat.discard_pile.size(), UI.DIM)
+	UI.mono_text(self, 400, 241, "CONSUMATE %d" % combat.consumed_pile.size(),
+		UI.DIM if combat.consumed_pile.size() > 0 else UI.FAINT)
+	UI.text(self, UI.small(), Rect2(398, 171, 78, 9), "OGGETTI DI PARTENZA", UI.SMALL, UI.DIM)
 	if not combat.summons.is_empty():
-		UI.text(self, small, Rect2(6, 44, 90, 9), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.SMALL,
-			UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
+		UI.text(self, UI.small(), Rect2(6, 84, 90, 9), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.SMALL,
+			UI.AMBER, HORIZONTAL_ALIGNMENT_LEFT)
 
 
-# --- Il binario in arrivo ---------------------------------------------------
+# --- In alto: percorso, turno, intenzione ----------------------------------
 
-func _draw_track() -> void:
-	var small := UI.small()
-	var medium := UI.medium()
-	var x := 64.0
-	for k in 5:
-		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
-		var current := k == 0
-		var w := 66.0 if current else 58.0
-		var rect := Rect2(x, 4.0 if current else 6.0, w, 19.0 if current else 15.0)
-		UI.plate(self, rect, UI.CREAM if current else UI.PANEL, UI.GOLD if current else UI.STEEL_DARK)
-		var limit: int = segment["limit"]
-		var label := str(segment["name"]).to_upper()
-		UI.text(self, small, Rect2(rect.position.x + 4, rect.position.y, w - 18, rect.size.y - 1), label, UI.SMALL,
-			UI.DARK_RED if current else UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
-		var sign := Rect2(rect.end.x - 16, rect.position.y + 2, 14, rect.size.y - 4)
-		if limit >= 0:
-			UI.plate(self, sign, UI.CORAL if current else UI.DARK_RED, UI.NAVY, 1.0, false)
-			UI.text(self, medium, Rect2(sign.position, sign.size - Vector2(0, 1)), str(limit), UI.MEDIUM, UI.CREAM)
-		else:
-			draw_rect(Rect2(sign.get_center().x - 3, sign.get_center().y, 6, 1), UI.GOLD if current else UI.STEEL_DARK)
-		x += w + 3.0
-
+func _draw_header() -> void:
+	var info := "TURNO %d" % combat.turn
+	var y := 20.0
+	if combat.use_speed:
+		# I prossimi tratti: una fila di rombi. Pieno quello attuale, rossi
+		# quelli con un limite.
+		for k in 5:
+			var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
+			var limit: int = segment["limit"]
+			var center := Vector2(196 + k * 22, 12)
+			_diamond(center, k == 0, UI.AMBER if k == 0 else (UI.RED if limit >= 0 else UI.DIM))
+			if limit >= 0:
+				UI.mono_text(self, center.x - 3, center.y + 15, str(limit), UI.AMBER if k == 0 else UI.DIM)
+		for k in 3:
+			draw_rect(Rect2(308 + k * 9, 12, 5, 1), UI.FAINT)
+		var now := combat.current_segment()
+		info += " · %s · %s" % [str(now["name"]).to_upper(), "LIMITE %d" % now["limit"] if int(now["limit"]) >= 0 else "LIBERO"]
+		y = 42.0
+	else:
+		info += " · A PIEDI"
+	UI.rich(self, 240, y, [[info, UI.DIM]])
+	if combat.finished or combat.enemy_hp <= 0:
+		return
+	# L'intenzione del nemico è una frase, col numero in evidenza.
+	var intent: Dictionary = combat.current_intent()
+	var parts: Array = []
+	if intent["type"] == "attack":
+		var amount := str(combat.enemy_attack_damage(intent))
+		if int(intent.get("hits", 1)) > 1:
+			amount += " x %d" % intent["hits"]
+		parts = [["Attacco in arrivo: ", UI.BONE], [amount, UI.RED]]
+		if combat.intent_target_name() != "":
+			parts.append([" su ", UI.BONE])
+			parts.append([combat.intent_target_name(), UI.AMBER])
+	else:
+		parts = [["Il nemico si ripara: ", UI.BONE], [str(intent["amount"]), UI.SKY]]
+	UI.rich(self, 240, y + 15.0, parts)
 	var over := combat.overspeed_damage()
 	if over > 0:
-		var blink := fmod(time, 0.6) < 0.4
-		var text := "TROPPO VELOCE: -%d VITA A FINE TURNO" % over
-		var rect := Rect2(64, 27, UI.width(small, text, UI.SMALL) + 12, 13)
-		UI.plate(self, rect, UI.CORAL if blink else UI.DARK_RED, UI.NAVY)
-		UI.text(self, small, rect, text, UI.SMALL, UI.CREAM)
+		var red := UI.RED if fmod(time, 0.6) < 0.4 else UI.INK_RED
+		UI.rich(self, 240, y + 29.0, [["Troppo veloce: ", UI.BONE], ["-%d vita" % over, red], [" a fine turno", UI.BONE]])
 
 
-# --- Vita, blocco, intenzione ----------------------------------------------
+func _diamond(center: Vector2, current: bool, color: Color) -> void:
+	if current:
+		UI.glow(self, center, 11, Color(color, 0.55))
+	for i in 4:
+		if current:
+			draw_rect(Rect2(center.x - i, center.y - 3 + i, i * 2 + 1, 1), color)
+			draw_rect(Rect2(center.x - i, center.y + 3 - i, i * 2 + 1, 1), color)
+		else:
+			for side: int in [-1, 1]:
+				draw_rect(Rect2(center.x + side * i, center.y - 3 + i, 1, 1), color)
+				draw_rect(Rect2(center.x + side * i, center.y + 3 - i, 1, 1), color)
+
+
+# --- Vita e stati: una didascalia per parte --------------------------------
 
 func _draw_units() -> void:
-	var small := UI.small()
-	var medium := UI.medium()
-	_hp_bar(cart_anchor, 66.0, player_hp_visual, combat.player_max_hp, combat.player_hp, combat.player_block)
-	var buffs: Array[String] = []
+	var mine: Array = []
+	if combat.player_block > 0:
+		mine.append(["SCUDO %d" % combat.player_block, UI.SKY])
 	if combat.strength > 0:
-		buffs.append("FORZA +%d" % combat.strength)
+		mine.append(["FORZA +%d" % combat.strength, UI.AMBER])
 	if combat.turn_damage > 0:
-		buffs.append("+%d DANNI ORA" % combat.turn_damage)
-	_status_line(cart_anchor, buffs, UI.YELLOW)
+		mine.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
+	_note(cart_anchor, "VITA", player_hp_visual, combat.player_max_hp, combat.player_hp, mine)
 	if combat.enemy_hp <= 0:
 		return
-	_hp_bar(enemy_anchor, 76.0, enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, combat.enemy_block)
-	var marks: Array[String] = []
+	var marks: Array = []
+	if combat.enemy_block > 0:
+		marks.append(["SCUDO %d" % combat.enemy_block, UI.SKY])
 	if combat.use_speed:
-		marks.append("VEL %d" % combat.enemy_speed)
+		marks.append(["VEL %d" % combat.enemy_speed, UI.DIM])
 		if combat.enemy_overspeed_damage() > 0:
-			marks.append("TROPPO VELOCE -%d" % combat.enemy_overspeed_damage())
+			marks.append(["TROPPO VELOCE -%d" % combat.enemy_overspeed_damage(), UI.RED])
 	if combat.enemy_fragile > 0:
-		marks.append("FRAGILE %d" % combat.enemy_fragile)
+		marks.append(["FRAGILE %d" % combat.enemy_fragile, UI.RED])
 	if combat.enemy_burn > 0:
-		marks.append("BRUCIA %d" % combat.enemy_burn)
-	_status_line(enemy_anchor, marks, UI.CORAL)
-	# Cartellino col nome, come un'etichetta tecnica.
-	var name := combat.enemy_name.to_upper()
-	var tag := Rect2(roundf(enemy_anchor.x - 38), roundf(enemy_anchor.y - 12), UI.width(small, name, UI.SMALL) + 9, 10)
-	draw_rect(tag, UI.CREAM)
-	draw_rect(Rect2(tag.position, Vector2(2, tag.size.y)), UI.TEAL)
-	UI.text(self, small, Rect2(tag.position + Vector2(5, 0), tag.size - Vector2(5, 0)), name, UI.SMALL, UI.NAVY, HORIZONTAL_ALIGNMENT_LEFT)
-	if combat.finished:
-		return
-	var intent: Dictionary = combat.current_intent()
-	var attack: bool = intent["type"] == "attack"
-	var text := "DIFESA %d" % intent["amount"]
-	if attack:
-		text = "ATTACCO %d" % combat.enemy_attack_damage(intent)
-		if int(intent.get("hits", 1)) > 1:
-			text += " x %d" % intent["hits"]
-		if combat.intent_target_name() != "":
-			text += " SU " + combat.intent_target_name().to_upper()
-	var w := UI.width(medium, text, UI.MEDIUM) + 12.0
-	var bob := roundf(sin(time * 3.0))
-	var rect := Rect2(clampf(roundf(enemy_anchor.x - w / 2.0), 2.0, UI.SCREEN.x - w - 2.0), roundf(enemy_anchor.y - 33 + bob), w, 17)
-	UI.plate(self, rect, UI.CREAM, UI.CORAL if attack else UI.SHIELD)
-	UI.text(self, medium, Rect2(rect.position, rect.size - Vector2(0, 1)), text, UI.MEDIUM, UI.DARK_RED if attack else UI.STEEL_DARK)
+		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
+	_note(enemy_anchor, combat.enemy_name.to_upper(), enemy_hp_visual, combat.enemy_max_hp, combat.enemy_hp, marks, true)
 
 
-## Riga di stati sotto la barra della vita.
-func _status_line(center: Vector2, entries: Array[String], color: Color) -> void:
-	if entries.is_empty():
-		return
-	var small := UI.small()
-	var text := "  ".join(entries)
-	var w := UI.width(small, text, UI.SMALL) + 8.0
-	var rect := Rect2(clampf(roundf(center.x - w / 2.0), 2.0, UI.SCREEN.x - w - 2.0), roundf(center.y + 13.0), w, 10.0)
-	draw_rect(rect, UI.NAVY)
-	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 1)), color)
-	UI.text(self, small, rect, text, UI.SMALL, UI.CREAM)
+## Riquadro sottile con nome, vita e stati; una linea arriva fino all'unità.
+## Quello del giocatore sta sopra il mezzo; quello del nemico sta di lato, sul
+## bordo destro, perché sopra il nemico c'è già il testo in alto.
+func _note(anchor: Vector2, title: String, shown: float, maximum: int, value: int, lines: Array, aside: bool = false) -> void:
+	var hp := "%d/%d" % [value, maximum]
+	var w := maxf(96.0, UI.mono_width(title) + 10.0)
+	for line: Array in lines:
+		w = maxf(w, UI.mono_width(line[0]) + 10.0)
+	var h := 26.0 + lines.size() * 11.0
+	var rect := Rect2(clampf(roundf(anchor.x - w / 2.0), 2.0, UI.SCREEN.x - w - 2.0), maxf(76.0, roundf(anchor.y + 8.0 - h)), w, h)
+	var target := Vector2(clampf(anchor.x, rect.position.x + 4.0, rect.end.x - 5.0), rect.end.y + 12.0)
+	var from := Vector2(target.x, rect.end.y - 1.0)
+	if aside:
+		rect.position = Vector2(UI.SCREEN.x - w - 4.0, 124.0)
+		target = anchor + Vector2(0, 30)
+		from = Vector2(clampf(target.x, rect.position.x + 4.0, rect.end.x - 5.0), rect.position.y)
+	UI.pixel_line(self, from, target, UI.DIM)
+	draw_rect(Rect2(target - Vector2(1, 1), Vector2(3, 3)), UI.BONE)
+	UI.frame_box(self, rect, UI.DIM)
+	var x := rect.position.x + 5.0
+	UI.mono_text(self, x, rect.position.y + 11.0, title, UI.DIM, UI.MONO, false)
+	var hp_w := UI.mono_width(hp)
+	UI.mono_text(self, rect.end.x - 5.0 - hp_w, rect.position.y + 22.0, hp, UI.BONE, UI.MONO, false)
+	var bar_w := w - 14.0 - hp_w
+	draw_rect(Rect2(x, rect.position.y + 17.0, bar_w, 2), UI.FAINT)
+	draw_rect(Rect2(x, rect.position.y + 17.0, roundf(bar_w * clampf(shown / maximum, 0.0, 1.0)), 2), UI.RED)
+	for i in lines.size():
+		UI.mono_text(self, x, rect.position.y + 33.0 + i * 11.0, lines[i][0], lines[i][1], UI.MONO, false)
 
 
-func _hp_bar(center: Vector2, width: float, shown: float, maximum: int, value: int, block: int) -> void:
-	var rect := Rect2(roundf(center.x - width / 2.0), roundf(center.y), width, 11.0)
-	UI.plate(self, rect, UI.NAVY, UI.CREAM)
-	var inner := rect.grow(-2.0)
-	var fill := clampf(shown / maximum, 0.0, 1.0)
-	draw_rect(Rect2(inner.position, Vector2(roundf(inner.size.x * fill), inner.size.y)), UI.CORAL)
-	draw_rect(Rect2(inner.position, Vector2(roundf(inner.size.x * fill), 1.0)), UI.CORAL.lightened(0.3))
-	UI.text(self, UI.small(), Rect2(rect.position, rect.size - Vector2(0, 1)), "%d/%d" % [value, maximum], UI.SMALL, UI.CREAM)
-	if block > 0:
-		var badge := Rect2(rect.position.x - 17.0, rect.position.y - 2.0, 15.0, 15.0)
-		UI.plate(self, badge, UI.SHIELD, UI.NAVY)
-		UI.text(self, UI.medium(), Rect2(badge.position, badge.size - Vector2(0, 1)), str(block), UI.MEDIUM, UI.NAVY)
+# --- In basso a sinistra: energia e velocità -------------------------------
 
+func _draw_energy() -> void:
+	var y := 194.0 if combat.use_speed else 258.0
+	UI.mono_text(self, 10, y, "ENERGIA", UI.DIM)
+	for i in Config.ENERGY_PER_TURN:
+		var center := Vector2(72 + i * 12, y - 4.0)
+		if i < combat.energy:
+			UI.glow(self, center, 8, Color(UI.AMBER, 0.5))
+			draw_rect(Rect2(center - Vector2(2, 2), Vector2(5, 5)), UI.AMBER)
+			draw_rect(Rect2(center - Vector2(1, 1), Vector2(2, 2)), UI.BONE)
+		else:
+			UI.frame_box(self, Rect2(center - Vector2(2, 2), Vector2(5, 5)), UI.FAINT, Color(0, 0, 0, 0))
 
-# --- Contatore della velocità ----------------------------------------------
 
 func _draw_speed() -> void:
-	var small := UI.small()
 	var limit: int = combat.current_segment()["limit"]
 	var over := combat.overspeed_damage() > 0
-	var panel := Rect2(6, 208, 98, 56)
-	UI.plate(self, panel, UI.PANEL, UI.CORAL if over else UI.GOLD)
-	draw_rect(Rect2(7, 209, 96, 11), UI.YELLOW)
-	UI.text(self, small, Rect2(11, 209, 50, 10), "VELOCITÀ", UI.SMALL, UI.NAVY, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(52, 209, 48, 10), "MAX %d" % limit if limit >= 0 else "LIBERO", UI.SMALL,
-		UI.DARK_RED if limit >= 0 else UI.NAVY, HORIZONTAL_ALIGNMENT_RIGHT)
-	# Display a cristalli liquidi.
-	var lcd := Rect2(10, 224, 34, 36)
-	UI.plate(self, lcd, UI.CORAL if over else UI.LCD, UI.NAVY, 1.0, false)
-	UI.text(self, UI.medium(), Rect2(lcd.position, lcd.size - Vector2(0, 2)), "%02d" % combat.speed, UI.HUGE, UI.CREAM if over else UI.LCD_INK)
+	var x := 10.0
+	var y := 212.0
+	UI.mono_text(self, x, y, "VELOCITÀ", UI.DIM)
+	if over:
+		UI.glow(self, Vector2(x + 16, y + 20), 22, Color(UI.RED, 0.4))
+	UI.mono_text(self, x, y + 30, "%02d" % combat.speed, UI.RED if over else UI.BONE, UI.MONO_BIG)
 	# Barre crescenti: piene fino alla velocità attuale, rosse oltre il limite.
 	var shown := int(roundf(clampf(speed_visual, 0.0, SPEED_MAX)))
 	for i in SPEED_MAX:
-		var h := 9.0 + i * 3.0
-		var bar := Rect2(49.0 + i * 5.0, 260.0 - h, 3.0, h)
-		var beyond := limit >= 0 and i >= limit
-		var color := UI.STEEL_DARK
+		var color := UI.FAINT
 		if i < shown:
-			color = UI.CORAL if beyond else UI.CREAM
-		elif beyond:
-			color = UI.DARK_RED
-		draw_rect(bar, color)
-
-
-func _draw_energy() -> void:
-	var top := 190.0 if combat.use_speed else 250.0
-	var panel := Rect2(6, top, 98, 15)
-	UI.plate(self, panel, UI.PANEL, UI.GOLD)
-	UI.text(self, UI.small(), Rect2(11, top, 40, 14), "ENERGIA", UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
-	for i in Config.ENERGY_PER_TURN:
-		var pip := Rect2(50.0 + i * 17.0, top + 3.0, 13.0, 9.0)
-		var full: bool = i < combat.energy
-		UI.plate(self, pip, UI.YELLOW if full else UI.STEEL_DARK, UI.NAVY, 1.0, false)
-		if full:
-			UI.pixel_icon(self, ["..xx", ".xx.", "xxxx", ".xx.", "xx.."], pip.position + Vector2(4, 2), 1.0, {"x": UI.NAVY})
+			color = UI.RED if limit >= 0 and i >= limit else UI.BONE
+		draw_rect(Rect2(x + 40 + i * 5, y + 28 - i * 2, 3, 3 + i * 2), color)
+	if limit >= 0:
+		draw_rect(Rect2(x + 40 + limit * 5 - 1, y + 6, 1, 26), UI.RED)
+	UI.mono_text(self, x, y + 44, "LIMITE %d" % limit if limit >= 0 else "LIBERO", UI.RED if over else UI.DIM)

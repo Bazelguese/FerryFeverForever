@@ -3,12 +3,12 @@
 importer="font_data_dynamic"
 type="FontFile"
 uid="uid://cwr7vqtuvj5hb"
-path="res://.godot/imported/DepartureMono-Regular.otf-13c71a5b21a14e8d1847e9da6f0f7880.fontdata"
+path="res://.godot/imported/DepartureMono-Regular.otf-1fc5ab462a84f789e73b3e351336e143.fontdata"
 
 [deps]
 
-source_file="res://proposte/caratteri/DepartureMono-Regular.otf"
-dest_files=["res://.godot/imported/DepartureMono-Regular.otf-13c71a5b21a14e8d1847e9da6f0f7880.fontdata"]
+source_file="res://fonts/DepartureMono-Regular.otf"
+dest_files=["res://.godot/imported/DepartureMono-Regular.otf-1fc5ab462a84f789e73b3e351336e143.fontdata"]
 
 [params]
 
