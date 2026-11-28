@@ -16,6 +16,8 @@ const UI := preload("res://scripts/ui.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
+## Il blocco in basso a destra (vedi _draw_corner_right).
+const BOARD := Rect2(390, 196, 88, 73)
 ## Tachimetro: centro, raggi dell'arco, e l'angolo (in gradi) da cui parte.
 ## L'arco gira in senso orario per 270 gradi, aperto in basso.
 const DIAL := Vector2(31, 237)
@@ -321,7 +323,6 @@ func _build_dial() -> void:
 
 func _draw_dial() -> void:
 	if not combat.use_speed:
-		_draw_energy(Vector2(6, 258))
 		return
 	if _dial_segments.is_empty():
 		_build_dial()
@@ -362,29 +363,30 @@ func _draw_dial() -> void:
 			_small(x, 233, "PERDI %d VITA" % over, UI.RED)
 	else:
 		_small(x, 233, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
-	_draw_energy(Vector2(x, 248))
 
 
-func _draw_energy(at: Vector2) -> void:
-	var x := _small(at.x, at.y, "ENERGIA", UI.DIM)
-	var pulse := int(roundf(8.0 + sin(time * 5.0)))
-	for i in Config.ENERGY_PER_TURN:
-		var center := Vector2(x + 9.0 + i * 11.0, at.y + 4.0)
-		draw_rect(Rect2(center - Vector2(4, 4), Vector2(9, 9)), Color(UI.BLACK, 0.7))
-		if i < combat.energy:
-			UI.glow(self, center, pulse, Color(UI.AMBER, 0.5))
-			draw_rect(Rect2(center - Vector2(2, 2), Vector2(5, 5)), UI.AMBER)
-			draw_rect(Rect2(center - Vector2(1, 1), Vector2(2, 2)), UI.BONE)
-		else:
-			UI.frame_box(self, Rect2(center - Vector2(2, 2), Vector2(5, 5)), UI.DIM, Color(0, 0, 0, 0))
-
-
-# --- Angolo in basso a destra: mazzo (oggetti e fine turno sono pulsanti) --
+# --- Angolo in basso a destra: la plancia -----------------------------------
+## Un blocco solo, dall'alto: reliquie, i tre mucchi di carte, energia,
+## fine turno. Reliquie, mucchi e fine turno sono pulsanti (li mette main.gd);
+## qui si disegnano cornice, etichette ed energia.
 
 func _draw_corner_right() -> void:
-	draw_rect(Rect2(394, 204, 86, 66), Color(UI.BLACK, 0.72))
+	UI.frame_box(self, BOARD, UI.FAINT, Color(UI.BLACK, 0.86))
+	var x := BOARD.position.x
+	var y := BOARD.position.y
 	var small := UI.small()
-	UI.text(self, small, Rect2(398, 232, 78, 9), "MAZZO %d   SCARTI %d" % [combat.draw_pile.size(), combat.discard_pile.size()],
-		UI.SMALL, UI.BONE)
-	UI.text(self, small, Rect2(398, 240, 78, 9), "CONSUMATE %d" % combat.consumed_pile.size(), UI.SMALL,
-		UI.BONE if combat.consumed_pile.size() > 0 else UI.FAINT)
+	UI.text(self, small, Rect2(x + 4, y + 4, 44, 9), "RELIQUIE", UI.SMALL, UI.DIM, HORIZONTAL_ALIGNMENT_LEFT)
+	for line_y: float in [17.0, 33.0, 49.0]:
+		draw_rect(Rect2(x + 3, y + line_y, BOARD.size.x - 6, 1), UI.FAINT)
+	# Energia: una spia per punto, accese quelle che restano da spendere.
+	UI.text(self, small, Rect2(x + 4, y + 37, 40, 9), "ENERGIA", UI.SMALL, UI.AMBER if combat.energy > 0 else UI.DIM,
+		HORIZONTAL_ALIGNMENT_LEFT)
+	var pulse := int(roundf(8.0 + sin(time * 5.0)))
+	for i in Config.ENERGY_PER_TURN:
+		var center := Vector2(x + 50.0 + i * 13.0, y + 41.0)
+		if i < combat.energy:
+			UI.glow(self, center, pulse, Color(UI.AMBER, 0.5))
+			draw_rect(Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.AMBER)
+			draw_rect(Rect2(center - Vector2(2, 2), Vector2(3, 3)), UI.BONE)
+		else:
+			UI.frame_box(self, Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.DIM, Color(0, 0, 0, 0))

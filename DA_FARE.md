@@ -47,6 +47,9 @@ Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: 
 - FATTO — Scontro. Regola: la scena si deve vedere. In alto il turno e, in corsa, il pannello del percorso (i tratti come caselle su un binario, col cartello del limite); vita e intenzione attaccate alle unità; tachimetro circolare ed energia in un angolo, mazzo e fine turno nell'altro.
 - FATTO — Mano a ventaglio: le carte si alzano e si raddrizzano sotto il puntatore, le vicine fanno posto, e si giocano trascinandole sulla scena (o con un clic).
 - FATTO — Effetti in movimento: l'intenzione del nemico si scrive lettera per lettera, annuncio del turno, la vita persa resta chiara un attimo, bordi rossi quando vieni colpito, barra del nemico che trema, aloni che pulsano, traversine che scorrono con la velocità.
+- FATTO — Regia: la telecamera stacca ogni tanto su un'altra inquadratura (totale, sul giocatore, sul nemico, dall'alto, radente, di lato) e dentro ognuna scivola piano; va su chi subisce un colpo. Le inquadrature sono in `scripts/stage3d.gd` (SHOTS).
+- FATTO — Plancia in basso a destra: reliquie con icona, i tre mucchi (mazzo, scarti, consumate) col numero di carte, energia, fine turno. Premendo un mucchio si apre l'elenco delle sue carte.
+- Da fare — Le icone delle reliquie sono segnaposto.
 - FATTO — Carte, anche nella vista del mazzo.
 - FATTO — Menu di scelta della squadra e mappa.
 - Da fare — L'officina ha ancora l'aspetto di prima.

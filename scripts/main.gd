@@ -14,13 +14,31 @@ const CardView := preload("res://scripts/card_view.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const LineButton := preload("res://scripts/line_button.gd")
 const Showcase := preload("res://scripts/showcase3d.gd")
+const PileView := preload("res://scripts/pile_view.gd")
+
+## Icone segnaposto delle reliquie di partenza, una per personaggio o mezzo.
+const RELIC_ICONS := {
+	"junkiddo": ["....xx....", "...xoox...", "...xoox...", "..xxxxxx..", "..x.xx.x..", "..x.xx.x..", "..xxxxxx..", "....xx....", "....xx....", "....x....."],
+	"junking": ["..........", "x...xx...x", "xx.xoox.xx", "xxxxxxxxxx", "xoxxooxxox", "xxxxxxxxxx", ".xxxxxxxx.", "..........", ".xxxxxxxx.", ".........."],
+	"atsniffer42b": ["xxxxxxxxxx", "xooxxxxxxx", "xoxxxxxxxx", "xxxxxxxxxx", "xxxxxxxxxx", ".xxxxxxxx.", ".xxxxxxxx.", "..xxxxxx..", "...xxxx...", "....xx...."],
+	"turbodiesel69": ["......x...", ".....xx...", "....xxx.x.", "...xxoxxx.", "..xxooxxx.", "..xxoooxx.", "..xoooxx..", "..xxooxx..", "...xxxx...", ".........."],
+	"_": ["..xxxxxx..", ".xxxxxxxx.", "xxxxooxxxx", "xxxoxxoxxx", "xxxxxoxxxx", "xxxxoxxxxx", "xxxxxxxxxx", "xxxxoxxxxx", ".xxxxxxxx.", "..xxxxxx.."],
+}
+## Mucchio di carte, mucchio rovesciato, carta barrata.
+const PILE_ICONS := [
+	["..xxxxx", "..x...x", "xxxxx.x", "x...x.x", "x...x.x", "x...xxx", "x...x..", "xxxxx.."],
+	["xxxxx..", "x...x..", "x...xxx", "x...x.x", "x...x.x", "xxxxx.x", "..x...x", "..xxxxx"],
+	["xxxxxxx", "xx...xx", "x.x.x.x", "x..x..x", "x..x..x", "x.x.x.x", "xx...xx", "xxxxxxx"],
+]
+const PILE_HELP := ["Le carte ancora da pescare.", "Le carte già giocate o scartate: tornano nel mazzo quando finisce.",
+	"Le carte consumate: fuori gioco fino a fine scontro."]
 const PixelLabel := preload("res://scripts/pixel_label.gd")
 const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
-const HAND_CENTER_X := 264.0
+const HAND_CENTER_X := 256.0
 const HAND_TOP := 210.0
 const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(410, 280)
@@ -49,6 +67,8 @@ var object_layer: Control
 var hand_layer: Control
 var fx_layer: Control
 var end_turn_button: PlateButton
+var pile_buttons: Array[PlateButton] = []
+var pile_view: PileView
 var overlay: Control
 var overlay_title: PixelLabel
 var card_views: Array[CardView] = []
@@ -60,7 +80,7 @@ func _ready() -> void:
 	_build_art()
 	if embedded:
 		for child in get_children():
-			if child is PlateButton and child != end_turn_button:
+			if child is PlateButton and child != end_turn_button and not pile_buttons.has(child):
 				child.visible = false
 		_new_combat()
 	else:
@@ -115,15 +135,18 @@ func _build() -> void:
 	add_child(object_layer)
 
 	end_turn_button = LineButton.create("FINE TURNO")
-	end_turn_button.position = Vector2(396, 251)
-	end_turn_button.size = Vector2(80, 17)
+	end_turn_button.position = HudView.BOARD.position + Vector2(3, 52)
+	end_turn_button.size = Vector2(82, 19)
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
+	_build_piles()
 
 	fx_layer = Control.new()
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fx_layer)
+	pile_view = PileView.new()
+	add_child(pile_view)
 	info = InfoBox.new()
 	info.visible = false
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,6 +268,8 @@ func _new_combat() -> void:
 	combat.ended.connect(_on_ended)
 	combat.noted.connect(_on_noted)
 	hud.combat = combat
+	stage.directed = true
+	stage.cut_to(0, 5.0)
 	stage.set_team(character, vehicle)
 	stage.set_scenario(scenario)
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
@@ -298,6 +323,10 @@ func _refresh() -> void:
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished
+	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
+	for i in pile_buttons.size():
+		pile_buttons[i].text = str(sizes[i])
+		pile_buttons[i].muted = sizes[i] == 0
 	_rebuild_hand(deal_next_refresh)
 	deal_next_refresh = false
 	_rebuild_summons()
@@ -349,14 +378,37 @@ func _rebuild_objects() -> void:
 	var ids := [character, vehicle]
 	for i in ids.size():
 		var unit := Roster.get_unit(ids[i])
-		var button: PlateButton = LineButton.create(str(unit["name"]).to_upper(), UI.SMALL)
-		button.muted = true
-		button.disabled = true
-		button.position = Vector2(398, 208 + i * 12)
-		button.size = Vector2(76, 11)
-		_attach_info(button, [{"title": "OGGETTO DI " + str(unit["name"]).to_upper(),
+		var button: PlateButton = LineButton.create("", UI.SMALL)
+		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
+		button.position = HudView.BOARD.position + Vector2(48 + i * 19, 2)
+		button.size = Vector2(17, 14)
+		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
 		object_layer.add_child(button)
+
+
+## I tre mucchi: mazzo, scarti, consumate. Il numero è quante carte ci sono;
+## premendo si apre l'elenco.
+func _build_piles() -> void:
+	var names := ["MAZZO", "SCARTI", "CONSUMATE"]
+	for i in 3:
+		var button: PlateButton = LineButton.create("0", UI.SMALL)
+		button.icon = PILE_ICONS[i]
+		button.position = HudView.BOARD.position + Vector2(3 + i * 28, 19)
+		button.size = Vector2(26, 13)
+		button.pressed.connect(_open_pile.bind(i))
+		_attach_info(button, [{"title": names[i], "lines": [PILE_HELP[i]], "dim": false}])
+		add_child(button)
+		move_child(button, end_turn_button.get_index())
+		pile_buttons.append(button)
+
+
+func _open_pile(index: int) -> void:
+	info.visible = false
+	var piles: Array = [combat.draw_pile, combat.discard_pile, combat.consumed_pile]
+	var notes := ["IN ORDINE ALFABETICO: L'ORDINE DI PESCA RESTA NASCOSTO. CLIC PER CHIUDERE.", "CLIC PER CHIUDERE.",
+		"FUORI GIOCO FINO A FINE SCONTRO. CLIC PER CHIUDERE."]
+	pile_view.open(["Mazzo", "Scarti", "Consumate"][index], piles[index], scenario, notes[index])
 
 
 ## Il riquadro informativo segue il puntatore: compare sopra il controllo.
@@ -452,6 +504,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
 			"damage", "damage_per_consumed", "block_to_damage":
+				stage.direct("enemy")
 				stage.play_swing()
 			"speed":
 				var amount: int = effect["amount"]
@@ -474,6 +527,7 @@ func _on_enemy_hit(amount: int, absorbed: int) -> void:
 
 func _on_enemy_acted(intent: Dictionary) -> void:
 	if intent["type"] == "attack":
+		stage.direct("player")
 		stage.play_lunge()
 	else:
 		_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
