@@ -13,6 +13,7 @@ extends Control
 const Config := preload("res://scripts/config.gd")
 const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
@@ -54,19 +55,46 @@ var _scroll := 0.0
 var _dial_segments: Array = []
 var _dial_ring: PackedVector2Array
 var _edge: Texture2D
+# Piccoli movimenti che rispondono a quello che succede (tutti da 1 a 0).
+var _combat_seen: Combat
+var _enter := 1.0          # entrata dell'interfaccia a inizio scontro (da 0 a 1)
+var _tick := 0.0           # nello stile a scatti l'interfaccia vive a 12 fotogrammi
+var _needle := 0.0         # dove punta la lancetta
+var _speed_seen := 0
+var _dial_kick := 0.0      # la velocità è appena cambiata
+var _dial_gain := true
+var _energy_seen := 0
+var _pip_spend: Array[float] = []   # tacca di energia appena spesa
+var _pip_fill: Array[float] = []    # tacca che si sta ricaricando
+var _track_slide := 0.0    # i tratti scorrono di un posto al cambio di turno
+var _player_bump := 0.0    # la vita è appena cambiata
+var _enemy_bump := 0.0
+var _player_hp_seen := 0
+var _enemy_hp_seen := 0
 
 
 func _process(delta: float) -> void:
+	queue_redraw()
+	# A scatti: tutto ciò che si muove nell'interfaccia avanza 12 volte al secondo.
+	if Motion.stepped:
+		_tick += delta
+		if _tick < 1.0 / Motion.FPS:
+			return
+		delta = _tick
+		_tick = 0.0
 	time += delta
 	hit_flash = maxf(0.0, hit_flash - delta * 2.2)
 	enemy_shake = maxf(0.0, enemy_shake - delta * 3.0)
 	_intent_time += delta
 	_banner = maxf(0.0, _banner - delta)
 	_scroll += delta * (6.0 + speed_visual * 9.0)
+	_react(delta)
 	if combat:
 		player_hp_visual = lerpf(player_hp_visual, combat.player_hp, minf(1.0, delta * 8.0))
 		enemy_hp_visual = lerpf(enemy_hp_visual, combat.enemy_hp, minf(1.0, delta * 8.0))
 		if combat.turn != _turn_seen:
+			if _turn_seen > 0 and combat.turn > 1:
+				_track_slide = 1.0
 			_turn_seen = combat.turn
 			_banner = 1.5
 		# La parte chiara aspetta un momento e poi raggiunge la vita vera.
@@ -84,7 +112,55 @@ func _process(delta: float) -> void:
 		else:
 			_enemy_ghost = combat.enemy_hp
 			_enemy_hold = 0.0
-	queue_redraw()
+
+
+## Tiene d'occhio lo scontro e fa partire i piccoli movimenti di risposta.
+func _react(delta: float) -> void:
+	if combat == null:
+		return
+	if combat != _combat_seen:
+		# Scontro nuovo: l'interfaccia entra da fuori schermo.
+		_combat_seen = combat
+		_enter = 0.0
+		_turn_seen = 0
+		_track_slide = 0.0
+		_speed_seen = combat.speed
+		_energy_seen = 0
+		_player_hp_seen = combat.player_hp
+		_enemy_hp_seen = combat.enemy_hp
+		_pip_spend.clear()
+		_pip_fill.clear()
+	_enter = minf(1.0, _enter + delta * 2.2)
+	_needle = speed_visual
+	_dial_kick = maxf(0.0, _dial_kick - delta * 4.5)
+	_track_slide = maxf(0.0, _track_slide - delta * 2.6)
+	_player_bump = maxf(0.0, _player_bump - delta * 4.0)
+	_enemy_bump = maxf(0.0, _enemy_bump - delta * 4.0)
+	if combat.speed != _speed_seen:
+		_dial_gain = combat.speed > _speed_seen
+		_speed_seen = combat.speed
+		_dial_kick = 1.0
+	if combat.player_hp != _player_hp_seen:
+		_player_hp_seen = combat.player_hp
+		_player_bump = 1.0
+	if combat.enemy_hp != _enemy_hp_seen:
+		_enemy_hp_seen = combat.enemy_hp
+		_enemy_bump = 1.0
+	var slots := maxi(Config.ENERGY_PER_TURN, combat.energy)
+	while _pip_spend.size() < slots:
+		_pip_spend.append(0.0)
+		_pip_fill.append(0.0)
+	for i in _pip_spend.size():
+		_pip_spend[i] = maxf(0.0, _pip_spend[i] - delta * 3.5)
+		_pip_fill[i] = maxf(0.0, _pip_fill[i] - delta * 4.0)
+	if combat.energy < _energy_seen:
+		for i in range(combat.energy, mini(_energy_seen, _pip_spend.size())):
+			_pip_spend[i] = 1.0
+	elif combat.energy > _energy_seen:
+		# Si ricaricano una dopo l'altra.
+		for i in range(_energy_seen, combat.energy):
+			_pip_fill[i] = 1.0 + (i - _energy_seen) * 0.45
+	_energy_seen = combat.energy
 
 
 func _draw() -> void:
@@ -92,9 +168,16 @@ func _draw() -> void:
 		return
 	if hit_flash > 0.0:
 		draw_texture(_edge_texture(), Vector2.ZERO, Color(UI.RED, minf(1.0, hit_flash)))
+	# Entrata: la parte alta scende, il tachimetro sale.
+	var arrive := 1.0 - Motion.ease_out(_enter, 0.45)
+	draw_set_transform(Vector2(0, -roundf(arrive * 40.0)))
 	_draw_top()
-	_draw_units()
+	draw_set_transform(Vector2.ZERO)
+	if _enter >= 1.0:
+		_draw_units()
+	draw_set_transform(Vector2(0, roundf(arrive * 60.0)))
 	_draw_dial()
+	draw_set_transform(Vector2.ZERO)
 	_draw_corner_right()
 	if not combat.summons.is_empty():
 		_small(6, summons_top(), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.AMBER)
@@ -155,13 +238,18 @@ func _draw_top() -> void:
 	var panel := Rect2(78, 3, 300, 30)
 	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
 	var small := UI.small()
-	var x := panel.position.x + 3.0
+	# Al cambio di turno i tratti scorrono di un posto verso sinistra.
+	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, 0.38, false)) * 54.0)
+	var x := panel.position.x + 3.0 + slide
 	for k in 5:
 		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
 		var limit: int = segment["limit"]
 		var current := k == 0
 		var w := 78.0 if current else 51.0
 		var tile := Rect2(x, panel.position.y + 3.0, w, 18.0)
+		# Quello che esce dal pannello a destra non si disegna.
+		if tile.end.x > panel.end.x - 2.0:
+			break
 		var over := current and combat.overspeed_damage() > 0
 		if current:
 			var pulse := 0.5 + 0.5 * sin(time * 4.0)
@@ -194,7 +282,9 @@ func _draw_top() -> void:
 		draw_rect(Rect2(roundf(sx), rail_y - 1, 2, 6), UI.FAINT)
 		sx -= 8.0
 	# Il tuo mezzo sul binario, sotto il tratto in cui sei.
-	var cart := Vector2(panel.position.x + 42.0, rail_y)
+	# Sobbalza sulle traversine, e fa un salto quando cambia tratto.
+	var hop := roundf(sin(_track_slide * PI) * 4.0) + (1.0 if fmod(_scroll, 16.0) < 2.0 else 0.0)
+	var cart := Vector2(panel.position.x + 42.0, rail_y - hop)
 	draw_rect(Rect2(cart.x - 5, cart.y - 3, 11, 4), UI.AMBER)
 	draw_rect(Rect2(cart.x - 4, cart.y + 1, 2, 2), UI.BONE)
 	draw_rect(Rect2(cart.x + 3, cart.y + 1, 2, 2), UI.BONE)
@@ -227,6 +317,7 @@ func _draw_units() -> void:
 		mine.append(["FORZA +%d" % combat.strength, UI.AMBER])
 	if combat.turn_damage > 0:
 		mine.append(["+%d DANNI ORA" % combat.turn_damage, UI.AMBER])
+	_bump_now = _player_bump
 	_life(cart_anchor, "", player_hp_visual, _player_ghost, combat.player_max_hp, combat.player_hp, mine)
 	if combat.enemy_hp <= 0:
 		return
@@ -242,6 +333,7 @@ func _draw_units() -> void:
 	if combat.enemy_burn > 0:
 		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
 	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake), 0.0)
+	_bump_now = _enemy_bump
 	_life(enemy_anchor + jolt, combat.enemy_name.to_upper(), enemy_hp_visual, _enemy_ghost, combat.enemy_max_hp, combat.enemy_hp, marks)
 	if combat.finished:
 		return
@@ -277,6 +369,8 @@ func _draw_units() -> void:
 		budget -= piece.length()
 
 
+var _bump_now := 0.0
+
 ## Vita di un'unità: nome, barra sottile con il numero accanto, stati sotto.
 ## Niente riquadro: solo testo con l'ombra e una barra di tre pixel. La vita
 ## appena persa resta chiara per un attimo.
@@ -285,11 +379,13 @@ func _life(anchor: Vector2, title: String, shown: float, ghost: float, maximum: 
 	var y := roundf(anchor.y)
 	if title != "":
 		_small(roundf(anchor.x - UI.width(UI.small(), title, UI.SMALL) / 2.0), y - 11.0, title, UI.DIM)
-	draw_rect(Rect2(left - 1, y - 1, BAR_W + 2, 5), UI.BLACK)
+	# Appena la vita cambia, il bordo lampeggia e il numero salta.
+	var struck := _bump_now > 0.55
+	draw_rect(Rect2(left - 1, y - 1, BAR_W + 2, 5), UI.BONE if struck else UI.BLACK)
 	draw_rect(Rect2(left, y, BAR_W, 3), UI.FAINT)
 	draw_rect(Rect2(left, y, roundf(BAR_W * clampf(ghost / maximum, 0.0, 1.0)), 3), UI.BONE)
 	draw_rect(Rect2(left, y, roundf(BAR_W * clampf(shown / maximum, 0.0, 1.0)), 3), UI.RED)
-	_small(left + BAR_W + 4.0, y - 3.0, "%d/%d" % [value, maximum], UI.BONE)
+	_small(left + BAR_W + 4.0, y - 3.0 - roundf(_bump_now * 3.0), "%d/%d" % [value, maximum], UI.RED if struck else UI.BONE)
 	var x := left
 	for mark: Array in marks:
 		x = _small(x, y + 5.0, mark[0], mark[1]) + 6.0
@@ -336,7 +432,7 @@ func _draw_dial() -> void:
 	for p in _dial_ring:
 		draw_rect(Rect2(DIAL + p, Vector2(1, 1)), UI.FAINT)
 	# Tacche: accese fino alla velocità, rosse oltre il limite del tratto.
-	var shown := clampf(speed_visual, 0.0, SPEED_MAX)
+	var shown := clampf(_needle, 0.0, SPEED_MAX)
 	for i in SPEED_MAX:
 		var beyond := limit >= 0 and i >= limit
 		var color := Color("3a1418") if beyond else UI.FAINT
@@ -354,7 +450,11 @@ func _draw_dial() -> void:
 		var ld := Vector2(cos(la), -sin(la))
 		UI.pixel_line(self, DIAL + ld * (DIAL_OUT + 1.0), DIAL + ld * (DIAL_OUT + 5.0), UI.RED)
 	var digits := "%02d" % combat.speed
-	_mono(DIAL.x - UI.mono_width(digits, UI.MONO_BIG) / 2.0, DIAL.y + 8.0, digits, UI.RED if over > 0 else UI.BONE, UI.MONO_BIG)
+	# Quando la velocità cambia le cifre saltano e si accendono per un attimo.
+	var ink := UI.RED if over > 0 else UI.BONE
+	if _dial_kick > 0.5:
+		ink = UI.AMBER if _dial_gain else UI.SKY
+	_mono(DIAL.x - UI.mono_width(digits, UI.MONO_BIG) / 2.0, DIAL.y + 8.0 - roundf(_dial_kick * 4.0), digits, ink, UI.MONO_BIG)
 	UI.text(self, UI.small(), Rect2(DIAL.x - 20, DIAL.y + 14, 41, 9), "VEL", UI.SMALL, UI.DIM)
 	# Accanto al quadrante: limite del tratto, avviso, energia.
 	var x := DIAL.x + DIAL_OUT + 9.0
@@ -392,9 +492,21 @@ func _draw_energy(with_dial: bool) -> void:
 	var pulse := int(roundf(8.0 + sin(time * 5.0)))
 	for i in Config.ENERGY_PER_TURN:
 		var center := Vector2(x + 38.0 + i * 10.0, tab.position.y + 8.0)
-		if i < combat.energy:
+		var filling := _pip_fill[i] if i < _pip_fill.size() else 0.0
+		var spent := _pip_spend[i] if i < _pip_spend.size() else 0.0
+		if i < combat.energy and filling <= 1.0:
 			UI.glow(self, center, pulse, Color(UI.AMBER, 0.5))
-			draw_rect(Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.AMBER)
-			draw_rect(Rect2(center - Vector2(2, 2), Vector2(3, 3)), UI.BONE)
+			if filling > 0.0:
+				# Appena ricaricata: più grande e chiara per un istante.
+				var grow := roundf(filling * 2.0)
+				draw_rect(Rect2(center - Vector2(3 + grow, 3 + grow), Vector2(7 + grow * 2, 7 + grow * 2)), UI.BONE)
+			else:
+				draw_rect(Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.AMBER)
+				draw_rect(Rect2(center - Vector2(2, 2), Vector2(3, 3)), UI.BONE)
 		else:
 			UI.frame_box(self, Rect2(center - Vector2(3, 3), Vector2(7, 7)), UI.DIM, Color(0, 0, 0, 0))
+			if spent > 0.0:
+				# Appena spesa: un riquadro che si allarga e si spegne.
+				var reach := 3.0 + roundf((1.0 - spent) * 6.0)
+				var tint := Color(UI.BONE if spent > 0.66 else UI.AMBER, 1.0 if Motion.stepped else spent)
+				UI.frame_box(self, Rect2(center - Vector2(reach, reach), Vector2(reach * 2 + 1, reach * 2 + 1)), tint, Color(0, 0, 0, 0))

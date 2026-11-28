@@ -10,6 +10,7 @@ const POST := preload("res://shaders/pixel_post.gdshader")
 const Palette := preload("res://scripts/palette.gd")
 const UI := preload("res://scripts/ui.gd")
 const HudView := preload("res://scripts/hud_view.gd")
+const Motion := preload("res://scripts/motion.gd")
 const CardView := preload("res://scripts/card_view.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const LineButton := preload("res://scripts/line_button.gd")
@@ -452,9 +453,17 @@ func _on_card_hover(view: Control, inside: bool) -> void:
 ## La mano sta a ventaglio in fondo allo schermo: di ogni carta si vedono
 ## costo, illustrazione e nome; il resto esce quando la si alza.
 func _rebuild_hand(deal: bool) -> void:
+	var wait := 0.0
 	for view in card_views:
-		view.queue_free()
+		if deal and is_instance_valid(view):
+			# Turno nuovo: le carte rimaste vanno nel mucchio degli scarti.
+			_send_to_pile(view, 1, wait)
+			wait += 0.04
+		else:
+			view.queue_free()
 	card_views.clear()
+	if wait > 0.0:
+		wait += 0.12
 	var count := combat.hand.size()
 	var spacing := minf(44.0, 176.0 / maxf(1.0, count - 1.0))
 	for i in count:
@@ -470,18 +479,43 @@ func _rebuild_hand(deal: bool) -> void:
 		view.rest_position = target
 		view.rest_rotation = offset * 0.03
 		if deal:
-			# Ogni carta arriva dal mazzo, una dopo l'altra, girando su sé stessa.
+			# Ogni carta arriva dal mazzo, una dopo l'altra.
 			view.position = DECK_POS
-			view.rotation = -0.9
+			view.rotation = view.rest_rotation if Motion.stepped else -0.9
 			view.moving = true
-			var tween := view.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tween.tween_property(view, "position", target, 0.38).set_delay(i * 0.07)
-			tween.tween_property(view, "rotation", view.rest_rotation, 0.38).set_delay(i * 0.07)
-			tween.chain().tween_callback(func() -> void: view.moving = false)
+			var delay := wait + i * 0.07
+			Motion.turn(view, view.rest_rotation, 0.38, delay)
+			Motion.fly(view, target, 0.38, delay).tween_callback(func() -> void: view.moving = false)
 		else:
 			view.position = target
 			view.rotation = view.rest_rotation
 		card_views.append(view)
+
+
+## Una carta lascia la mano e finisce in uno dei mucchi (0 mazzo, 1 scarti,
+## 2 consumate), che dà un colpetto quando la riceve.
+func _send_to_pile(view: CardView, pile: int, delay: float) -> void:
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.moving = true
+	view.z_index = 0
+	view.reparent(fx_layer)
+	var button := pile_buttons[pile]
+	var target := button.position + button.size / 2.0 - CardView.SIZE / 2.0 + Vector2(0, 30)
+	view.rotation = 0.0
+	view.pivot_offset = CardView.SIZE / 2.0
+	if not Motion.stepped:
+		view.create_tween().tween_property(view, "scale", Vector2(0.45, 0.45), 0.22).set_delay(delay)
+	Motion.fly(view, target, 0.22, delay, false).tween_callback(func() -> void:
+		_bump(button)
+		view.queue_free())
+
+
+## Colpetto: l'elemento scende di due pixel e torna su.
+func _bump(control: Control) -> void:
+	var home: Vector2 = control.get_meta("home", control.position)
+	control.set_meta("home", home)
+	control.position = home + Vector2(0, 2)
+	Motion.fly(control, home, 0.16)
 
 
 func _on_card_chosen(view: Control) -> void:
@@ -500,14 +534,14 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		view.moving = true
 		view.reparent(fx_layer)
-		# La carta giocata va al centro, si ingrandisce un attimo e svanisce.
+		# La carta giocata va al centro, resta un attimo in vista e sparisce.
 		view.pivot_offset = CardView.SIZE / 2.0
-		var tween := view.create_tween().set_parallel()
-		tween.tween_property(view, "position", Vector2(204, 62), 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tween.tween_property(view, "rotation", 0.0, 0.2)
-		tween.tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.2)
-		tween.tween_property(view, "modulate:a", 0.0, 0.22).set_delay(0.26)
-		tween.chain().tween_callback(view.queue_free)
+		view.z_index = 0
+		Motion.turn(view, 0.0, 0.2)
+		Motion.fly(view, Vector2(204, 62), 0.22)
+		if not Motion.stepped:
+			view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
+		Motion.vanish(view, 0.22, 0.34)
 	info.visible = false
 	var face := CardDB.face(id, scenario)
 	if face.get("consume", false):
@@ -590,7 +624,5 @@ func _float_text(where: Vector2, text: String, color: Color, big: bool) -> void:
 	var label: PixelLabel = PixelLabel.make(text.to_upper(), color, UI.MONO_BIG if big else UI.SMALL)
 	fx_layer.add_child(label)
 	label.position = where.round()
-	var tween := label.create_tween().set_parallel()
-	tween.tween_property(label, "position:y", label.position.y - 22.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.6)
-	tween.chain().tween_callback(label.queue_free)
+	Motion.fly(label, label.position - Vector2(0, 22), 0.9, 0.0, false)
+	Motion.vanish(label, 0.4, 0.6)

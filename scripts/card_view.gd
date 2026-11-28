@@ -8,6 +8,7 @@ extends Control
 const CardDB := preload("res://scripts/card_db.gd")
 const Roster := preload("res://scripts/roster.gd")
 const UI := preload("res://scripts/ui.gd")
+const Motion := preload("res://scripts/motion.gd")
 
 signal chosen(view: Control)
 ## Il puntatore entra o esce: chi mostra la carta può aprire il riquadro con
@@ -109,9 +110,8 @@ func settle(duration: float = 0.12) -> void:
 		target = rest_position - Vector2(0.0, lift())
 	if _motion:
 		_motion.kill()
-	_motion = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_motion.tween_property(self, "position", target, duration)
-	_motion.tween_property(self, "rotation", 0.0 if up else rest_rotation, duration)
+	_motion = Motion.fly(self, target, duration, 0.0, false)
+	Motion.turn(self, 0.0 if up else rest_rotation, duration)
 
 
 func _on_hover(value: bool) -> void:
