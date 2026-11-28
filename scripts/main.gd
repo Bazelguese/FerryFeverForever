@@ -351,7 +351,7 @@ func enemy_anchor() -> Vector2:
 
 func _refresh() -> void:
 	stage.segment = combat.current_segment()["name"]
-	stage.cells = Config.TRACK_CELLS
+	stage.limit = combat.current_segment()["limit"]
 	stage.player_cell = combat.speed
 	stage.enemy_cell = combat.enemy_speed
 	stage.player_lane = combat.player_lane
