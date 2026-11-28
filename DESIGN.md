@@ -74,7 +74,9 @@ Nomi introdotti da Davide come esempio e usati come base di lavoro. Tema: rottam
 
 Esempio di coppie: Junking con l'ATSniffer42b fa supporto e tank; con il TurboDiesel69 potenzia anche i danni delle creature evocate.
 
-Le coppie definite finora sono in §4.2 e §4.3.
+**Mazzo di partenza di una coppia**: ogni personaggio e ogni mezzo porta sempre le sue 6 carte da scontro, qualunque sia il compagno. Il mazzo di partenza è la somma delle due metà (12 carte). Vale anche per le coppie incrociate: Junkiddo + TurboDiesel69 e Junking + ATSniffer42b.
+
+Le carte e gli oggetti di ciascuno sono in §4.2 e §4.3.
 
 ### 4.2 Coppia di partenza: Junkiddo + ATSniffer42b
 
@@ -226,7 +228,6 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 - Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
-- Le coppie incrociate (Junkiddo + TurboDiesel69, Junking + ATSniffer42b): come si compone il loro mazzo di partenza.
 - Costi in energia e valori numerici delle carte delle due coppie.
 - Bruciatura, buff e debuff: cosa fanno.
 - Numero massimo di creature in campo e di pezzi montati.
