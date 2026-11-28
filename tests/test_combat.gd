@@ -32,6 +32,7 @@ func _init() -> void:
 	test_pieces_on_rail()
 	test_junking_objects()
 	test_enemy_speed()
+	test_lanes()
 	test_random_playthroughs()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -500,6 +501,88 @@ func test_enemy_speed() -> void:
 	check(c.enemy_hp == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
 
 
+func test_lanes() -> void:
+	var last := Config.TRACK_CELLS - 1
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	check(c.player_lane != c.enemy_lane, "si parte su binari diversi")
+	# Strada libera: si avanza di una casella per punto.
+	c.speed = 2
+	c._advance(true, 2)
+	check(c.speed == 4, "con la strada libera si avanza")
+	# Sul bordo davanti: è l'altro a scivolare indietro.
+	c.speed = last
+	c.enemy_speed = 3
+	c._advance(true, 1)
+	check(c.speed == last and c.enemy_speed == 2, "sul bordo davanti accelerare fa arretrare l'altro")
+	# L'altro è già in fondo: prende danno.
+	c.enemy_speed = 0
+	var hp := c.enemy_hp
+	c._advance(true, 1)
+	check(c.enemy_hp == hp - Config.EDGE_DAMAGE and c.enemy_speed == 0, "chi è in fondo e non può arretrare prende danno")
+	# Vale anche al contrario.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_speed = last
+	c.speed = 0
+	hp = c.player_hp
+	c._advance(false, 1)
+	check(c.player_hp == hp - Config.EDGE_DAMAGE, "il nemico sul bordo davanti semina il giocatore in fondo")
+	# Stesso binario: chi sta dietro tampona, e avanzano entrambi.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 3
+	c.enemy_speed = 4
+	hp = c.enemy_hp
+	c._advance(true, 1)
+	check(c.enemy_hp == hp - Config.RAM_DAMAGE, "tamponare fa danno a chi sta davanti")
+	check(c.speed == 4 and c.enemy_speed == 5, "il tamponato viene spinto avanti e avanzano entrambi")
+	# Tamponare chi è sul bordo davanti: lui non avanza, tu scivoli indietro.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = last - 1
+	c.enemy_speed = last
+	c._advance(true, 1)
+	check(c.enemy_speed == last and c.speed < last, "non si supera chi è sul bordo davanti")
+	# Su binari diversi non ci si tocca.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 3
+	c.enemy_speed = 4
+	hp = c.enemy_hp
+	c._advance(true, 2)
+	check(c.speed == 5 and c.enemy_hp == hp, "su binari diversi si sorpassa senza toccarsi")
+	# Sullo stesso binario non si arretra oltre chi sta dietro.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.enemy_lane = c.player_lane
+	c.speed = 5
+	c.enemy_speed = 3
+	check(c._lose_speed(4) == 1 and c.speed == 4, "non si arretra oltre chi sta dietro")
+	# Cambiare binario costa energia e non si entra in una casella occupata.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	var energy := c.energy
+	c.speed = 2
+	check(c.switch_lane() and c.player_lane == c.enemy_lane, "si cambia binario")
+	check(c.energy == energy - Config.SWITCH_COST, "cambiare binario costa energia")
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c.speed = 2
+	c.enemy_speed = 2
+	check(not c.can_switch_lane(), "non si entra nella casella dove c'è l'altro")
+	c = new_combat("foot")
+	check(not c.can_switch_lane(), "a piedi non ci sono binari")
+	# La velocità non supera mai l'ultima casella.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	c._advance(true, 30)
+	check(c.speed == last, "la velocità si ferma all'ultima casella")
+	# Il nemico usa le sue mosse: accelera e cambia binario.
+	c = new_combat("rail", "junkiddo", "turbodiesel69")
+	skip_turn(c)
+	skip_turn(c)
+	var before := c.enemy_speed
+	skip_turn(c)  # terza mossa: accelera di 2, più 1 da sola
+	check(c.enemy_speed == before + 3, "il nemico accelera con la sua mossa")
+	c.speed = 0
+	skip_turn(c)  # quarta mossa: cambia binario
+	check(c.enemy_lane == c.player_lane, "il nemico viene sul tuo binario")
+
+
 ## Gioca molti scontri a caso con ogni coppia: nessuno deve bloccarsi o
 ## violare le regole base.
 func test_random_playthroughs() -> void:
@@ -524,9 +607,13 @@ func test_random_playthroughs() -> void:
 							c.play_card(playable[picker.randi_range(0, playable.size() - 1)])
 						elif c.can_activate_summon(0):
 							c.activate_summon(0)
+						elif c.can_switch_lane() and picker.randf() < 0.3:
+							c.switch_lane()
 						else:
 							c.end_turn()
 						check(c.speed >= 0 and c.enemy_speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
+						check(c.speed < Config.TRACK_CELLS and c.enemy_speed < Config.TRACK_CELLS, "nessuno esce dalle caselle")
+						check(not (c.same_lane() and c.speed == c.enemy_speed) or c.finished, "mai due nella stessa casella")
 						check(c.summons.size() <= Config.MAX_SUMMONS, "mai più evocazioni del massimo")
 						check(c.finished or count_cards(c) == 12, "nessuna carta persa o duplicata")
 					check(c.finished, "lo scontro finisce")

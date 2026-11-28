@@ -227,6 +227,26 @@ Già assegnati: Fragile (Clacson), Forza (Idraulica d'eccellenza), Bruciatura (R
 
 ---
 
+### 6.2 Binari affiancati (idea di Davide, in prova sul prototipo)
+
+Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in più" e non una meccanica che fa spiccare il gioco. Questa è l'idea da provare per dare al gioco in corsa qualcosa di suo.
+
+- In corsa ci sono **più binari affiancati** (due o tre). Il giocatore sta su uno, il nemico su un altro.
+- Ogni binario è una fila di **10 caselle**. La casella in cui si sta è la velocità: chi ha più velocità sta più avanti.
+- **Accelerare** fa avanzare di una casella, se la strada è libera.
+- **Chi è già sul bordo davanti e accelera** non avanza: è l'altro a scivolare indietro di una casella.
+- **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
+- **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
+- A volte i due sono **sullo stesso binario**. Chi avanza con l'altro davanti lo **tampona**: gli fa danno e lo spinge avanti, così avanzano entrambi.
+- **La posizione non decide se una carta può colpire**: tutte le carte colpiscono sempre. Aggiungere carte che colpiscono solo da certe posizioni renderebbe il gioco troppo complesso.
+
+Ancora da decidere:
+- **Come si cambia binario.** Forse l'effetto di qualche carta. Nel prototipo c'è un pulsante che costa energia, solo per provare.
+- Quanto danno fanno il bordo e il tamponamento, e quando il nemico cambia binario (segnaposto nel prototipo).
+- Se gli scontri a piedi restano come sono.
+
+---
+
 ## 7. Eventi esterni
 
 - Esempi: scavare un punto, riparare la ferrovia danneggiata per avanzare.
@@ -261,7 +281,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
 - Come i nemici scelgono chi colpire quando ci sono creature in campo.
-- Velocità dei nemici in corsa: cosa comporta nel dettaglio.
+- Binari affiancati (§6.2): se l'idea regge alla prova, e i punti ancora aperti.
 - Carte da trovare in partita e carte da evento.
 - Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).
 - Tipi di evento e come si risolvono nel dettaglio con le carte.

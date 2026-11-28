@@ -67,6 +67,7 @@ var summon_layer: Control
 var object_layer: Control
 var hand_layer: Control
 var fx_layer: Control
+var lane_button: PlateButton
 var end_turn_button: PlateButton
 var pile_buttons: Array[PlateButton] = []
 var pile_view: PileView
@@ -140,6 +141,12 @@ func _build() -> void:
 	end_turn_button.size = Vector2(82, 19)
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
+	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
+	lane_button = LineButton.create("CAMBIA BINARIO (%d)" % Config.SWITCH_COST, UI.SMALL)
+	lane_button.position = Vector2(HudView.LANES_PANEL.end.x + 4.0, HudView.LANES_PANEL.position.y + 9.0)
+	lane_button.size = Vector2(92, 13)
+	lane_button.pressed.connect(func() -> void: combat.switch_lane())
+	add_child(lane_button)
 	_build_piles()
 
 	fx_layer = Control.new()
@@ -329,7 +336,9 @@ func cart_anchor() -> Vector2:
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
 	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 64.0))
+	# In corsa sotto il percorso c'è anche il pannello dei binari.
+	var top := HudView.LANES_PANEL.end.y + 30.0 if scenario == "rail" else 64.0
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, top))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -340,6 +349,8 @@ func _refresh() -> void:
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished
+	lane_button.visible = combat.use_speed
+	lane_button.disabled = not combat.can_switch_lane()
 	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in pile_buttons.size():
 		pile_buttons[i].text = str(sizes[i])
@@ -596,7 +607,14 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 		stage.play_player_hit()
 		hud.hit_flash = 1.0
 		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
-		var label := "-%d" % lost_hp if kind == "attack" else "-%d troppo veloce!" % lost_hp
+		var label := "-%d" % lost_hp
+		match kind:
+			"overspeed":
+				label += " troppo veloce!"
+			"edge":
+				label += " seminato!"
+			"ram":
+				label += " tamponato!"
 		_float_text(where, label, Color(1.0, 0.35, 0.25), kind == "attack")
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
