@@ -59,6 +59,7 @@ Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: 
 Altri punti aperti:
 
 - **I modelli**: pacchetto a pagamento (Synty), quelli costruiti a codice, o altro. Decisione aperta.
+  - Prova fatta: un personaggio importato da file (con scheletro e animazioni registrate) regge la resa a pixel accanto a quelli a codice, e i pezzi a codice si possono appendere alle sue ossa. Tavole in `anteprima/proposte-modelli/`, scena in `proposte/modelli.gd`.
 - **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
   - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
   - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
