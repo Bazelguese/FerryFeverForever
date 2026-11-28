@@ -6,6 +6,8 @@ extends Node3D
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const ModelsAtc := preload("res://scripts/models_atc.gd")
+const Roster := preload("res://scripts/roster.gd")
 
 const CART_X := -2.8
 const ENEMY_X := 3.1
@@ -50,6 +52,11 @@ var _bridge: Node3D
 var _tunnel: Node3D
 var _curve: Node3D
 var _streaks: Node3D
+## La squadra mostrata: i modelli di personaggio e mezzo si ricostruiscono
+## quando cambia (vedi set_team).
+var character := Roster.DEFAULT_CHARACTER
+var vehicle := Roster.DEFAULT_VEHICLE
+var _parked: Dictionary
 var _cart: Dictionary
 var _cart_worker: Dictionary
 var _drill: Dictionary
@@ -131,6 +138,44 @@ func _add_outline_pass() -> void:
 	node.extra_cull_margin = 16384.0
 	camera.add_child(node)
 	node.position = Vector3(0, 0, -1)
+
+
+## Cambia personaggio e mezzo: va chiamata prima di set_scenario.
+func set_team(character_id: String, vehicle_id: String) -> void:
+	if character_id == character and vehicle_id == vehicle:
+		return
+	character = character_id
+	vehicle = vehicle_id
+	_build_team()
+
+
+## Costruisce (o ricostruisce) i modelli della squadra nei due scenari: in
+## corsa il personaggio è a bordo del mezzo, a piedi il mezzo è fermo accanto.
+func _build_team() -> void:
+	for old: Dictionary in [_cart, _parked, _walkers[0] if not _walkers.is_empty() else {}]:
+		if not old.is_empty():
+			if _sparks != null and _sparks.get_parent() == old["root"]:
+				old["root"].remove_child(_sparks)
+			old["root"].get_parent().remove_child(old["root"])
+			old["root"].queue_free()
+	_cart = ModelsAtc.vehicle(k, _rail, vehicle)
+	_cart["root"].position = Vector3(CART_X, 0, 0)
+	_cart_worker = ModelsAtc.character(k, _cart["body"], character)
+	_cart_worker["root"].position = _cart["seat"]
+	if _sparks != null:
+		_cart["root"].add_child(_sparks)
+	_parked = ModelsAtc.vehicle(k, _foot, vehicle)
+	# Fermo accanto al personaggio, appena dietro: abbassato perché qui non
+	# ci sono rotaie sotto le ruote.
+	_parked["root"].position = Vector3(-5.3, -Models.RAIL_TOP, -1.1)
+	_parked["root"].rotation.y = 0.18
+	var walker := ModelsAtc.character(k, _foot, character)
+	walker["root"].position = FOOT_PLAYER
+	if _walkers.is_empty():
+		_walkers.append(walker)
+	else:
+		_walkers[0] = walker
+	_walker = _walkers[clampi(player_variant, 0, _walkers.size() - 1)]
 
 
 func set_scenario(value: String) -> void:
@@ -418,12 +463,9 @@ func _build_rail() -> void:
 	_dust(_rail, Vector3(-1.2, 0.05, 0), 1.2)
 
 	# Carrello con il lavoratore dentro.
-	_cart = Models.cart(k, _rail)
-	_cart["root"].position = Vector3(CART_X, 0, 0)
-	_cart_worker = Models.worker(k, _cart["body"])
-	_cart_worker["root"].position = Vector3(0.42, 1.0, 0.05)
-	_shadow(_cart["root"], Vector3(3.2, 0.02, 1.7))
-	_sparks = k.particles(_cart["root"], Vector3(-0.68, Models.RAIL_TOP, 0.5), Kit.YELLOW, 0.07)
+	# Il mezzo col personaggio a bordo lo costruisce _build_team.
+	_sparks = k.particles(_rail, Vector3(-0.68, Models.RAIL_TOP, 0.5), Kit.YELLOW, 0.07)
+	_rail.remove_child(_sparks)
 	_sparks.direction = Vector3(-1, 0.5, 0.15)
 	_sparks.spread = 22.0
 	_sparks.initial_velocity_min = 3.0
@@ -642,8 +684,6 @@ func _build_foot() -> void:
 	k.box(_foot, Vector3(0.1, 0.5, 1.3), Vector3(-5.18, 0.7, -2.6), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
 	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -2.0), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
 	k.box(_foot, Vector3(1.0, 0.14, 0.14), Vector3(-4.6, 0.4, -3.2), Kit.WOOD_DARK, 0.0, Vector3(0, 0, 0.7))
-	var parked := Models.cart(k, _foot)
-	parked["root"].position = Vector3(-6.8, 0, -2.6)
 	Models.barrel(k, _foot, Vector3(-8.6, 0, -0.6), Kit.CORAL)
 	Models.barrel(k, _foot, Vector3(-9.3, 0, -0.9), Kit.YELLOW, true)
 	Models.crate(k, _foot, Vector3(-7.6, 0, -0.5), 0.7, 0.4)
@@ -683,7 +723,7 @@ func _build_foot() -> void:
 
 	_dust(_foot, Vector3(0.15, 0.25, 0.1), 0.35)
 
-	_walkers.append(Models.worker(k, _foot))
+	_build_team()
 	_lineup_props = k.group(_foot)
 	_lineup_props.visible = false
 	if Models.synty_available():
@@ -700,8 +740,6 @@ func _build_foot() -> void:
 		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.4, 0, -2.0), 0.5, 1.0)
 		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.5, 1.0, -2.1), 0.9, 0.8)
 	_walker = _walkers[0]
-	_walker["root"].position = FOOT_PLAYER
-	_shadow(_walker["root"], Vector3(0.9, 0.02, 0.8))
 	_monster = Models.monster(k, _foot)
 	_shadow(_monster["root"], Vector3(3.0, 0.02, 2.4), Vector3(0.4, 0, 0))
 

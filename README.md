@@ -10,10 +10,13 @@ Primo prototipo descritto in `DESIGN.md`, sezione 10 (punti 1-4): serve a capire
 se la velocità rende gli scontri divertenti.
 
 Ogni discesa comincia dalla **scelta della squadra**: corporazione, personaggio
-e mezzo. Il menu mostra gli oggetti di partenza e il mazzo che ne risulta;
-passando sopra una carta si leggono entrambe le sue facce.
+e mezzo, mostrati in 3D su una pedana, con i loro oggetti di partenza. Il mazzo
+che ne risulta si apre con "Vedi il mazzo"; passando sopra una carta si leggono
+entrambe le sue facce.
 
 ![Scelta della squadra](anteprima/menu-squadra.png)
+
+![Il mazzo di partenza](anteprima/menu-mazzo.png)
 
 ![Junking in corsa, con i pezzi montati](anteprima/junking-in-corsa.png)
 
@@ -67,6 +70,8 @@ Aspetto di personaggi e ambienti: proposte, non decisioni.
 | `scripts/card_db.gd` | Le 16 carte a due facce (in corsa / a piedi) |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
 | `scripts/select_menu.gd` | Menu di scelta della squadra |
+| `scripts/showcase3d.gd` | La vetrina 3D del menu: un personaggio o un mezzo sulla pedana |
+| `scripts/models_atc.gd` | Modelli di Absolute Treasure Corp.: Junkiddo, Junking, ATSniffer42b, TurboDiesel69 |
 | `scripts/info_box.gd` | Riquadro che descrive carte, oggetti ed evocazioni sotto il puntatore |
 | `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |
 | `scripts/map_data.gd` | La rete di binari e i tipi di nodo (segnaposto) |
@@ -124,4 +129,6 @@ provvisorio e serve solo a far girare il prototipo:
   fine scontro;
 - la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
 - "a tutti i nemici": per ora il nemico è uno solo;
-- creature e pezzi sono targhe a schermo, non hanno ancora un modello.
+- creature e pezzi sono targhe a schermo, non hanno ancora un modello;
+- l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
+  nomi e dagli stili di gioco.

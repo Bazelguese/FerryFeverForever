@@ -210,6 +210,7 @@ func _new_combat() -> void:
 	combat.ended.connect(_on_ended)
 	combat.noted.connect(_on_noted)
 	hud.combat = combat
+	stage.set_team(character, vehicle)
 	stage.set_scenario(scenario)
 	combat.start(0, scenario, character, vehicle, start_hp)
 	hud.player_hp_visual = combat.player_hp

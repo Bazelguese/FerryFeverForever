@@ -1,19 +1,24 @@
 extends Control
-## Menu di scelta: corporazione, personaggio e mezzo. Mostra gli oggetti di
-## partenza e il mazzo che ne risulta. Griglia a 480x270.
+## Menu di scelta della squadra: personaggio e mezzo in vetrina, in 3D, con i
+## loro oggetti di partenza; il mazzo si apre a parte. Griglia a 480x270.
 
 const Roster := preload("res://scripts/roster.gd")
 const CardDB := preload("res://scripts/card_db.gd")
 const CardView := preload("res://scripts/card_view.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
+const Showcase := preload("res://scripts/showcase3d.gd")
+const POST := preload("res://shaders/pixel_post.gdshader")
 const UI := preload("res://scripts/ui.gd")
 
 signal confirmed(character: String, vehicle: String, scenario: String)
 
-const LEFT := Rect2(6, 24, 231, 112)
-const RIGHT := Rect2(243, 24, 231, 112)
-const CARDS_TOP := 150.0
+## Le due vetrine e, sotto, le due schede.
+const LEFT_WIN := Rect2(6, 26, 231, 138)
+const RIGHT_WIN := Rect2(243, 26, 231, 138)
+const LEFT_INFO := Rect2(6, 167, 231, 74)
+const RIGHT_INFO := Rect2(243, 167, 231, 74)
+const DECK_PANEL := Rect2(4, 50, 472, 170)
 
 var corporation := Roster.DEFAULT_CORPORATION
 var character := Roster.DEFAULT_CHARACTER
@@ -22,46 +27,117 @@ var vehicle := Roster.DEFAULT_VEHICLE
 ## scontro che parte; dalla mappa invece lo scontro lo decide il nodo.
 var scenario := "rail"
 var choose_fight := true
+var deck_open := false
 
+var _viewports: Array[SubViewport] = []
+var _shows: Array[Showcase] = []
+var _overlay: Control
 var _dynamic: Control
+var _deck_layer: Control
 var _info: InfoBox
 var _counts: Array = []
+var _time := 0.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_dynamic = Control.new()
-	_dynamic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dynamic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_dynamic)
+	for win: Rect2 in [LEFT_WIN, RIGHT_WIN]:
+		var inner := win.grow(-1.0)
+		var viewport := SubViewport.new()
+		viewport.size = Vector2i(inner.size)
+		viewport.own_world_3d = true
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(viewport)
+		var show := Showcase.new()
+		show.pixel_height = inner.size.y
+		viewport.add_child(show)
+		var screen := TextureRect.new()
+		screen.texture = viewport.get_texture()
+		screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		screen.position = inner.position
+		screen.size = inner.size
+		screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var post := ShaderMaterial.new()
+		post.shader = POST
+		screen.material = post
+		add_child(screen)
+		_viewports.append(viewport)
+		_shows.append(show)
+	_overlay = _layer()
+	_overlay.draw.connect(_draw_overlay)
+	_dynamic = _layer()
+	_deck_layer = _layer()
+	_deck_layer.draw.connect(_draw_deck)
 	_info = InfoBox.new()
 	_info.visible = false
 	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_info.z_index = 20
 	add_child(_info)
+	visibility_changed.connect(_on_visibility_changed)
 	rebuild()
+
+
+func _layer() -> Control:
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(layer)
+	return layer
+
+
+## Le vetrine si fermano quando il menu è nascosto.
+func _on_visibility_changed() -> void:
+	for viewport in _viewports:
+		viewport.render_target_update_mode = (SubViewport.UPDATE_ALWAYS if is_visible_in_tree()
+			else SubViewport.UPDATE_DISABLED)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if is_visible_in_tree():
+		_overlay.queue_redraw()
 
 
 func rebuild() -> void:
 	if _dynamic == null:
 		return
-	for child in _dynamic.get_children():
-		child.queue_free()
+	for layer: Control in [_dynamic, _deck_layer]:
+		for child in layer.get_children():
+			child.queue_free()
 	_info.visible = false
+	_shows[0].show_unit(character)
+	_shows[1].show_unit(vehicle)
 	var corp: Dictionary = Roster.CORPORATIONS[corporation]
+	var corps: Array = Roster.CORPORATIONS.keys()
 
-	var x := 196.0
-	for id: String in Roster.CORPORATIONS:
-		var button := _choice(str(Roster.CORPORATIONS[id]["name"]).to_upper(), Rect2(x, 4, 172, 15), id == corporation)
-		button.pressed.connect(_pick_corporation.bind(id))
-		x += 176.0
+	# Frecce: corporazione, personaggio, mezzo.
+	_arrows(Rect2(150, 3, 180, 17), corps, corporation, _pick_corporation)
+	_arrows(_name_rect(LEFT_WIN), corp["characters"], character, _pick_character)
+	_arrows(_name_rect(RIGHT_WIN), corp["vehicles"], vehicle, _pick_vehicle)
 
-	_unit_buttons(corp["characters"], character, LEFT, _pick_character)
-	_unit_buttons(corp["vehicles"], vehicle, RIGHT, _pick_vehicle)
+	var deck := _button("VEDI IL MAZZO", Rect2(6, 246, 96, 19), _dynamic)
+	deck.pressed.connect(_toggle_deck.bind(true))
+	_face_buttons(_dynamic, 160.0, 246.0)
+	var go := _button("INIZIA", Rect2(400, 244, 74, 22), _dynamic)
+	go.pressed.connect(func() -> void: confirmed.emit(character, vehicle, scenario))
 
-	# Mazzo di partenza, nella faccia scelta. Otto carte non stanno affiancate:
-	# si sovrappongono di poco, e quella sotto il puntatore passa davanti.
+	if deck_open:
+		_build_deck()
+	queue_redraw()
+	_overlay.queue_redraw()
+	_deck_layer.queue_redraw()
+
+
+## Il mazzo di partenza, aperto sopra il menu.
+func _build_deck() -> void:
+	# Blocca i pulsanti che stanno sotto.
+	var shade := ColorRect.new()
+	shade.color = Color(UI.NAVY, 0.78)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_deck_layer.add_child(shade)
+	_deck_layer.move_child(shade, 0)
+	shade.show_behind_parent = true
 	_counts.clear()
 	var order: Array[String] = []
 	var counts := {}
@@ -70,72 +146,117 @@ func rebuild() -> void:
 			counts[id] = 0
 			order.append(id)
 		counts[id] += 1
-	var step := minf(CardView.SIZE.x + 2.0, (UI.SCREEN.x - 8.0 - CardView.SIZE.x) / maxf(1.0, order.size() - 1.0))
-	step = floorf(step)
-	var left := roundf((UI.SCREEN.x - (order.size() - 1) * step - CardView.SIZE.x) / 2.0)
+	# Otto carte non stanno affiancate: si sovrappongono di poco, e quella
+	# sotto il puntatore passa davanti.
+	var room := DECK_PANEL.size.x - 12.0
+	var step := floorf(minf(CardView.SIZE.x + 2.0, (room - CardView.SIZE.x) / maxf(1.0, order.size() - 1.0)))
+	var left := roundf(DECK_PANEL.position.x + (DECK_PANEL.size.x - (order.size() - 1) * step - CardView.SIZE.x) / 2.0)
+	var top := DECK_PANEL.position.y + 34.0
 	for i in order.size():
 		var view := CardView.new()
-		_dynamic.add_child(view)
+		_deck_layer.add_child(view)
 		view.setup(order[i], scenario)
-		view.rest_position = Vector2(left + i * step, CARDS_TOP)
+		view.rest_position = Vector2(left + i * step, top)
 		view.position = view.rest_position
 		view.hover_changed.connect(_on_card_hover)
-		_counts.append({"x": left + i * step, "count": counts[order[i]]})
+		_counts.append({"x": left + i * step, "y": top + CardView.SIZE.y + 3.0, "count": counts[order[i]]})
+	_face_buttons(_deck_layer, DECK_PANEL.position.x + 250.0, DECK_PANEL.position.y + 5.0)
+	var close := _button("CHIUDI", Rect2(DECK_PANEL.end.x - 62, DECK_PANEL.end.y - 24, 56, 19), _deck_layer)
+	close.pressed.connect(_toggle_deck.bind(false))
 
-	var rail := _choice("IN CORSA", Rect2(58, 248, 62, 17), scenario == "rail")
-	rail.pressed.connect(_pick_scenario.bind("rail"))
-	var foot := _choice("A PIEDI", Rect2(124, 248, 62, 17), scenario == "foot")
-	foot.pressed.connect(_pick_scenario.bind("foot"))
-	var go: PlateButton = PlateButton.make("INIZIA")
-	go.position = Vector2(400, 246)
-	go.size = Vector2(74, 21)
-	go.pressed.connect(func() -> void: confirmed.emit(character, vehicle, scenario))
-	_dynamic.add_child(go)
-	queue_redraw()
 
+func _face_buttons(layer: Control, x: float, y: float) -> void:
+	for i in 2:
+		var face: String = ["rail", "foot"][i]
+		var button := _button(str(CardDB.SCENARIO_LABELS[face]).to_upper(), Rect2(x + i * 66.0, y, 62, 19), layer)
+		button.muted = face != scenario
+		button.pressed.connect(_pick_scenario.bind(face))
+
+
+# --- Disegno ---------------------------------------------------------------
 
 func _draw() -> void:
 	var small := UI.small()
 	var medium := UI.medium()
 	draw_rect(Rect2(Vector2.ZERO, UI.SCREEN), UI.NAVY)
+	# Fascia in alto.
+	draw_rect(Rect2(0, 0, UI.SCREEN.x, 23), UI.PANEL)
+	draw_rect(Rect2(0, 23, UI.SCREEN.x, 1), UI.GOLD)
 	var corp: Dictionary = Roster.CORPORATIONS[corporation]
-	UI.text(self, medium, Rect2(8, 4, 130, 14), "SCEGLI LA SQUADRA", UI.MEDIUM, UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(134, 4, 58, 14), "CORPORAZIONE", UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.text(self, small, Rect2(374, 4, 104, 14), "TEMA: %s" % str(corp["theme"]).to_upper(), UI.SMALL, UI.CREAM,
-		HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, medium, Rect2(8, 3, 130, 16), "SCEGLI LA SQUADRA", UI.MEDIUM, UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.plate(self, Rect2(150, 3, 180, 17), UI.CREAM, UI.GOLD)
+	UI.text(self, medium, Rect2(150, 3, 180, 16), str(corp["name"]).to_upper(), UI.MEDIUM, UI.DARK_RED)
+	UI.text(self, small, Rect2(360, 3, 114, 8), "CORPORAZIONE", UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(self, small, Rect2(360, 12, 114, 8), "TEMA: %s" % str(corp["theme"]).to_upper(), UI.SMALL, UI.CREAM,
+		HORIZONTAL_ALIGNMENT_RIGHT)
 
-	_draw_unit("PERSONAGGIO", character, LEFT)
-	_draw_unit("MEZZO", vehicle, RIGHT)
+	# Cornici delle vetrine e schede.
+	for win: Rect2 in [LEFT_WIN, RIGHT_WIN]:
+		UI.plate(self, win, UI.NAVY, UI.GOLD)
+	_draw_info(character, LEFT_INFO)
+	_draw_info(vehicle, RIGHT_INFO)
 
-	UI.text(self, small, Rect2(8, 138, 464, 9), "MAZZO DI PARTENZA, FACCIA %s. PASSA SOPRA UNA CARTA PER LEGGERLE ENTRAMBE." % (
-		str(CardDB.SCENARIO_LABELS[scenario]).to_upper()), UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
-	for entry: Dictionary in _counts:
-		UI.text(self, small, Rect2(float(entry["x"]), CARDS_TOP + CardView.SIZE.y + 2.0, CardView.SIZE.x, 9),
-			"X%d" % entry["count"], UI.SMALL, UI.CREAM)
-
-	UI.text(self, small, Rect2(8, 248, 48, 16), "SCONTRO" if choose_fight else "FACCIA", UI.SMALL, UI.STEEL,
-		HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(194, 246, 200, 9), "VITA UNICA %d   12 CARTE" % Roster.max_hp(character, vehicle),
-		UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(194, 256, 200, 9), "COSTI E NUMERI SONO SEGNAPOSTO", UI.SMALL, UI.STEEL,
-		HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(self, small, Rect2(108, 246, 50, 18), "SCONTRO" if choose_fight else "FACCIA", UI.SMALL, UI.STEEL,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.text(self, medium, Rect2(296, 246, 100, 18), "VITA UNICA %d" % Roster.max_hp(character, vehicle), UI.MEDIUM, UI.CREAM)
 
 
-func _draw_unit(heading: String, id: String, rect: Rect2) -> void:
+## Sopra le vetrine: etichetta, vita e targa col nome.
+func _draw_overlay() -> void:
+	var small := UI.small()
+	var medium := UI.medium()
+	var entries := [["PERSONAGGIO", character, LEFT_WIN], ["MEZZO", vehicle, RIGHT_WIN]]
+	for entry: Array in entries:
+		var unit := Roster.get_unit(entry[1])
+		var win: Rect2 = entry[2]
+		var tag := Rect2(win.position + Vector2(4, 4), Vector2(UI.width(small, entry[0], UI.SMALL) + 8.0, 10))
+		UI.plate(_overlay, tag, UI.YELLOW, UI.NAVY)
+		UI.text(_overlay, small, tag, entry[0], UI.SMALL, UI.NAVY)
+		var hp := "VITA %d" % unit["hp"]
+		var hp_rect := Rect2(win.end.x - UI.width(small, hp, UI.SMALL) - 12.0, win.position.y + 4.0,
+			UI.width(small, hp, UI.SMALL) + 8.0, 10)
+		UI.plate(_overlay, hp_rect, UI.CORAL, UI.NAVY)
+		UI.text(_overlay, small, hp_rect, hp, UI.SMALL, UI.CREAM)
+		var name_rect := _name_rect(win)
+		UI.plate(_overlay, name_rect, UI.CREAM, UI.GOLD)
+		UI.text(_overlay, medium, Rect2(name_rect.position, name_rect.size - Vector2(0, 1)), str(unit["name"]).to_upper(),
+			UI.MEDIUM, UI.DARK_RED)
+
+
+func _draw_info(id: String, rect: Rect2) -> void:
 	var small := UI.small()
 	var unit := Roster.get_unit(id)
 	UI.plate(self, rect, UI.PANEL, UI.STEEL_DARK)
 	var x := rect.position.x + 5.0
 	var w := rect.size.x - 10.0
-	UI.text(self, small, Rect2(x, rect.position.y + 2, 100, 9), heading, UI.SMALL, UI.STEEL, HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self, small, Rect2(x, rect.position.y + 2, w, 9), "VITA %d" % unit["hp"], UI.SMALL, UI.CREAM,
-		HORIZONTAL_ALIGNMENT_RIGHT)
-	var y := rect.position.y + 30.0
-	y = _paragraph(str(unit["style"]), x, y, w, UI.CREAM) + 3.0
+	var y := rect.position.y + 3.0
+	y = _paragraph(str(unit["style"]), x, y, w, UI.CREAM) + 2.0
+	draw_rect(Rect2(x, y, w, 1), UI.STEEL_DARK)
+	y += 2.0
 	UI.text(self, small, Rect2(x, y, w, 9), "OGGETTO DI PARTENZA", UI.SMALL, UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
 	y += 9.0
-	y = _paragraph("In corsa: %s" % unit["object"]["rail"], x, y, w, UI.CREAM if scenario == "rail" else UI.STEEL) + 2.0
+	y = _paragraph("In corsa: %s" % unit["object"]["rail"], x, y, w, UI.CREAM if scenario == "rail" else UI.STEEL) + 1.0
 	_paragraph("A piedi: %s" % unit["object"]["foot"], x, y, w, UI.CREAM if scenario == "foot" else UI.STEEL)
+
+
+func _draw_deck() -> void:
+	if not deck_open:
+		return
+	var small := UI.small()
+	var medium := UI.medium()
+	UI.plate(_deck_layer, DECK_PANEL, UI.PANEL, UI.GOLD)
+	UI.text(_deck_layer, medium, Rect2(DECK_PANEL.position + Vector2(8, 5), Vector2(150, 18)), "MAZZO DI PARTENZA", UI.MEDIUM,
+		UI.YELLOW, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position + Vector2(160, 5), Vector2(86, 18)), "FACCIA MOSTRATA", UI.SMALL, UI.STEEL,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	for entry: Dictionary in _counts:
+		UI.text(_deck_layer, small, Rect2(float(entry["x"]), float(entry["y"]), CardView.SIZE.x, 9), "X%d" % entry["count"],
+			UI.SMALL, UI.CREAM)
+	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 22.0, 380, 9),
+		"12 CARTE: 6 DEL PERSONAGGIO (GIALLE) E 6 DEL MEZZO (AZZURRE).", UI.SMALL, UI.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 13.0, 380, 9),
+		"PASSA SOPRA UNA CARTA PER LEGGERE ENTRAMBE LE FACCE. COSTI E NUMERI SONO SEGNAPOSTO.", UI.SMALL, UI.STEEL,
+		HORIZONTAL_ALIGNMENT_LEFT)
 
 
 ## Testo su più righe; restituisce la y dopo l'ultima.
@@ -147,21 +268,28 @@ func _paragraph(text: String, x: float, y: float, w: float, color: Color) -> flo
 	return y
 
 
-func _unit_buttons(ids: Array, selected: String, rect: Rect2, on_pick: Callable) -> void:
-	var width := floorf((rect.size.x - 10.0 - (ids.size() - 1) * 4.0) / ids.size())
-	for i in ids.size():
-		var id: String = ids[i]
-		var button := _choice(Roster.unit_name(id).to_upper(),
-			Rect2(rect.position + Vector2(5 + i * (width + 4.0), 12), Vector2(width, 15)), id == selected)
-		button.pressed.connect(on_pick.bind(id))
+# --- Pulsanti --------------------------------------------------------------
+
+## Targa col nome, in basso al centro della vetrina.
+func _name_rect(win: Rect2) -> Rect2:
+	return Rect2(roundf(win.get_center().x - 62.0), win.end.y - 22.0, 124, 17)
 
 
-func _choice(text: String, rect: Rect2, selected: bool) -> PlateButton:
+## Due frecce ai lati di una targa, per scorrere le scelte.
+func _arrows(rect: Rect2, ids: Array, current: String, on_pick: Callable) -> void:
+	for dir: int in [-1, 1]:
+		var x := rect.position.x - 19.0 if dir < 0 else rect.end.x + 2.0
+		var button := _button("<" if dir < 0 else ">", Rect2(x, rect.position.y, 17, rect.size.y), _dynamic)
+		button.disabled = ids.size() < 2
+		var next: String = ids[posmod(ids.find(current) + dir, ids.size())]
+		button.pressed.connect(on_pick.bind(next))
+
+
+func _button(text: String, rect: Rect2, layer: Control) -> PlateButton:
 	var button: PlateButton = PlateButton.make(text)
-	button.muted = not selected
 	button.position = rect.position
 	button.size = rect.size
-	_dynamic.add_child(button)
+	layer.add_child(button)
 	return button
 
 
@@ -170,6 +298,11 @@ func _on_card_hover(view: Control, inside: bool) -> void:
 		_info.show_card(view.card_id, scenario, Rect2(view.rest_position, CardView.SIZE))
 	else:
 		_info.visible = false
+
+
+func _toggle_deck(open: bool) -> void:
+	deck_open = open
+	rebuild()
 
 
 func _pick_corporation(id: String) -> void:
