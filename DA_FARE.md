@@ -61,7 +61,8 @@ Altri punti aperti:
 - **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
   - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
   - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
-- **Animazioni**: oggi sono rotazioni fatte a codice, rigide.
+- **Animazioni dei personaggi**: rotazioni fatte a codice.
+- **Animazioni dell'interfaccia**: FATTO in prima versione, in stile fluido (scelta di Davide: la fluidità è la prerogativa principale del gioco). Il codice comune sta in `scripts/motion.gd`.
 - **Dimensione dei personaggi a schermo** e primi piani sui colpi.
 - **Leggibilità**: in galleria la scena è affollata.
 - **Carte**: hanno icone generiche, non illustrazioni.

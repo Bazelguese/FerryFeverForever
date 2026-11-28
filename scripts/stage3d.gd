@@ -55,15 +55,27 @@ var set_data := {}
 var set_holders: Array = []
 
 # --- Regia --------------------------------------------------------------------
-## Le inquadrature fra cui la telecamera si sposta durante lo scontro: una
-## lista di dizionari "camera" delle scenografie (yaw, pitch, zoom, x, y).
-## Con almeno due, la telecamera resta un po' su una, poi scivola piano fino
-## alla successiva, e così via in tondo. Nessuno stacco: solo movimento.
+## Le inquadrature della scenografia in uso (yaw, pitch, zoom, x, y, e per
+## ciascuna "hold" e "move": secondi ferma, e secondi per raggiungere la
+## successiva). Con almeno due, durante lo scontro la telecamera resta un po'
+## su una, poi scivola piano fino alla successiva. "move" a zero è uno stacco.
+## Le riempie apply_set.
 var tour: Array = []
-## Secondi ferma su un'inquadratura e secondi per raggiungere la successiva.
+## "tondo": dall'ultima torna alla prima. "va_e_vieni": arrivata in fondo torna
+## indietro. "fermo": resta sulla prima.
+var tour_mode := "tondo"
+## Valori di chi non ne ha di suoi.
 const TOUR_HOLD := 5.0
 const TOUR_MOVE := 8.0
+## Quale inquadratura mostra apply_set: l'officina la cambia per lavorarci.
+var shot_index := 0
+## Officina: fa girare la regia anche a telecamera ferma, o la tiene in pausa
+## su un istante scelto.
+var tour_preview := false
+var tour_paused := false
 var _tour_time := 0.0
+## I tratti del giro: [{"from", "to", "hold", "move"}].
+var _legs: Array = []
 
 # --- Officina -----------------------------------------------------------------
 ## Telecamera ferma: niente deriva, scossoni o primi piani.
@@ -324,11 +336,11 @@ func model_shown(id: String) -> Dictionary:
 ## falso gli oggetti vengono solo rimessi al loro posto, non ricostruiti.
 func apply_set(data: Dictionary, rebuild: bool = true) -> void:
 	set_data = data
-	var cam: Dictionary = data.get("camera", {})
-	cam_yaw = float(cam.get("yaw", CAM_YAW))
-	cam_pitch = float(cam.get("pitch", CAM_PITCH))
-	cam_zoom = float(cam.get("zoom", 1.0))
-	cam_target = Vector3(float(cam.get("x", 0.0)), float(cam.get("y", 0.0)), 0)
+	# Una scenografia vecchia ha una sola inquadratura, sotto "camera".
+	tour = data.get("shots", [data.get("camera", {})])
+	tour_mode = str(data.get("giro", "tondo"))
+	_build_legs()
+	_pose_camera(tour[clampi(shot_index, 0, tour.size() - 1)], {}, 0.0)
 	var actors: Dictionary = data.get("actors", {})
 	cart_x = CART_X
 	enemy_x = ENEMY_X
@@ -665,6 +677,65 @@ func _set_eyes(color: Color, glows: Array, light: OmniLight3D) -> void:
 		light.light_energy = 0.0 if off else 3.0 * pulse
 
 
+# --- Regia --------------------------------------------------------------------
+
+## Ricomincia il giro dalla prima inquadratura.
+func restart_tour() -> void:
+	_tour_time = 0.0
+
+
+## Quanto dura un giro completo, in secondi (zero se la telecamera sta ferma).
+func tour_length() -> float:
+	var total := 0.0
+	for leg: Dictionary in _legs:
+		total += float(leg["hold"]) + float(leg["move"])
+	return total
+
+
+func _build_legs() -> void:
+	_legs = []
+	var n := tour.size()
+	if n < 2 or tour_mode == "fermo":
+		return
+	for i in (n if tour_mode == "tondo" else n - 1):
+		_legs.append({"from": i, "to": (i + 1) % n, "hold": _shot_time(i, "hold", TOUR_HOLD), "move": _shot_time(i, "move", TOUR_MOVE)})
+	if tour_mode == "va_e_vieni":
+		# Al ritorno ogni tratto dura quanto all'andata.
+		for i in range(n - 1, 0, -1):
+			_legs.append({"from": i, "to": i - 1, "hold": _shot_time(i, "hold", TOUR_HOLD), "move": _shot_time(i - 1, "move", TOUR_MOVE)})
+	if tour_length() <= 0.0:
+		_legs = []
+
+
+func _shot_time(index: int, key: String, fallback: float) -> float:
+	return maxf(0.0, float((tour[index] as Dictionary).get(key, fallback)))
+
+
+## Mette la telecamera dove sta il giro all'istante "at".
+func _pose_tour(at: float) -> void:
+	var t := fposmod(at, tour_length())
+	for leg: Dictionary in _legs:
+		var hold: float = leg["hold"]
+		var move: float = leg["move"]
+		if t < hold + move:
+			# Parte e arriva piano, come un carrello da ripresa.
+			var k := 0.0 if move <= 0.0 else smoothstep(0.0, 1.0, clampf((t - hold) / move, 0.0, 1.0))
+			_pose_camera(tour[leg["from"]], tour[leg["to"]], k)
+			return
+		t -= hold + move
+
+
+## Telecamera tra due inquadrature: k = 0 sulla prima, 1 sulla seconda.
+func _pose_camera(from: Dictionary, to: Dictionary, k: float) -> void:
+	if k <= 0.0:
+		to = from
+	cam_yaw = lerp_angle(float(from.get("yaw", CAM_YAW)), float(to.get("yaw", CAM_YAW)), k)
+	cam_pitch = lerpf(float(from.get("pitch", CAM_PITCH)), float(to.get("pitch", CAM_PITCH)), k)
+	cam_zoom = lerpf(float(from.get("zoom", 1.0)), float(to.get("zoom", 1.0)), k)
+	cam_target = Vector3(lerpf(float(from.get("x", 0.0)), float(to.get("x", 0.0)), k),
+		lerpf(float(from.get("y", 0.0)), float(to.get("y", 0.0)), k), 0)
+
+
 ## La telecamera non ruota e non scivola liberamente: se lo facesse, a ogni
 ## fotogramma ogni oggetto cadrebbe su pixel diversi e i bordi "striscerebbero".
 ## Si sposta invece a scatti di un pixel esatto; il resto del movimento, la
@@ -675,19 +746,10 @@ func _update_camera(delta: float) -> void:
 	_closeup = maxf(0.0, _closeup - delta * 1.1)
 	shake = maxf(0.0, shake - delta * 2.2)
 
-	if tour.size() >= 2 and not (still or edit_view or lineup):
-		_tour_time += delta
-		var leg := TOUR_HOLD + TOUR_MOVE
-		var index := int(_tour_time / leg) % tour.size()
-		var from: Dictionary = tour[index]
-		var to: Dictionary = tour[(index + 1) % tour.size()]
-		# Parte e arriva piano, come un carrello da ripresa.
-		var k := smoothstep(0.0, 1.0, clampf((fmod(_tour_time, leg) - TOUR_HOLD) / TOUR_MOVE, 0.0, 1.0))
-		cam_yaw = lerp_angle(float(from.get("yaw", CAM_YAW)), float(to.get("yaw", CAM_YAW)), k)
-		cam_pitch = lerpf(float(from.get("pitch", CAM_PITCH)), float(to.get("pitch", CAM_PITCH)), k)
-		cam_zoom = lerpf(float(from.get("zoom", 1.0)), float(to.get("zoom", 1.0)), k)
-		cam_target = Vector3(lerpf(float(from.get("x", 0.0)), float(to.get("x", 0.0)), k),
-			lerpf(float(from.get("y", 0.0)), float(to.get("y", 0.0)), k), 0)
+	if not _legs.is_empty() and not (edit_view or lineup) and (tour_preview or not still):
+		if not tour_paused:
+			_tour_time += delta
+		_pose_tour(_tour_time)
 	var yaw := edit_yaw if edit_view else cam_yaw
 	var pitch := edit_pitch if edit_view else cam_pitch
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))

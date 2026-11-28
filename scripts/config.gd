@@ -38,7 +38,20 @@ const FRAGILE_MULTIPLIER := 1.5
 ## si fanno male sopra il limite del tratto. In più, perché la loro velocità
 ## conti qualcosa, ogni punto aggiunge danno ai loro attacchi. I dettagli
 ## sono da decidere (DESIGN.md §9).
-const ENEMY_DAMAGE_PER_SPEED := 1
+const ENEMY_DAMAGE_PER_SPEED := 0
+
+# --- Binari affiancati (DESIGN.md §6.2, idea in prova) ---------------------
+## In corsa la velocità è una posizione: ogni binario è una fila di caselle e
+## chi ha più velocità sta più avanti. La velocità va da 0 a TRACK_CELLS - 1.
+const TRACK_CELLS := 10
+const LANES := 2
+## Danno a chi dovrebbe scivolare indietro ma è già sull'ultima casella.
+const EDGE_DAMAGE := 6
+## Danno a chi viene tamponato da dietro sullo stesso binario.
+const RAM_DAMAGE := 4
+## Energia per cambiare binario. Segnaposto: Davide pensa di farne l'effetto
+## di qualche carta; il pulsante serve solo a provare l'idea.
+const SWITCH_COST := 1
 
 # --- Velocità --------------------------------------------------------------
 ## Quanto sale da sola la velocità all'inizio di ogni turno dopo il primo.
@@ -70,7 +83,10 @@ const ENEMY_HP := 60
 const ENEMY_INTENTS := [
 	{"type": "attack", "amount": 8, "hits": 1},
 	{"type": "attack", "amount": 5, "hits": 2},
+	{"type": "speed", "amount": 2},
+	{"type": "switch"},
 	{"type": "block", "amount": 8},
+	{"type": "speed", "amount": 3},
 	{"type": "attack", "amount": 14, "hits": 1},
 ]
 

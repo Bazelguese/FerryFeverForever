@@ -60,6 +60,10 @@ var enemy_hp := 0
 var enemy_max_hp := 0
 var enemy_block := 0
 var enemy_speed := 0
+## Binario su cui corre ciascuno (da 0 a Config.LANES - 1). Sullo stesso
+## binario chi sta dietro non può superare: tampona.
+var player_lane := 0
+var enemy_lane := 1
 var enemy_fragile := 0
 var enemy_burn := 0
 var enemy_intent_index := 0
@@ -89,7 +93,9 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	player_max_hp = Roster.max_hp(character, vehicle)
 	player_hp = player_max_hp if start_hp < 0 else clampi(start_hp, 1, player_max_hp)
 	player_block = 0
-	speed = maxi(0, bonus_speed) if use_speed else 0
+	speed = clampi(bonus_speed, 0, Config.TRACK_CELLS - 1) if use_speed else 0
+	player_lane = 0
+	enemy_lane = 1
 	strength = 0
 	turn_damage = 0
 	enemy_max_hp = enemy["hp"]
@@ -179,6 +185,101 @@ func can_activate_summon(index: int) -> bool:
 		and index >= 0 and index < summons.size() and energy >= Config.JUNKING_ACTIVATE_COST)
 
 
+# --- Binari -----------------------------------------------------------------
+
+func same_lane() -> bool:
+	return use_speed and player_lane == enemy_lane
+
+
+## Cambiare binario costa energia, e non si entra in una casella occupata.
+func can_switch_lane() -> bool:
+	if finished or not use_speed or energy < Config.SWITCH_COST:
+		return false
+	var target := (player_lane + 1) % Config.LANES
+	return not (target == enemy_lane and enemy_speed == speed)
+
+
+func switch_lane() -> bool:
+	if not can_switch_lane():
+		return false
+	energy -= Config.SWITCH_COST
+	player_lane = (player_lane + 1) % Config.LANES
+	logged.emit("Cambi binario.")
+	changed.emit()
+	return true
+
+
+## Avanza di "amount" caselle, una alla volta. Chi ha davanti l'altro sullo
+## stesso binario lo tampona: gli fa danno e lo spinge avanti, e avanzano
+## entrambi. Chi è già sulla prima casella non può avanzare: è l'altro a
+## scivolare indietro, e se è già in fondo prende danno.
+func _advance(is_player: bool, amount: int) -> void:
+	var last := Config.TRACK_CELLS - 1
+	for i in amount:
+		if player_hp <= 0 or enemy_hp <= 0:
+			return
+		var mine := speed if is_player else enemy_speed
+		var theirs := enemy_speed if is_player else speed
+		if mine >= last:
+			_slide_back(not is_player)
+			continue
+		if same_lane() and theirs == mine + 1:
+			_ram(is_player)
+			_advance(not is_player, 1)
+			theirs = enemy_speed if is_player else speed
+			if theirs == mine + 1:
+				continue  # l'altro non si è potuto spostare
+		if is_player:
+			speed += 1
+		else:
+			enemy_speed += 1
+
+
+## L'altro è sul bordo davanti e accelera: questo scivola indietro di una
+## casella. Se è già sull'ultima, viene seminato e prende danno.
+func _slide_back(is_player: bool) -> void:
+	if is_player:
+		if speed > 0:
+			_lose_speed(1)
+			return
+		player_hp = maxi(0, player_hp - Config.EDGE_DAMAGE)
+		player_hit.emit(Config.EDGE_DAMAGE, "edge", 0)
+		logged.emit("Sei in fondo e non puoi arretrare: subisci %d danni." % Config.EDGE_DAMAGE)
+	else:
+		if enemy_speed > 0:
+			_enemy_back(1)
+			return
+		enemy_hp = maxi(0, enemy_hp - Config.EDGE_DAMAGE)
+		enemy_hit.emit(Config.EDGE_DAMAGE, 0)
+		noted.emit("Seminato!", "enemy")
+		logged.emit("%s è in fondo e non può arretrare: subisce %d danni." % [enemy_name, Config.EDGE_DAMAGE])
+
+
+## Il nemico arretra, senza superare chi gli sta dietro sul suo binario.
+func _enemy_back(amount: int) -> void:
+	var lost := mini(enemy_speed, amount)
+	if same_lane() and speed < enemy_speed:
+		lost = mini(lost, enemy_speed - speed - 1)
+	enemy_speed -= maxi(0, lost)
+
+
+## Tamponamento: danno a chi sta davanti. Lo scudo lo assorbe.
+func _ram(by_player: bool) -> void:
+	if by_player:
+		var absorbed := mini(enemy_block, Config.RAM_DAMAGE)
+		enemy_block -= absorbed
+		enemy_hp = maxi(0, enemy_hp - (Config.RAM_DAMAGE - absorbed))
+		enemy_hit.emit(Config.RAM_DAMAGE - absorbed, absorbed)
+		noted.emit("Tamponato!", "enemy")
+		logged.emit("Tamponi %s: %d danni." % [enemy_name, Config.RAM_DAMAGE - absorbed])
+	else:
+		var absorbed := mini(player_block, Config.RAM_DAMAGE)
+		player_block -= absorbed
+		player_hp = maxi(0, player_hp - (Config.RAM_DAMAGE - absorbed))
+		player_hit.emit(Config.RAM_DAMAGE - absorbed, "ram", 0)
+		logged.emit("%s ti tampona: %d danni." % [enemy_name, Config.RAM_DAMAGE - absorbed])
+
+
 # --- Azioni del giocatore --------------------------------------------------
 
 func play_card(hand_index: int) -> bool:
@@ -252,6 +353,10 @@ func end_turn() -> void:
 		changed.emit()
 		return
 	_start_player_turn()
+	# L'accelerata di inizio turno può seminare il nemico.
+	if enemy_hp <= 0 and not finished:
+		_finish(true)
+		changed.emit()
 
 
 # --- Interni ---------------------------------------------------------------
@@ -274,7 +379,7 @@ func _start_player_turn() -> void:
 	summon_activated = false
 	energy = Config.ENERGY_PER_TURN
 	if turn > 1 and use_speed:
-		speed += Config.SPEED_PER_TURN
+		_advance(true, Config.SPEED_PER_TURN)
 	_pick_intent_target()
 	var segment := current_segment()
 	var limit: int = segment["limit"]
@@ -308,7 +413,7 @@ func _apply_effects(effects: Array) -> void:
 			"speed":
 				if use_speed:
 					if amount >= 0:
-						speed += amount
+						_advance(true, amount)
 					else:
 						_lose_speed(-amount)
 			"draw":
@@ -333,7 +438,10 @@ func _apply_effects(effects: Array) -> void:
 						noted.emit("Bruciatura %d" % enemy_burn, "enemy")
 			"enemy_speed":
 				if use_speed:
-					enemy_speed = maxi(0, enemy_speed + amount)
+					if amount >= 0:
+						_advance(false, amount)
+					else:
+						_enemy_back(-amount)
 			"enemy_block_damage":
 				enemy_block = maxi(0, enemy_block - amount)
 		if enemy_hp <= 0:
@@ -347,10 +455,10 @@ func _end_action(owner: String) -> void:
 		return
 	if use_speed:
 		# Stesse regole del giocatore: 1 velocità ogni N punti di vita persi.
-		enemy_speed -= mini(enemy_speed, ceili(float(_action_enemy_lost) / Config.SPEED_LOSS_DAMAGE_STEP))
+		_enemy_back(ceili(float(_action_enemy_lost) / Config.SPEED_LOSS_DAMAGE_STEP))
 		# Oggetto del TurboDiesel69.
 		if vehicle == "turbodiesel69" and owner == vehicle:
-			speed += Config.TURBO_SPEED_GAIN
+			_advance(true, Config.TURBO_SPEED_GAIN)
 			noted.emit("+%d velocità" % Config.TURBO_SPEED_GAIN, "player")
 	_action_enemy_lost = 0
 
@@ -373,6 +481,9 @@ func _on_consumed() -> void:
 ## Perdita di velocità del giocatore, per qualunque motivo. Restituisce quanta.
 func _lose_speed(amount: int) -> int:
 	var lost := mini(speed, amount)
+	# Sullo stesso binario non si arretra oltre chi sta dietro.
+	if same_lane() and enemy_speed < speed:
+		lost = mini(lost, speed - enemy_speed - 1)
 	if lost <= 0:
 		return 0
 	speed -= lost
@@ -446,7 +557,7 @@ func _enemy_turn() -> void:
 			return
 	enemy_block = 0
 	if use_speed and turn > 1:
-		enemy_speed += Config.SPEED_PER_TURN
+		_advance(false, Config.SPEED_PER_TURN)
 	var intent := current_intent()
 	enemy_acted.emit(intent)
 	match intent["type"]:
@@ -455,6 +566,18 @@ func _enemy_turn() -> void:
 		"block":
 			enemy_block += int(intent["amount"])
 			logged.emit("%s si difende: %d blocco." % [enemy_name, intent["amount"]])
+		"speed":
+			if use_speed:
+				logged.emit("%s accelera." % enemy_name)
+				_advance(false, int(intent["amount"]))
+		"switch":
+			# Viene sul tuo binario, o se ne va se c'è già. Non può mettersi
+			# nella casella in cui sei tu.
+			var target := player_lane if enemy_lane != player_lane else (enemy_lane + 1) % Config.LANES
+			if use_speed and not (target == player_lane and enemy_speed == speed):
+				enemy_lane = target
+				logged.emit("%s cambia binario." % enemy_name)
+				noted.emit("Cambia binario", "enemy")
 	# Anche il nemico si fa male sopra il limite del tratto.
 	var derail := enemy_overspeed_damage()
 	if derail > 0 and player_hp > 0:

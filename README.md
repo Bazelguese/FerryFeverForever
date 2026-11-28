@@ -59,7 +59,12 @@ trivella e mostro:
 - *Oggetti*: barili, casse, ossa, macerie, lastre, cristalli, colonne,
   lanterne, scatole, cilindri, luci e aloni.
 - *Attori*: dove stanno giocatore, nemico e mezzo fermo.
-- *Camera*: rotazione, inclinazione, distanza e centro dell'inquadratura.
+- *Camera*: un elenco di inquadrature, ciascuna con rotazione, inclinazione,
+  distanza, centro, quanto resta ferma e quanto impiega a raggiungere la
+  successiva (zero: stacco netto). Durante lo scontro la telecamera le
+  percorre in tondo, avanti e indietro, oppure resta sulla prima. PROVA IL
+  GIRO lo fa vedere in officina, con un cursore per scorrere il tempo;
+  CORNICE mostra gli ingombri dell'interfaccia dello scontro.
 - *Luce*: forza del sole, colore del fondo, arredo di base sì o no.
 
 Ogni scenografia si assegna ai tipi di nodo della mappa (binari, a piedi,
@@ -74,12 +79,18 @@ Comandi nella scena:
 |---|---|---|
 | Tasto sinistro | sceglie un pezzo e lo trascina | sceglie un oggetto o un attore e lo trascina a terra |
 | Maiusc + trascina | — | alza e abbassa l'oggetto |
-| Tasto destro | gira la vista | gira l'oggetto scelto |
-| Rotella | zoom (con Maiusc: scala il pezzo) | scala l'oggetto scelto |
+| Tasto destro | gira la vista | gira l'oggetto scelto; senza oggetto scelto, o nella scheda Camera, gira e inclina l'inquadratura |
+| Tasto centrale | sposta il punto guardato | sposta il centro dell'inquadratura |
+| Rotella | zoom (con Maiusc: scala il pezzo) | scala l'oggetto scelto; senza oggetto scelto, o nella scheda Camera, avvicina e allontana |
+| Ctrl+Z, Ctrl+Y | annulla e ripete | lo stesso |
 | Tab | toglie e rimette il pannello | lo stesso: la scena si vede come nello scontro |
 | Canc | elimina il pezzo aggiunto | elimina l'oggetto |
 
 Sui cursori, il tasto destro riporta al valore di partenza.
+
+Annulla e ripeti valgono per tutto ciò che si modifica nei due banchi; un
+trascinamento intero è un passo solo. Non tornano indietro le azioni sui
+file: nuova scenografia, copia, elimina, rinomina.
 
 Tutto finisce in file di testo nella cartella `dati/`, da tenere nel progetto
 insieme al resto:
@@ -95,6 +106,10 @@ Limiti da sapere:
   sbagliato e vanno rifatti. Scala, colori e pose non ne risentono.
 - Sui binari gli oggetti scorrono col terreno e si ripetono ogni 24 metri;
   le luci invece restano ferme rispetto all'inquadratura.
+- La cornice degli ingombri ricalca a mano le misure dell'interfaccia dello
+  scontro: se quella cambia, la cornice va aggiornata in `scripts/workshop.gd`.
+- Un nodo senza scenografia assegnata usa la scena di partenza, con la
+  telecamera ferma.
 - Una scenografia non cambia nemico, intenzioni, tratti o numeri: quelli
   restano in `scripts/config.gd`.
 - In un gioco esportato i file `.json` vanno aggiunti a mano tra le risorse

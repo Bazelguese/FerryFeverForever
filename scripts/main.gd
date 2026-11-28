@@ -68,6 +68,7 @@ var summon_layer: Control
 var object_layer: Control
 var hand_layer: Control
 var fx_layer: Control
+var lane_button: PlateButton
 var end_turn_button: PlateButton
 var pile_buttons: Array[PlateButton] = []
 var pile_view: PileView
@@ -142,6 +143,13 @@ func _build() -> void:
 	end_turn_button.sound = "end_turn"
 	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
 	add_child(end_turn_button)
+	# Cambiare binario: per ora un pulsante, per provare l'idea dei binari.
+	lane_button = LineButton.create("CAMBIA BINARIO", UI.SMALL)
+	lane_button.position = Vector2(HudView.ROUTE.position.x, HudView.ROUTE.end.y + 2.0)
+	lane_button.size = Vector2(HudView.ROUTE.size.x, 13)
+	lane_button.sound = "switch"
+	lane_button.pressed.connect(func() -> void: combat.switch_lane())
+	add_child(lane_button)
 	_build_piles()
 
 	fx_layer = Control.new()
@@ -251,6 +259,21 @@ func _on_team_confirmed(character_id: String, vehicle_id: String, scenario_name:
 	_new_combat()
 
 
+## Mucchi e fine turno entrano dal basso a inizio scontro ed escono alla fine,
+## insieme al resto dell'interfaccia.
+func _slide_board(enter: bool) -> void:
+	var controls: Array[Control] = [end_turn_button]
+	controls.append_array(pile_buttons)
+	for control in controls:
+		var home: Vector2 = control.get_meta("home", control.position)
+		control.set_meta("home", home)
+		if enter:
+			control.position = home + Vector2(0, 60)
+			Motion.fly(control, home, 0.45)
+		else:
+			Motion.fly(control, home + Vector2(0, 60), 0.35, 0.7, false)
+
+
 func _switch_scenario() -> void:
 	scenario = "foot" if scenario == "rail" else "rail"
 	_new_combat()
@@ -258,6 +281,7 @@ func _switch_scenario() -> void:
 
 func _new_combat() -> void:
 	overlay.visible = false
+	_slide_board(true)
 	combat = Combat.new()
 	combat.rng.randomize()
 	if OS.has_environment("FFF_SEED"):
@@ -277,17 +301,8 @@ func _new_combat() -> void:
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
 	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
-	# La telecamera si sposta fra le inquadrature delle scenografie fatte per
-	# questo tipo di scontro, partendo da quella in uso.
-	var cameras: Array = []
-	if set_data.has("camera"):
-		cameras.append(set_data["camera"])
-	for name in WorkshopData.set_names():
-		var other := WorkshopData.load_set(name)
-		if name != scene_set and str(other.get("base", "")) == scenario and other.has("camera"):
-			cameras.append(other["camera"])
-	stage.tour = cameras
-	stage._tour_time = 0.0
+	# La telecamera si sposta fra le inquadrature della scenografia in uso.
+	stage.restart_tour()
 	Sound.ambience(scenario)
 	Sound.play("fight")
 	combat.start(0, scenario, character, vehicle, start_hp)
@@ -323,13 +338,17 @@ func _process(delta: float) -> void:
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
 func cart_anchor() -> Vector2:
-	return stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
+	var point := stage.screen_position(stage.player_anchor()).round() + SCENE_SHIFT
+	# In corsa a sinistra c'è il percorso: la barra della vita gli sta accanto.
+	if scenario == "rail":
+		point.x = maxf(point.x, HudView.ROUTE.end.x + HudView.BAR_W / 2.0 + 6.0)
+	return point
 
 
 func enemy_anchor() -> Vector2:
 	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
 	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 64.0))
+	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 40.0))
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -340,6 +359,8 @@ func _refresh() -> void:
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished
+	lane_button.visible = combat.use_speed
+	lane_button.disabled = not combat.can_switch_lane()
 	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in pile_buttons.size():
 		pile_buttons[i].text = str(sizes[i])
@@ -369,7 +390,7 @@ func _rebuild_summons() -> void:
 			button.fill_color = UI.CORAL
 			button.muted = false
 			button.disabled = false
-		button.position = Vector2(6, hud.summons_top() + 10.0 + i * 13)
+		button.position = Vector2(hud.summons_left(), hud.summons_top() + 10.0 + i * 13)
 		button.size = Vector2(80, 12)
 		var lines: Array[String] = ["Ogni turno:"]
 		lines.append_array(CardDB.effect_lines(summon["effects"]))
@@ -401,7 +422,8 @@ func _rebuild_objects() -> void:
 		var button: PlateButton = LineButton.create("", UI.SMALL)
 		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
 		button.sound = ""
-		button.position = Vector2(4 + i * 19, 21)
+		# In alto a destra; sotto i pulsanti di prova, quando ci sono.
+		button.position = Vector2(UI.SCREEN.x - 23.0 - i * 19, 4.0 if embedded else 19.0)
 		button.size = Vector2(17, 14)
 		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
@@ -465,6 +487,9 @@ func _on_card_hover(view: Control, inside: bool) -> void:
 ## La mano sta a ventaglio in fondo allo schermo: di ogni carta si vedono
 ## costo, illustrazione e nome; il resto esce quando la si alza.
 func _rebuild_hand(deal: bool) -> void:
+	if combat.finished:
+		# A scontro finito la mano non si ricostruisce: la fa uscire _on_ended.
+		return
 	var wait := 0.0
 	for view in card_views:
 		if deal and is_instance_valid(view):
@@ -494,7 +519,7 @@ func _rebuild_hand(deal: bool) -> void:
 		if deal:
 			# Ogni carta arriva dal mazzo, una dopo l'altra.
 			view.position = DECK_POS
-			view.rotation = view.rest_rotation if Motion.stepped else -0.9
+			view.rotation = -0.9
 			view.moving = true
 			var delay := wait + i * 0.07
 			Sound.play("deal", 1.0, delay)
@@ -517,8 +542,7 @@ func _send_to_pile(view: CardView, pile: int, delay: float) -> void:
 	var target := button.position + button.size / 2.0 - CardView.SIZE / 2.0 + Vector2(0, 30)
 	view.rotation = 0.0
 	view.pivot_offset = CardView.SIZE / 2.0
-	if not Motion.stepped:
-		view.create_tween().tween_property(view, "scale", Vector2(0.45, 0.45), 0.22).set_delay(delay)
+	view.create_tween().tween_property(view, "scale", Vector2(0.45, 0.45), 0.22).set_delay(delay)
 	Motion.fly(view, target, 0.22, delay, false).tween_callback(func() -> void:
 		_bump(button)
 		view.queue_free())
@@ -553,8 +577,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		view.z_index = 0
 		Motion.turn(view, 0.0, 0.2)
 		Motion.fly(view, Vector2(204, 62), 0.22)
-		if not Motion.stepped:
-			view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
+		view.create_tween().tween_property(view, "scale", Vector2(1.15, 1.15), 0.12).set_delay(0.22)
 		Motion.vanish(view, 0.22, 0.34)
 	info.visible = false
 	Sound.play("card_play")
@@ -563,7 +586,7 @@ func _on_card_played(id: String, hand_index: int) -> void:
 		_float_text(Vector2(240, 150), "Consumata", UI.CORAL, false)
 		Sound.play("consume", 1.0, 0.12)
 	if face.has("summon"):
-		_float_text(Vector2(46, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
+		_float_text(Vector2(hud.summons_left() + 40.0, hud.summons_top()), "Evocato" if scenario == "foot" else "Montato", UI.AMBER, false)
 		Sound.play("summon", 1.0, 0.08)
 	for effect: Dictionary in face["effects"]:
 		match effect["type"]:
@@ -581,6 +604,8 @@ func _on_card_played(id: String, hand_index: int) -> void:
 
 
 func _on_enemy_hit(amount: int, absorbed: int) -> void:
+	if hud.enemy_block_seen > 0 and combat.enemy_block == 0:
+		hud.break_shield(false)
 	stage.play_enemy_hit()
 	hud.enemy_shake = 1.0
 	stage.shake = maxf(stage.shake, 0.5)
@@ -596,23 +621,40 @@ func _on_enemy_hit(amount: int, absorbed: int) -> void:
 
 
 func _on_enemy_acted(intent: Dictionary) -> void:
-	if intent["type"] == "attack":
-		stage.play_lunge()
-		Sound.play("lunge_rail" if scenario == "rail" else "lunge_foot")
-	else:
-		_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
-		Sound.play("enemy_shield")
+	match intent["type"]:
+		"attack":
+			stage.play_lunge()
+			Sound.play("lunge_rail" if scenario == "rail" else "lunge_foot")
+		"block":
+			_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
+			Sound.play("enemy_shield")
+		"speed":
+			# Il nemico accelera: lo stesso suono del giocatore, più grave.
+			Sound.play("speed_up", 0.75)
+		"switch":
+			Sound.play("switch", 0.7)
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
+	if kind == "attack" and hud.player_block_seen > 0 and combat.player_block == 0:
+		hud.break_shield(true)
 	var where := cart_anchor() + Vector2(0, 18)
 	if lost_hp > 0:
 		stage.play_player_hit()
 		hud.hit_flash = 1.0
 		stage.shake = maxf(stage.shake, 1.0 if kind == "attack" else 0.7)
-		var label := "-%d" % lost_hp if kind == "attack" else "-%d troppo veloce!" % lost_hp
+		var label := "-%d" % lost_hp
+		match kind:
+			"overspeed":
+				label += " troppo veloce!"
+			"edge":
+				label += " seminato!"
+			"ram":
+				label += " tamponato!"
 		_float_text(where, label, Color(1.0, 0.35, 0.25), kind == "attack")
-		Sound.play("hurt" if kind == "attack" else "overspeed")
+		# Un colpo, un tamponamento o l'ultima casella fanno male allo stesso
+		# modo; la troppa velocità ha il suo allarme.
+		Sound.play("overspeed" if kind == "overspeed" else "hurt")
 	elif kind == "attack":
 		_float_text(where, "BLOCCATO", Color(0.45, 0.8, 1.0), false)
 		Sound.play("clang")
@@ -642,13 +684,25 @@ func _on_ended(victory: bool) -> void:
 	# Prima lo schianto, poi il motivetto, quando compare la scritta.
 	Sound.play("explode" if victory else "crash")
 	Sound.play("victory" if victory else "defeat", 1.0, 1.0)
+	# L'interfaccia esce di scena: la mano cade, i pannelli rientrano nei bordi.
+	hud.leave(0.7)
+	_slide_board(false)
+	for i in card_views.size():
+		var view := card_views[i]
+		if is_instance_valid(view):
+			view.set_meta("leaving", true)
+			view.moving = true
+			view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			view.reparent(fx_layer)
+			Motion.fly(view, view.position + Vector2(0, 130), 0.3, 0.7 + i * 0.04, false).tween_callback(view.queue_free)
+	card_views.clear()
 	if embedded:
 		for child in overlay.get_children():
 			if child is PlateButton:
 				child.visible = false
 		get_tree().create_timer(2.6).timeout.connect(func() -> void:
 			combat_finished.emit(victory, combat.player_hp))
-	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.0)
+	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.3)
 
 
 func _on_logged(_text: String) -> void:
