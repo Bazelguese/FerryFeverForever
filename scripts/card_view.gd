@@ -9,6 +9,7 @@ const CardDB := preload("res://scripts/card_db.gd")
 const Roster := preload("res://scripts/roster.gd")
 const UI := preload("res://scripts/ui.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Sound := preload("res://scripts/sound.gd")
 
 signal chosen(view: Control)
 ## Il puntatore entra o esce: chi mostra la carta può aprire il riquadro con
@@ -119,6 +120,8 @@ func _on_hover(value: bool) -> void:
 		return
 	hovered = value
 	z_index = 10 if value else 0
+	if value:
+		Sound.play("card_hover")
 	settle()
 	queue_redraw()
 	hover_changed.emit(self, value)
@@ -130,6 +133,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			if not playable:
+				Sound.play("denied")
 				if not moving:
 					# Scossa: questa carta ora non si può giocare.
 					var tween := create_tween()
@@ -138,6 +142,7 @@ func _gui_input(event: InputEvent) -> void:
 					tween.tween_property(self, "position:x", position.x, 0.04)
 			elif in_hand and not moving:
 				dragging = true
+				Sound.play("card_grab")
 				if _motion:
 					_motion.kill()
 				rotation = 0.0
@@ -153,6 +158,7 @@ func _gui_input(event: InputEvent) -> void:
 			if moved < 4.0 or over_play_line():
 				chosen.emit(self)
 			else:
+				Sound.play("card_back")
 				hovered = get_global_rect().has_point(get_global_mouse_position())
 				z_index = 10 if hovered else 0
 				settle(0.18)

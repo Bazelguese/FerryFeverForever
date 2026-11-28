@@ -74,6 +74,12 @@ const ENEMY_INTENTS := [
 	{"type": "attack", "amount": 14, "hits": 1},
 ]
 
+# --- Suono -----------------------------------------------------------------
+## Volumi generali, da 0 (muto) a 1. Le ricette dei suoni stanno in
+## sound_bank.gd.
+const SOUND_VOLUME := 0.6
+const AMBIENCE_VOLUME := 0.45
+
 # --- Scenari ---------------------------------------------------------------
 ## "rail": scontro in corsa sui binari, con la velocità.
 ## "foot": scontro a piedi contro un mostro, senza velocità.

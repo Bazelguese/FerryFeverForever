@@ -141,6 +141,29 @@ stessa griglia: un pixel ha la stessa misura ovunque.
 
 Aspetto di personaggi e ambienti: proposte, non decisioni.
 
+## Il suono
+
+Effetti e sottofondi d'ambiente sono in stile 8 bit e non usano file audio:
+all'avvio ogni suono viene costruito da una ricetta, con le voci delle console
+degli anni '80 (onda quadra, onda triangolare, rumore).
+
+- **Effetti**: pulsanti, carte (pescate, prese, giocate, consumate, scartate),
+  colpi dati e subiti, scudo, velocità che sale e che scende, stati, evocazioni,
+  inizio e fine turno, vittoria e sconfitta, viaggio del carrello sulla mappa.
+- **Sottofondi**: la discarica nel menu, il pianeta sulla mappa, la sala in
+  rovina a piedi. In corsa il motore sale di tono con la velocità e i giunti del
+  binario battono col terreno che scorre.
+- L'officina è muta; lo scontro di prova avviato da lì si sente.
+- Niente musica, per ora.
+
+Le ricette stanno in `scripts/sound_bank.gd` e sono una prima proposta, da
+ascoltare e correggere. I due volumi generali stanno in `scripts/config.gd`.
+Per ascoltare i suoni uno per uno fuori dal gioco:
+
+    FFF_WAV=/una/cartella godot --headless --path . --script res://tests/test_sound.gd
+
+Video con l'audio: `anteprima/suoni.mp4`
+
 ## Come si apre
 
 1. Scarica Godot 4.7 (versione standard, non .NET) da https://godotengine.org/download
@@ -177,11 +200,16 @@ Aspetto di personaggi e ambienti: proposte, non decisioni.
 | `shaders/` | Ombre a fasce, aloni, contorno da pixel art |
 | `fonts/` | Micro 5, Jersey 15 e Departure Mono (licenze OFL, incluse) |
 | `scripts/hud_view.gd` | Binario in arrivo, vita, intenzione, tachimetro, energia |
+| `scripts/sound.gd` | Riproduce effetti e sottofondi; si chiama da qualunque punto (`Sound.play("hit")`) |
+| `scripts/sound_bank.gd` | Le ricette di tutti i suoni e gli ambienti |
+| `scripts/synth.gd` | Il sintetizzatore a 8 bit che trasforma una ricetta in un suono |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
+| `tests/test_sound.gd` | Prove automatiche dei suoni |
 
 Prove da riga di comando:
 
     godot --headless --path . --script res://tests/test_combat.gd
+    godot --headless --path . --script res://tests/test_sound.gd
 
 ## Regole implementate
 
@@ -222,5 +250,6 @@ provvisorio e serve solo a far girare il prototipo:
 - la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
 - "a tutti i nemici": per ora il nemico è uno solo;
 - creature e pezzi sono targhe a schermo, non hanno ancora un modello;
+- tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
   nomi e dagli stili di gioco.
