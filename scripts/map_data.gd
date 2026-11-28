@@ -17,7 +17,7 @@ const TYPES := {
 		"..xxxxx..", ".xx...xx.", ".......x.", "......xx.", "....xxx..", "....x....", ".........", "....x....", "....x...."]},
 	"rest": {"name": "Sosta", "color": Color("ffb347"), "icon": [
 		"....x....", "...xxx...", "..xxxxx..", "..xxoxx..", ".xxoooxx.", ".xxoooxx.", "..xxxxx..", ".........", "ooooooooo"]},
-	"boss": {"name": "Il fondo dello strato", "color": Color("e2533a"), "icon": [
+	"boss": {"name": "Fondo dello strato", "color": Color("e2533a"), "icon": [
 		"...xxx...", ".xxxxxxx.", "xxx...xxx", "xx.ooo.xx", "xx.ooo.xx", "xx.ooo.xx", "xxx...xxx", ".xxxxxxx.", "...xxx..."]},
 }
 

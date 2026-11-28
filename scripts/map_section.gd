@@ -1,20 +1,20 @@
 extends Control
 ## Proposta A: spaccato del pianeta. La superficie in alto, gli strati uno
 ## sotto l'altro, i binari che scendono verso il fondo. Disegnata a bassa
-## risoluzione (427x240) e ingrandita, come le scene di scontro.
+## griglia del gioco, 480x270.
 
 const MapData := preload("res://scripts/map_data.gd")
 const UI := preload("res://scripts/ui.gd")
 
-const W := 427
-const H := 240
-const SURFACE := 27
+const W := 480
+const H := 270
+const SURFACE := 30
 ## Confini degli strati (y) e loro colori.
 const BANDS := [
-	{"top": 27, "color": Color("5a3626"), "dark": Color("43261c"), "light": Color("74482f")},
-	{"top": 88, "color": Color("46305a"), "dark": Color("332244"), "light": Color("5a3f70")},
-	{"top": 142, "color": Color("2c2950"), "dark": Color("1f1c3c"), "light": Color("3d3a68")},
-	{"top": 196, "color": Color("131735"), "dark": Color("0b0e2a"), "light": Color("1d2450")},
+	{"top": 30, "color": Color("5a3626"), "dark": Color("43261c"), "light": Color("74482f")},
+	{"top": 99, "color": Color("46305a"), "dark": Color("332244"), "light": Color("5a3f70")},
+	{"top": 160, "color": Color("2c2950"), "dark": Color("1f1c3c"), "light": Color("3d3a68")},
+	{"top": 220, "color": Color("131735"), "dark": Color("0b0e2a"), "light": Color("1d2450")},
 ]
 
 var data: MapData
@@ -38,7 +38,17 @@ func _process(delta: float) -> void:
 
 func node_pos(id: int) -> Vector2:
 	var node: Dictionary = data.nodes[id]
-	return Vector2(roundf(64.0 + float(node["x"]) * 262.0), roundf(38.0 + float(node["row"]) * 26.6))
+	return Vector2(roundf(70.0 + float(node["x"]) * 296.0), roundf(43.0 + float(node["row"]) * 29.7))
+
+
+## Il disegno è nato su una griglia 427x240: queste due funzioni portano le
+## sue coordinate su quella attuale.
+func X(v: float) -> float:
+	return roundf(v * 480.0 / 427.0)
+
+
+func Y(v: float) -> float:
+	return roundf(v * 270.0 / 240.0)
 
 
 func _h(a: int, b: int) -> float:
@@ -60,21 +70,23 @@ func _draw_surface() -> void:
 		var t := float(y) / SURFACE
 		draw_rect(Rect2(0, y, W, 1), Color("2a1830").lerp(Color("c9622e"), t * t))
 	# Sole basso dietro la polvere.
-	draw_circle(Vector2(330, 22), 13, Color("ffb347"))
-	draw_circle(Vector2(330, 22), 9, Color("ffd98a"))
+	draw_circle(Vector2(360, 24), 14, Color("ffb347"))
+	draw_circle(Vector2(360, 24), 10, Color("ffd98a"))
 	# Profilo della città: capannoni, ciminiere, castelletti dei pozzi.
 	var ink := Color("1a1024")
 	for b: Array in [[18, 12, 10], [32, 20, 7], [58, 9, 13], [96, 16, 8], [118, 8, 16], [150, 22, 6], [232, 18, 9],
 			[256, 10, 14], [286, 24, 7], [352, 12, 11], [370, 20, 8], [398, 14, 12]]:
-		draw_rect(Rect2(b[0], SURFACE - b[2], b[1], b[2]), ink)
+		var bx := X(b[0])
+		draw_rect(Rect2(bx, SURFACE - b[2], b[1], b[2]), ink)
 		if b[2] > 8:
-			draw_rect(Rect2(b[0] + 2, SURFACE - b[2] + 3, 1, 1), Color("ffd070"))
-			draw_rect(Rect2(b[0] + b[1] - 4, SURFACE - b[2] + 5, 1, 1), Color("ffd070"))
+			draw_rect(Rect2(bx + 2, SURFACE - b[2] + 3, 1, 1), Color("ffd070"))
+			draw_rect(Rect2(bx + b[1] - 4, SURFACE - b[2] + 5, 1, 1), Color("ffd070"))
 	for c: Array in [[70, 19], [130, 22], [268, 20]]:
-		draw_rect(Rect2(c[0], SURFACE - c[1], 3, c[1]), ink)
+		var cx := X(c[0])
+		draw_rect(Rect2(cx, SURFACE - c[1], 3, c[1]), ink)
 		for p in 3:
 			var drift := fmod(time * 3.0 + p * 4.0, 12.0)
-			draw_rect(Rect2(c[0] + 1 + drift * 0.6, SURFACE - c[1] - 2 - drift, 2 + p % 2, 2), Color(0.25, 0.18, 0.25, 0.8 - drift / 16.0))
+			draw_rect(Rect2(cx + 1 + floorf(drift * 0.6), SURFACE - c[1] - 2 - floorf(drift), 2 + p % 2, 2), Color(0.25, 0.18, 0.25, 0.8 - drift / 16.0))
 	# Castelletto sopra il pozzo d'ingresso.
 	var shaft := node_pos(0).x
 	draw_line(Vector2(shaft - 9, SURFACE), Vector2(shaft - 2, SURFACE - 19), ink, 2)
@@ -101,47 +113,56 @@ func _draw_strata() -> void:
 				band["dark"] if s % 3 != 0 else band["light"])
 
 	# Strato 1: miniere recenti. Armature di legno, tubi, lanterne.
-	for x: int in [36, 64, 150, 196, 300, 344, 392]:
-		var y := 40 + int(_h(x, 1) * 34.0)
+	for design_x: int in [36, 64, 150, 196, 300, 344, 392]:
+		var x := int(X(design_x))
+		var y := 46 + int(_h(design_x, 1) * 38.0)
 		draw_rect(Rect2(x, y, 1, 9), Color("8c5524"))
 		draw_rect(Rect2(x + 9, y, 1, 9), Color("8c5524"))
 		draw_rect(Rect2(x - 1, y, 12, 1), Color("a66a30"))
 		draw_rect(Rect2(x + 5, y + 2, 1, 1), Color("ffd070") if fmod(time * 2.0 + x, 3.0) > 0.4 else Color("8a5a20"))
-	draw_rect(Rect2(0, 60, 58, 1), Color("f2b01e").darkened(0.35))
-	draw_rect(Rect2(372, 74, 55, 1), Color("f2b01e").darkened(0.35))
+	draw_rect(Rect2(0, 68, 64, 1), Color("f2b01e").darkened(0.35))
+	draw_rect(Rect2(418, 84, 62, 1), Color("f2b01e").darkened(0.35))
 
 	# Strato 2: una città sepolta, con qualche finestra ancora accesa.
 	for b: Array in [[22, 100, 14, 30], [40, 110, 9, 22], [196, 96, 18, 36], [222, 108, 10, 24], [330, 98, 16, 34],
 			[352, 112, 12, 20], [396, 102, 13, 30], [118, 112, 12, 20]]:
-		draw_rect(Rect2(b[0], b[1], b[2], b[3]), Color("2a1c3a"))
-		draw_rect(Rect2(b[0], b[1], b[2], 1), Color("5a3f70"))
-		for wy in range(int(b[1]) + 3, int(b[1]) + int(b[3]) - 2, 5):
-			for wx in range(int(b[0]) + 2, int(b[0]) + int(b[2]) - 2, 4):
+		var bx := int(X(b[0]))
+		var by := int(Y(b[1]))
+		draw_rect(Rect2(bx, by, b[2], b[3]), Color("2a1c3a"))
+		draw_rect(Rect2(bx, by, b[2], 1), Color("5a3f70"))
+		for wy in range(by + 3, by + int(b[3]) - 2, 5):
+			for wx in range(bx + 2, bx + int(b[2]) - 2, 4):
 				if _h(wx, wy) > 0.45:
 					draw_rect(Rect2(wx, wy, 2, 2), Color("35e0b0") if _h(wy, wx) > 0.6 else Color("1b1430"))
 
 	# Strato 3: colonnati e le costole di qualcosa di enorme.
-	for x: int in [30, 46, 62, 178, 194, 210, 372, 388, 404]:
-		draw_rect(Rect2(x, 154, 4, 34), Color("4a4878"))
-		draw_rect(Rect2(x - 1, 152, 6, 2), Color("5d5b90"))
-		draw_rect(Rect2(x - 1, 188, 6, 2), Color("5d5b90"))
-	draw_rect(Rect2(26, 148, 44, 3), Color("5d5b90"))
-	draw_rect(Rect2(174, 148, 44, 3), Color("5d5b90"))
-	draw_rect(Rect2(368, 148, 44, 3), Color("5d5b90"))
+	for group_x: int in [32, 200, 416]:
+		for i in 3:
+			var x := group_x + i * 18
+			draw_rect(Rect2(x, 174, 4, 38), Color("4a4878"))
+			draw_rect(Rect2(x - 1, 172, 6, 2), Color("5d5b90"))
+			draw_rect(Rect2(x - 1, 212, 6, 2), Color("5d5b90"))
+		draw_rect(Rect2(group_x - 4, 168, 48, 3), Color("5d5b90"))
+	# Costole: archi disegnati un pixel alla volta, senza sfumature.
 	for r in 5:
-		draw_arc(Vector2(292 + r * 9, 198), 30 - r, PI * 1.05, PI * 1.75, 12, Color("d9cfae"), 2.0)
+		var center := Vector2(326 + r * 10, 224)
+		var radius := 33.0 - r
+		for step in 26:
+			var a := PI * 1.06 + (PI * 0.68) * step / 25.0
+			var p := (center + Vector2.from_angle(a) * radius).round()
+			draw_rect(Rect2(p, Vector2(2, 2)), Color("d9cfae"))
 
 	# Strato 4: il fondo. Le vene salgono da un occhio che guarda in su.
-	var core := Vector2(node_pos(data.nodes.size() - 1).x, 252)
+	var core := Vector2(node_pos(data.nodes.size() - 1).x, 284)
 	var pulse := 0.6 + 0.4 * sin(time * 2.0)
-	for r: float in [70.0, 54.0, 40.0]:
+	for r: float in [78.0, 60.0, 44.0]:
 		draw_circle(core, r, Color(0.21, 0.88, 0.69, 0.07 * pulse))
 	for v in 9:
 		var angle := -PI * 0.5 + (v - 4) * 0.34
 		var from := core
 		for seg in 5:
 			var bend := (_h(v, seg) - 0.5) * 0.5
-			var to := from + Vector2.from_angle(angle + bend) * (13.0 + _h(seg, v) * 8.0)
+			var to := (from + Vector2.from_angle(angle + bend) * (15.0 + _h(seg, v) * 9.0)).round()
 			draw_line(from, to, Color(0.21, 0.88, 0.69, (0.9 - seg * 0.16) * pulse), 1.0)
 			from = to
 
