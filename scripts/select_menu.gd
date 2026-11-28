@@ -290,7 +290,7 @@ func _draw_deck() -> void:
 	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 22.0, 380, 9),
 		"12 CARTE: 6 DEL PERSONAGGIO E 6 DEL MEZZO. SCURE IN CORSA, CHIARE A PIEDI.", UI.SMALL, UI.BONE, HORIZONTAL_ALIGNMENT_LEFT)
 	UI.text(_deck_layer, small, Rect2(DECK_PANEL.position.x + 8.0, DECK_PANEL.end.y - 13.0, 380, 9),
-		"PASSA SOPRA UNA CARTA PER LEGGERE ENTRAMBE LE FACCE. COSTI E NUMERI SONO SEGNAPOSTO.", UI.SMALL, UI.DIM,
+		"I PULSANTI IN ALTO CAMBIANO LA FACCIA MOSTRATA. COSTI E NUMERI SONO SEGNAPOSTO.", UI.SMALL, UI.DIM,
 		HORIZONTAL_ALIGNMENT_LEFT)
 
 
@@ -328,11 +328,8 @@ func _button(text: String, rect: Rect2, layer: Control) -> PlateButton:
 	return button
 
 
-func _on_card_hover(view: Control, inside: bool) -> void:
-	if inside:
-		_info.show_card(view.card_id, scenario, Rect2(view.rest_position, CardView.SIZE))
-	else:
-		_info.visible = false
+func _on_card_hover(_view: Control, _inside: bool) -> void:
+	pass
 
 
 func _toggle_deck(open: bool) -> void:

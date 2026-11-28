@@ -25,7 +25,7 @@ func _ready() -> void:
 	main = Main.new()
 	main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	main.embedded = args[0] not in ["mazzo", "menu"]
-	main.scenario = "rail" if args[0] in ["mazzo", "menu"] else args[0]
+	main.scenario = "rail" if args[0] in ["mazzo", "menu", "film"] else args[0]
 	main.character = args[1]
 	main.vehicle = args[2]
 	add_child(main)
@@ -43,7 +43,27 @@ func _process(_delta: float) -> void:
 			main.menu._toggle_deck(true)
 	if frames == 60 and args[0] == "mappa":
 		main._on_team_confirmed(args[1], args[2], "rail")
+	if args[0] == "film":
+		_film()
+		return
 	if frames == 200:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args[3])
 		get_tree().quit()
+
+
+## Gioca da solo qualche carta e passa il turno, per riprendere un filmato:
+##   godot --path . --write-movie film.avi --fixed-fps 30 res://proposte/scatto.tscn -- film junkiddo atsniffer42b
+func _film() -> void:
+	var views: Array = main.card_views
+	match frames:
+		70, 150, 330, 400:
+			if not views.is_empty():
+				views[mini(1, views.size() - 1)]._on_hover(true)
+		105, 185, 365, 435:
+			if not views.is_empty():
+				main._on_card_chosen(views[mini(1, views.size() - 1)])
+		240, 500:
+			main.combat.end_turn()
+		640:
+			get_tree().quit()
