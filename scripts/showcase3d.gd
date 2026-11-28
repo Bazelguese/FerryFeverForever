@@ -17,6 +17,10 @@ var unit_id := ""
 ## Altezza dell'immagine in pixel: la telecamera si sposta a pixel interi.
 var pixel_height := 140.0
 
+## Rotazione data dal giocatore trascinando il modello.
+var user_yaw := 0.0
+var _idle := 10.0
+
 var _turntable: Node3D
 var _model: Dictionary = {}
 var _drop := 0.0
@@ -108,6 +112,14 @@ func show_unit(id: String) -> void:
 		_model = ModelsAtc.character(k, _turntable, id)
 	k.make_unique(_model["root"])
 	_drop = 1.0
+	user_yaw = 0.0
+	_idle = 10.0
+
+
+## Il giocatore trascina: il modello gira con lui e smette di dondolare.
+func drag(amount: float) -> void:
+	user_yaw += amount
+	_idle = 0.0
 
 
 func _process(delta: float) -> void:
@@ -115,17 +127,28 @@ func _process(delta: float) -> void:
 	_drop = maxf(0.0, _drop - delta * 3.0)
 	if _turntable == null or _model.is_empty():
 		return
-	# Gira piano avanti e indietro: si vede da più lati senza dare le spalle.
-	_turntable.rotation.y = (-0.55 if _is_vehicle else -1.5) + sin(time * 0.6) * 0.35
+	# Gira piano avanti e indietro; se il giocatore lo trascina resta dove
+	# l'ha messo, e riprende a dondolare dopo un po'.
+	_idle += delta
+	var auto := smoothstep(2.0, 4.0, _idle)
+	_turntable.rotation.y = (-0.55 if _is_vehicle else -1.5) + user_yaw + sin(time * 0.6) * 0.35 * auto
 	var root: Node3D = _model["root"]
-	root.position.y = _drop * _drop * 1.2 + (0.0 if _is_vehicle else absf(sin(time * 2.2)) * 0.03)
+	root.position.y = _drop * _drop * 1.2
 	if _is_vehicle:
 		var body: Node3D = _model["body"]
 		body.position.y = sin(time * 11.0) * 0.008
 		for wheel: Node3D in _model["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -delta * 2.0)
+		ModelsAtc.animate_vehicle(_model, time, delta)
 	else:
-		_model["arm"].rotation.z = -0.5 + sin(time * 1.3) * 0.12
+		# Ogni tanto prova un colpo, così si vede come si muove.
+		var beat := fmod(time, 7.0)
+		var swing := 0.0
+		if beat > 5.0 and beat < 5.5:
+			swing = sin((beat - 5.0) / 0.5 * PI) * 1.9
+		elif beat >= 5.5 and beat < 5.8:
+			swing = -sin((beat - 5.5) / 0.3 * PI) * 0.5
+		ModelsAtc.pose(_model, swing, time)
 
 	var pitch := 0.42
 	var yaw := -0.3
