@@ -144,7 +144,16 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 | **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
 | **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Buff a te e agli alleati |
 
-Bruciatura, buff e debuff sono per ora indicazioni: vanno definiti più avanti. Mazzo di partenza, costi e valori numerici non sono ancora decisi.
+**Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
+
+| Junking | Copie | TurboDiesel69 | Copie |
+|---|---|---|---|
+| Rottamuccello | 2 | Sgasata nera / Rombo intimidatorio | 2 |
+| Rottamante | 2 | Schianto in derapata / Idraulica d'eccellenza | 2 |
+| Rottamefante | 1 | Accelerata appariscente / Clacson | 1 |
+| Rottamedraco | 1 | Inchiodata d'emergenza / Clacson | 1 |
+
+Bruciatura, buff e debuff sono per ora indicazioni: vanno definiti più avanti. Costi e valori numerici non sono ancora decisi.
 
 ---
 
@@ -217,7 +226,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 
 - Effetti di stato, tipi di carta, ruolo della posizione nello scontro.
 - Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
-- Mazzo di partenza della coppia Junking + TurboDiesel69.
+- Le coppie incrociate (Junkiddo + TurboDiesel69, Junking + ATSniffer42b): come si compone il loro mazzo di partenza.
 - Costi in energia e valori numerici delle carte delle due coppie.
 - Bruciatura, buff e debuff: cosa fanno.
 - Numero massimo di creature in campo e di pezzi montati.
