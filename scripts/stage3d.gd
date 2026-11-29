@@ -6,6 +6,7 @@ extends Node3D
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const Sound := preload("res://scripts/sound.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
 const Tweaks := preload("res://scripts/model_tweaks.gd")
@@ -617,6 +618,7 @@ func play_finisher() -> void:
 
 ## La trivella deragliata tocca terra: scossa, scintille e un lampo.
 func _drill_lands() -> void:
+	Sound.play("drill_derail")
 	shake = maxf(shake, 1.4)
 	_punch = maxf(_punch, 0.6)
 	_burst_enemy.amount = 34
@@ -625,6 +627,7 @@ func _drill_lands() -> void:
 
 ## Il mostro battuto tocca terra: scossa, polvere e un lampo dove cade.
 func _monster_lands() -> void:
+	Sound.play("monster_fall")
 	shake = maxf(shake, 1.3)
 	_punch = maxf(_punch, 0.6)
 	_burst_enemy.amount = 30
@@ -798,7 +801,7 @@ func _process_rail(delta: float) -> void:
 		_rear, _lunge, 0.0 if enemy_dead else _enemy_recoil, _death if enemy_dead else 0.0,
 		1.0 if _player_at.y >= _enemy_at.y else -1.0)
 	_enemy_shield.position = Vector3(_enemy_at.x, 1.5, _enemy_at.y + 1.4)
-	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
+	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, _drill["eye_glows"], _drill["eye_light"])
 
 
 func _process_foot(delta: float) -> void:

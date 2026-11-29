@@ -476,8 +476,53 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 		eyes.append(k.lathe(e, [Vector2(0.08, 0.0), Vector2(0.1, 0.06)], Vector3(-1.26, 2.14 - absf(z) * 0.3, z), Kit.CORAL, 0.0, Kit.X_AXIS, 8, 1.0))
 	k.box(e, Vector3(0.1, 0.3, 0.06), Vector3(-0.82, 1.82, 0.9), Kit.NAVY, 0.0, Vector3(-0.3, 0, 0))
 	k.box(e, Vector3(0.66, 0.08, 0.26), Vector3(-0.75, 2.1, 0.66), Kit.IRON, 0.4, Vector3(-0.3, 0, 0.1))
-	var eye_glow := k.glow(e, Vector3(-0.75, 1.8, 1.1), 2.0, Kit.CORAL, 0.35)
-	var eye_light := k.light(e, Vector3(-0.9, 1.8, 1.4), Kit.CORAL, 3.0, 3.5)
+	var eye_glows: Array = [k.glow(e, Vector3(-0.75, 1.8, 1.1), 2.0, Kit.CORAL, 0.35)]
+
+	# L'altro fianco, quello che si vede negli scontri: un secondo occhio, un
+	# volano col suo pignone, la scaletta e il finestrino della cabina, una
+	# lanterna, un tubo con la valvola, una targa di pericolo.
+	k.lathe(e, [Vector2(0.4, 0.0), Vector2(0.4, 0.12), Vector2(0.34, 0.18), Vector2(0.3, 0.12)], Vector3(-0.75, 1.72, -0.52), Kit.IRON, 0.4,
+		Vector3(-(PI / 2.0 - 0.3), 0, 0), 12)
+	k.ring(e, 0.4, 0.06, Vector3(-0.75, 1.76, -0.66), Kit.YELLOW, Vector3(-(PI / 2.0 - 0.3), 0, 0), 0.0, 0.6)
+	eyes.append(k.ball(e, 0.26, Vector3(-0.75, 1.75, -0.62), Kit.CORAL, 0.0, 1.0))
+	k.box(e, Vector3(0.1, 0.3, 0.06), Vector3(-0.82, 1.82, -0.9), Kit.NAVY, 0.0, Vector3(0.3, 0, 0))
+	k.box(e, Vector3(0.66, 0.08, 0.26), Vector3(-0.75, 2.1, -0.66), Kit.IRON, 0.4, Vector3(0.3, 0, 0.1))
+	eye_glows.append(k.glow(e, Vector3(-0.75, 1.8, -1.1), 2.0, Kit.CORAL, 0.35))
+	# La luce dell'occhio sta da questa parte: è quella che la telecamera vede.
+	var eye_light := k.light(e, Vector3(-0.9, 1.8, -1.4), Kit.CORAL, 3.0, 3.5)
+	k.box(e, Vector3(1.3, 0.7, 0.05), Vector3(0.1, 1.12, -0.74), Kit.IRON, 0.5)
+	for g: Array in [[-0.05, 1.18, 0.42, 16, Kit.YELLOW, 0.6], [0.52, 1.02, 0.19, 7, Kit.STEEL, -0.6 * 16.0 / 7.0]]:
+		var wheel := k.extrude(e, Kit.gear_outline(g[2], g[3], 0.06), 0.08, Vector3(g[0], g[1], -0.8), g[4], 0.6, Kit.Z_AXIS)
+		k.cyl(wheel, 0.08, 0.14, Vector3.ZERO, Kit.IRON)
+		gears.append({"node": wheel, "ratio": g[5]})
+	# Il volano ha un perno fuori centro: girando si vede.
+	k.cyl(gears[3]["node"], 0.05, 0.16, Vector3(0.26, 0, 0), Kit.CORAL, 0.4)
+	for x: float in [0.96, 1.44]:
+		k.box(e, Vector3(0.04, 1.5, 0.04), Vector3(x, 1.55, -0.79), Kit.YELLOW, 0.6)
+	for i in 5:
+		k.box(e, Vector3(0.5, 0.04, 0.04), Vector3(1.2, 0.95 + i * 0.3, -0.79), Kit.YELLOW, 0.6)
+	k.box(e, Vector3(0.6, 0.24, 0.06), Vector3(1.2, 2.3, -0.76), Kit.CORAL, 0.0, Vector3.ZERO, 1.0)
+	k.box(e, Vector3(0.05, 0.05, 0.3), Vector3(-1.2, 1.36, -0.82), Kit.IRON, 0.4)
+	k.lathe(e, [Vector2(0.09, 0.0), Vector2(0.11, 0.05), Vector2(0.11, 0.2), Vector2(0.04, 0.26)], Vector3(-1.2, 1.08, -0.95), Kit.IRON, 0.4,
+		Vector3.ZERO, 6)
+	k.ball(e, 0.08, Vector3(-1.2, 1.2, -0.95), Kit.LAMP, 0.0, 1.0)
+	k.glow(e, Vector3(-1.2, 1.2, -1.2), 1.1, Kit.LAMP, 0.3)
+	k.tube(e, PackedVector3Array([Vector3(0.7, 1.74, -0.8), Vector3(0.3, 1.96, -0.8), Vector3(-0.5, 1.96, -0.78), Vector3(-0.9, 2.2, -0.5)]),
+		0.055, Vector3.ZERO, Kit.CORAL, 0.6, 6, 0.0, Kit.RUST_DARK)
+	k.ring(e, 0.13, 0.03, Vector3(-0.1, 1.96, -0.9), Kit.YELLOW, Kit.Z_AXIS, 0.0, 0.4)
+	k.box(e, Vector3(0.24, 0.03, 0.03), Vector3(-0.1, 1.96, -0.9), Kit.IRON)
+	k.box(e, Vector3(0.03, 0.24, 0.03), Vector3(-0.1, 1.96, -0.9), Kit.IRON)
+	k.box(e, Vector3(0.44, 0.26, 0.04), Vector3(-0.72, 1.3, -0.75), Kit.YELLOW, 0.5)
+	for i in 3:
+		k.box(e, Vector3(0.06, 0.3, 0.05), Vector3(-0.86 + i * 0.14, 1.3, -0.76), Kit.NAVY, 0.0, Vector3(0, 0, 0.5))
+	for cable: Array in [[1.5, 2.6, -0.72, 0.5, 1.6, -0.8]]:
+		var sag := PackedVector3Array()
+		for i in 8:
+			var t := i / 7.0
+			sag.append(Vector3(lerpf(cable[0], cable[3], t), lerpf(cable[1], cable[4], t) - sin(t * PI) * 0.3, lerpf(cable[2], cable[5], t) - sin(t * PI) * 0.1))
+		k.tube(e, sag, 0.035, Vector3.ZERO, Kit.FLESH_DARK, 0.3, 5, 0.0, Kit.TEAL.darkened(0.3))
+		k.ball(e, 0.06, sag[3], Kit.TEAL, 0.0, 1.0)
+		k.ball(e, 0.05, sag[5], Kit.TEAL, 0.0, 1.0)
 	# Riduttore e punta elicoidale.
 	k.lathe(boiler, [Vector2(0.84, 1.22), Vector2(0.84, 1.34), Vector2(0.7, 1.4), Vector2(0.7, 1.56), Vector2(0.78, 1.58),
 		Vector2(0.78, 1.66), Vector2(0.6, 1.7)], Vector3.ZERO, Kit.IRON, 0.5, Vector3.ZERO, 16)
@@ -513,7 +558,7 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 		k.ball(e, 0.05, path[5], Kit.TEAL, 0.0, 1.0)
 	k.light(e, Vector3(1.3, 3.0, 1.0), Kit.TEAL, 2.5, 3.0)
 	return {"root": root, "all": all, "body": e, "wheels": wheels, "drill": cone, "ram": pivot, "rods": rods, "needle": needle,
-		"eyes": eyes, "gears": gears, "eye_glow": eye_glow, "eye_light": eye_light, "smoke_at": Vector3(0.45, 3.45, -0.15)}
+		"eyes": eyes, "gears": gears, "eye_glows": eye_glows, "eye_light": eye_light, "smoke_at": Vector3(0.45, 3.45, -0.15)}
 
 
 ## Quanto è avanti la fine ("death", da 0 a 1) nel momento in cui la trivella,
