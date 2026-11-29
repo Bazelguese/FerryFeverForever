@@ -75,6 +75,11 @@ var in_hand := false
 ## Spostamento di lato quando una carta vicina è sotto il puntatore.
 var nudge := 0.0
 var dragging := false
+## Scelta col clic, in attesa del bersaglio: resta alzata e accesa.
+var selected := false
+## Vero se l'ultima volta è stata giocata trascinandola (e non col clic):
+## chi la riceve guarda dove è stata lasciata.
+var dropped := false
 
 var _grab := Vector2.ZERO
 var _drag_from := Vector2.ZERO
@@ -105,7 +110,7 @@ func lift() -> float:
 func settle(duration: float = 0.12) -> void:
 	if moving or dragging:
 		return
-	var up := hovered and (playable or in_hand)
+	var up := (hovered and (playable or in_hand)) or selected
 	var target := rest_position + Vector2(nudge, 0.0)
 	if up:
 		target = rest_position - Vector2(0.0, lift())
@@ -119,7 +124,7 @@ func _on_hover(value: bool) -> void:
 	if dragging:
 		return
 	hovered = value
-	z_index = 10 if value else 0
+	z_index = 10 if value or selected else 0
 	if value:
 		Sound.play("card_hover")
 	settle()
@@ -155,20 +160,36 @@ func _gui_input(event: InputEvent) -> void:
 		elif dragging:
 			dragging = false
 			var moved := get_global_mouse_position().distance_to(_drag_from)
+			dropped = moved >= 4.0
 			if moved < 4.0 or over_play_line():
 				chosen.emit(self)
 			else:
-				Sound.play("card_back")
-				hovered = get_global_rect().has_point(get_global_mouse_position())
-				z_index = 10 if hovered else 0
-				settle(0.18)
-				queue_redraw()
+				cancel_drop()
 	elif event is InputEventMouseMotion and dragging:
 		var target := get_global_mouse_position() - _grab
 		# La carta si inclina nel verso in cui la tiri.
 		rotation = lerpf(rotation, clampf(event.relative.x * 0.03, -0.25, 0.25), 0.3)
 		global_position = target
 		queue_redraw()
+
+
+## Torna al suo posto in mano: lasciata troppo in basso, o dove non c'era un
+## bersaglio.
+func cancel_drop() -> void:
+	dragging = false
+	Sound.play("card_back")
+	hovered = get_global_rect().has_point(get_global_mouse_position())
+	z_index = 10 if hovered or selected else 0
+	settle(0.18)
+	queue_redraw()
+
+
+## Scelta col clic in attesa del bersaglio, o lasciata andare.
+func set_selected(value: bool) -> void:
+	selected = value
+	z_index = 10 if value or hovered else 0
+	settle()
+	queue_redraw()
 
 
 ## Vero se la carta è stata portata abbastanza in alto da essere giocata.
@@ -183,7 +204,7 @@ func _draw() -> void:
 	var paper := UI.BONE if light else UI.BLACK
 	var ink := UI.BLACK if light else UI.BONE
 	var soft := Color("7a7262") if light else UI.DIM
-	var lit := (hovered and (playable or in_hand)) or dragging
+	var lit := (hovered and (playable or in_hand)) or dragging or selected
 	if dragging and over_play_line():
 		# Pronta: lasciandola adesso viene giocata.
 		UI.glow(self, SIZE / 2.0, 72, Color(UI.AMBER, 0.7))

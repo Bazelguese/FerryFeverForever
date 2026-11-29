@@ -45,7 +45,12 @@ func _init() -> void:
 	test_turbo_and_guasto()
 	test_junking()
 	test_zero_speed()
+	test_encounters()
+	test_targets()
+	test_group_rails()
+	test_enemy_intents()
 	test_random_playthroughs()
+	test_random_encounters()
 	print("%d controlli, %d falliti" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -65,14 +70,14 @@ func new_combat(scenario: String = "rail", character: String = "junkiddo", vehic
 	# Le prove delle singole regole partono da fermi: la velocità di partenza
 	# dei mezzi ha la sua prova (test_start_speed).
 	combat.speed = 0
-	combat.enemy_speed = 0
+	combat.enemies[0]["speed"] = 0
 	# E con un nemico semplice: una casella, nessuna mossa da pilota. Il
 	# nemico grosso che guida ha le sue prove (test_big_enemy, test_enemy_drive).
-	combat.enemy_size = 1
-	combat.enemy_drive = []
+	combat.enemies[0]["size"] = 1
+	combat.enemies[0]["drive"] = []
 	# E con lo stesso urto per tutti: quello dei mezzi ha la sua prova (test_vehicle_stats).
 	combat.player_impact = Config.COLLISION_DAMAGE
-	combat.enemy_impact = Config.COLLISION_DAMAGE
+	combat.enemies[0]["impact"] = Config.COLLISION_DAMAGE
 	return combat
 
 
@@ -140,7 +145,7 @@ func test_start_speed() -> void:
 	var c := Combat.new()
 	c.start(0, "rail", "junkiddo", "atsniffer42b")
 	check(c.speed == 4, "l'ATSniffer42b parte da velocità 4")
-	check(c.enemy_speed == int(Config.ENEMIES["rail"]["speed"]), "anche il nemico parte dalla sua velocità")
+	check(c.enemies[0]["speed"] == int(Config.ENCOUNTERS["rail"]["trivella"]["enemies"][0]["cell"]), "anche il nemico parte dalla sua velocità")
 	c = Combat.new()
 	c.start(0, "rail", "junkiddo", "turbodiesel69")
 	check(c.speed == 2, "il TurboDiesel69 parte da velocità 2")
@@ -149,8 +154,8 @@ func test_start_speed() -> void:
 	check(c.speed == 4, "il bonus di un evento si somma alla partenza")
 	c = Combat.new()
 	c.start(0, "foot", "junkiddo", "atsniffer42b")
-	check(c.speed == 0 and c.enemy_speed == 0, "a piedi non c'è velocità di partenza")
-	check(not (c.same_lane() and c.speed == c.enemy_speed), "non si parte nella stessa casella")
+	check(c.speed == 0 and c.enemies[0]["speed"] == 0, "a piedi non c'è velocità di partenza")
+	check(not (c.same_lane() and c.speed == c.enemies[0]["speed"]), "non si parte nella stessa casella")
 
 
 func test_two_faces() -> void:
@@ -170,9 +175,9 @@ func test_two_faces() -> void:
 
 func test_speed_cards() -> void:
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
-	var hp := c.enemy_hp
+	var hp: int = c.enemies[0]["hp"]
 	check(play_only(c, "iniezione"), "Iniezione giocabile")
-	check(c.speed == 1 and c.enemy_hp == hp, "Iniezione in corsa: +1 velocità, niente danno (è una carta da pilota)")
+	check(c.speed == 1 and c.enemies[0]["hp"] == hp, "Iniezione in corsa: +1 velocità, niente danno (è una carta da pilota)")
 	c = new_combat()
 	c.speed = 4
 	check(play_only(c, "slancio_in_curva"), "Slancio in curva giocabile")
@@ -244,7 +249,7 @@ func test_reshuffle() -> void:
 	for i in 8:
 		c.player_block = 1000
 		c.speed = 0
-		c.enemy_speed = 0
+		c.enemies[0]["speed"] = 0
 		c.end_turn()
 		check(c.hand.size() == Config.CARDS_PER_TURN, "mano piena dopo il rimescolamento")
 		check(count_cards(c) == 12, "nessuna carta persa o duplicata")
@@ -255,11 +260,11 @@ func test_foot_scenario() -> void:
 	c.rng.seed = 3
 	c.start(5, "foot")
 	check(not c.use_speed and c.speed == 0, "a piedi non c'è velocità, nemmeno col bonus")
-	check(c.enemy_name == Config.ENEMIES["foot"]["name"], "a piedi il nemico è il mostro")
+	check(c.enemies[0]["name"] == Config.ENEMY_TYPES["creatura"]["name"], "a piedi il nemico è il mostro")
 	check(count_cards(c) == 12, "a piedi si usa lo stesso mazzo")
 	for i in 6:
 		skip_turn(c)
-		check(c.speed == 0 and c.enemy_speed == 0 and c.overspeed_damage() == 0,
+		check(c.speed == 0 and c.enemies[0]["speed"] == 0 and c.overspeed_damage() == 0,
 			"a piedi la velocità resta a zero e non ci sono limiti")
 
 
@@ -288,9 +293,9 @@ func test_consume_and_junkiddo_object() -> void:
 	c = new_combat("foot")
 	play_only(c, "iniezione")
 	play_only(c, "iniezione")
-	var hp := c.enemy_hp
+	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "estasi")
-	check(c.enemy_hp == hp - (2 + 6 * 2), "Estasi: danni per ogni carta consumata")
+	check(c.enemies[0]["hp"] == hp - (2 + 6 * 2), "Estasi: danni per ogni carta consumata")
 	check(c.consumed_pile.size() == 2, "Estasi a piedi non si consuma")
 
 	# In corsa si consumano altre carte.
@@ -334,7 +339,7 @@ func test_turbo_object() -> void:
 	play_only(c, "sgasata_nera")
 	check(c.speed == 1 + 1, "TurboDiesel69: una sua carta che fa danno dà 1 velocità in più")
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_block = 50
+	c.enemies[0]["block"] = 50
 	play_only(c, "sgasata_nera")
 	check(c.speed == 1, "se lo scudo nemico ferma tutto, niente velocità")
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
@@ -342,9 +347,9 @@ func test_turbo_object() -> void:
 	check(c.speed == 1, "le carte del personaggio non attivano l'oggetto del mezzo")
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	play_only(c, "accelerata_appariscente")
-	var hp := c.enemy_hp
+	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "sgasata_nera")
-	check(c.enemy_hp == hp - (6 + 3), "Accelerata appariscente: +3 danni per questo turno")
+	check(c.enemies[0]["hp"] == hp - (6 + 3), "Accelerata appariscente: +3 danni per questo turno")
 	skip_turn(c)
 	check(c.turn_damage == 0, "il bonus ai danni dura solo un turno")
 
@@ -353,135 +358,135 @@ func test_block_to_damage() -> void:
 	var c := new_combat("rail")
 	c.player_block = 10
 	c.speed = 2
-	var hp := c.enemy_hp
+	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "carica_euforica")
 	# -1 velocità dà 2 scudo (oggetto), poi tutto lo scudo diventa danno.
-	check(c.enemy_hp == hp - 12 and c.player_block == 0, "Carica euforica: tutto lo scudo diventa danno")
+	check(c.enemies[0]["hp"] == hp - 12 and c.player_block == 0, "Carica euforica: tutto lo scudo diventa danno")
 	c = new_combat("foot")
 	c.player_block = 10
-	hp = c.enemy_hp
+	hp = c.enemies[0]["hp"]
 	play_only(c, "carica_euforica")
-	check(c.enemy_hp == hp - 5 and c.player_block == 0, "Paraurti rimovibile: metà dello scudo in danno")
+	check(c.enemies[0]["hp"] == hp - 5 and c.player_block == 0, "Paraurti rimovibile: metà dello scudo in danno")
 
 
 func test_statuses() -> void:
 	var c := new_combat("foot", "junkiddo", "turbodiesel69")
 	play_only(c, "accelerata_appariscente")
-	check(c.enemy_fragile == 2, "Clacson: Fragile 2")
-	var hp := c.enemy_hp
+	check(c.enemies[0]["fragile"] == 2, "Clacson: Fragile 2")
+	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "sgasata_nera")
-	check(c.enemy_hp == hp - 6, "Fragile: 4 danni diventano 6")
+	check(c.enemies[0]["hp"] == hp - 6, "Fragile: 4 danni diventano 6")
 	skip_turn(c)
 	skip_turn(c)
-	check(c.enemy_fragile == 0, "Fragile cala a ogni turno")
+	check(c.enemies[0]["fragile"] == 0, "Fragile cala a ogni turno")
 
 	c = new_combat("foot", "junkiddo", "turbodiesel69")
 	play_only(c, "schianto_in_derapata")
 	check(c.strength == 2, "Idraulica d'eccellenza: Forza +2")
-	hp = c.enemy_hp
+	hp = c.enemies[0]["hp"]
 	play_only(c, "sgasata_nera")
-	check(c.enemy_hp == hp - 6, "Forza: +2 danni alle carte")
+	check(c.enemies[0]["hp"] == hp - 6, "Forza: +2 danni alle carte")
 
 	c = new_combat("foot", "junking", "turbodiesel69")
 	play_only(c, "sputafuoco")
-	hp = c.enemy_hp
+	hp = c.enemies[0]["hp"]
 	skip_turn(c)
-	check(c.enemy_hp == hp - 4 and c.enemy_burn == 3, "Bruciatura: 4 danni a inizio turno nemico, poi cala di 1")
+	check(c.enemies[0]["hp"] == hp - 4 and c.enemies[0]["burn"] == 3, "Bruciatura: 4 danni a inizio turno nemico, poi cala di 1")
 
 	# Fiacco: il nemico colpisce meno forte.
 	c = new_combat("foot", "junkiddo", "atsniffer42b")
-	var full: int = c.enemy_attack_damage(c.current_intent())
+	var full: int = c.enemy_attack_damage(0, c.current_intent(0))
 	play_only(c, "spinta_frenetica")
-	check(c.enemy_fiacco == 2, "Abbaglianti: Fiacco 2")
-	check(c.enemy_attack_damage(c.current_intent()) == int(floorf(full * Config.FIACCO_MULTIPLIER)), "Fiacco: il nemico fa meno danno")
+	check(c.enemies[0]["fiacco"] == 2, "Abbaglianti: Fiacco 2")
+	check(c.enemy_attack_damage(0, c.current_intent(0)) == int(floorf(full * Config.FIACCO_MULTIPLIER)), "Fiacco: il nemico fa meno danno")
 	skip_turn(c)
 	skip_turn(c)
-	check(c.enemy_fiacco == 0, "Fiacco cala a ogni turno")
+	check(c.enemies[0]["fiacco"] == 0, "Fiacco cala a ogni turno")
 
 
 func test_enemy_speed() -> void:
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
-	check(c.enemy_speed == 0, "anche il nemico parte da zero")
+	check(c.enemies[0]["speed"] == 0, "anche il nemico parte da zero")
 	skip_turn(c)
-	check(c.enemy_speed == 0, "al primo turno la velocità del nemico non sale")
+	check(c.enemies[0]["speed"] == 0, "al primo turno la velocità del nemico non sale")
 	skip_turn(c)
-	check(c.enemy_speed == Config.SPEED_PER_TURN, "poi sale da sola a ogni turno")
+	check(c.enemies[0]["speed"] == Config.SPEED_PER_TURN, "poi sale da sola a ogni turno")
 	# Cala quando viene colpito: 1 ogni 5 punti di vita persi.
-	c.enemy_speed = 4
-	c.enemy_block = 0
+	c.enemies[0]["speed"] = 4
+	c.enemies[0]["block"] = 0
 	play_only(c, "sgasata_nera")  # 6 danni
-	check(c.enemy_speed == 2, "6 danni tolgono 2 velocità al nemico")
+	check(c.enemies[0]["speed"] == 2, "6 danni tolgono 2 velocità al nemico")
 	# La velocità rende più forti i suoi attacchi.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_speed = 3
-	check(c.enemy_attack_damage(c.current_intent()) == 8 + 3 * Config.ENEMY_DAMAGE_PER_SPEED, "la velocità del nemico si somma ai suoi attacchi")
+	c.enemies[0]["speed"] = 3
+	check(c.enemy_attack_damage(0, c.current_intent(0)) == 8 + 3 * Config.ENEMY_DAMAGE_PER_SPEED, "la velocità del nemico si somma ai suoi attacchi")
 	# Sopra il limite si fa male da solo.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	skip_turn(c)  # turno 2: curva, limite 4
-	c.enemy_speed = 6
-	check(c.enemy_overspeed_damage() == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
-	var hp := c.enemy_hp
+	c.enemies[0]["speed"] = 6
+	check(c.enemy_overspeed_damage(0) == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+	var hp: int = c.enemies[0]["hp"]
 	skip_turn(c)  # sale a 7: 3 sopra il limite
-	check(c.enemy_hp == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
+	check(c.enemies[0]["hp"] == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
 
 
 func test_lanes() -> void:
 	var last := Config.TRACK_CELLS - 1
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
-	check(c.player_lane != c.enemy_lane, "si parte su binari diversi")
+	check(c.player_lane != c.enemies[0]["lane"], "si parte su binari diversi")
 	# Strada libera: si avanza di una casella per punto.
 	c.speed = 2
-	c._advance(true, 2)
+	c._advance(c.PLAYER, 2)
 	check(c.speed == 4, "con la strada libera si avanza")
 	# Sul bordo davanti: è l'altro a scivolare indietro.
 	c.speed = last
-	c.enemy_speed = 3
-	c._advance(true, 1)
-	check(c.speed == last and c.enemy_speed == 2, "sul bordo davanti accelerare fa arretrare l'altro")
+	c.enemies[0]["speed"] = 3
+	c._advance(c.PLAYER, 1)
+	check(c.speed == last and c.enemies[0]["speed"] == 2, "sul bordo davanti accelerare fa arretrare l'altro")
 	# L'altro è già in fondo: prende danno.
-	c.enemy_speed = 0
-	var hp := c.enemy_hp
-	c._advance(true, 1)
-	check(c.enemy_hp == hp - Config.EDGE_DAMAGE and c.enemy_speed == 0, "chi è in fondo e non può arretrare prende danno")
+	c.enemies[0]["speed"] = 0
+	var hp: int = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["hp"] == hp - Config.EDGE_DAMAGE and c.enemies[0]["speed"] == 0, "chi è in fondo e non può arretrare prende danno")
 	# Vale anche al contrario.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_speed = last
+	c.enemies[0]["speed"] = last
 	c.speed = 0
 	hp = c.player_hp
-	c._advance(false, 1)
+	c._advance(0, 1)
 	check(c.player_hp == hp - Config.EDGE_DAMAGE, "il nemico sul bordo davanti semina il giocatore in fondo")
 	# Stesso binario: chi sta dietro tampona, e avanzano entrambi.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 3
-	c.enemy_speed = 4
-	hp = c.enemy_hp
-	c._advance(true, 1)
-	check(c.enemy_hp == hp - Config.COLLISION_DAMAGE, "lo scontro fa danno a chi viene colpito")
-	check(c.speed == 4 and c.enemy_speed == 5, "chi sta davanti viene spinto avanti e avanzano entrambi")
+	c.enemies[0]["speed"] = 4
+	hp = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["hp"] == hp - Config.COLLISION_DAMAGE, "lo scontro fa danno a chi viene colpito")
+	check(c.speed == 4 and c.enemies[0]["speed"] == 5, "chi sta davanti viene spinto avanti e avanzano entrambi")
 	# Tamponare chi è sul bordo davanti: lui non avanza, tu scivoli indietro.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = last - 1
-	c.enemy_speed = last
-	c._advance(true, 1)
-	check(c.enemy_speed == last and c.speed < last, "non si supera chi è sul bordo davanti")
+	c.enemies[0]["speed"] = last
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["speed"] == last and c.speed < last, "non si supera chi è sul bordo davanti")
 	# Su binari diversi non ci si tocca.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 3
-	c.enemy_speed = 4
-	hp = c.enemy_hp
-	c._advance(true, 2)
-	check(c.speed == 5 and c.enemy_hp == hp, "su binari diversi si sorpassa senza toccarsi")
+	c.enemies[0]["speed"] = 4
+	hp = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 2)
+	check(c.speed == 5 and c.enemies[0]["hp"] == hp, "su binari diversi si sorpassa senza toccarsi")
 	# Sullo stesso binario non si arretra oltre chi sta dietro.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 5
-	c.enemy_speed = 3
+	c.enemies[0]["speed"] = 3
 	check(c._lose_speed(4) == 1 and c.speed == 4, "non si arretra oltre chi sta dietro")
 	# La velocità non supera mai l'ultima casella.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c._advance(true, 30)
+	c._advance(c.PLAYER, 30)
 	check(c.speed == last, "la velocità si ferma all'ultima casella")
 
 
@@ -489,124 +494,124 @@ func test_big_enemy() -> void:
 	var last := Config.TRACK_CELLS - 1
 	var c := Combat.new()
 	c.start(0, "rail", "junkiddo", "turbodiesel69")
-	check(c.enemy_size == 2, "la trivella occupa due caselle")
-	check(c.enemy_rear() == c.enemy_speed - 1, "il muso è la velocità, la coda sta una casella dietro")
-	check(c.enemy_covers(c.enemy_speed) and c.enemy_covers(c.enemy_speed - 1) and not c.enemy_covers(c.enemy_speed - 2),
+	check(c.enemies[0]["size"] == 2, "la trivella occupa due caselle")
+	check(c.enemy_rear(0) == c.enemies[0]["speed"] - 1, "il muso è la velocità, la coda sta una casella dietro")
+	check(c.enemy_covers(0, c.enemies[0]["speed"]) and c.enemy_covers(0, c.enemies[0]["speed"] - 1) and not c.enemy_covers(0, c.enemies[0]["speed"] - 2),
 		"occupa il muso e la casella dietro")
 	# Sullo stesso binario il giocatore tampona la coda, non il muso.
-	c.enemy_drive = []
-	c.enemy_lane = c.player_lane
-	c.enemy_speed = 5
+	c.enemies[0]["drive"] = []
+	c.enemies[0]["lane"] = c.player_lane
+	c.enemies[0]["speed"] = 5
 	c.speed = 3
-	var hp := c.enemy_hp
-	c._advance(true, 1)
-	check(c.enemy_hp == hp - c.player_impact, "scontrarsi con la coda fa danno")
-	check(c.speed == 4 and c.enemy_speed == 6, "il nemico grosso viene spinto avanti tutto intero")
+	var hp: int = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["hp"] == hp - c.player_impact, "scontrarsi con la coda fa danno")
+	check(c.speed == 4 and c.enemies[0]["speed"] == 6, "il nemico grosso viene spinto avanti tutto intero")
 	# In fondo ci arriva prima: la coda tocca il bordo quando il muso è a 1.
 	c = Combat.new()
 	c.start(0, "rail", "junkiddo", "turbodiesel69")
-	c.enemy_speed = 1
+	c.enemies[0]["speed"] = 1
 	c.speed = last
-	hp = c.enemy_hp
-	c._advance(true, 1)
-	check(c.enemy_speed == 1 and c.enemy_hp == hp - Config.EDGE_DAMAGE, "con la coda sul fondo non arretra più e prende danno")
+	hp = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["speed"] == 1 and c.enemies[0]["hp"] == hp - Config.EDGE_DAMAGE, "con la coda sul fondo non arretra più e prende danno")
 	# E non arretra sotto la sua lunghezza.
-	c._enemy_back(5)
-	check(c.enemy_speed == 1, "il muso non scende sotto la casella 1")
+	c._enemy_back(0, 5)
+	check(c.enemies[0]["speed"] == 1, "il muso non scende sotto la casella 1")
 
 
 func test_enemy_drive() -> void:
 	# Ogni turno il nemico a bordo fa una mossa da pilota e poi l'azione vera.
 	var c := Combat.new()
 	c.start(0, "rail", "junkiddo", "turbodiesel69")
-	check(not c.current_drive().is_empty(), "il nemico in corsa ha una mossa da pilota")
-	check(c.current_intent()["type"] in ["attack", "block"], "e un'azione vera: attacco o difesa")
-	c.enemy_drive = [{"type": "speed", "amount": 2}, {"type": "switch"}, {"type": "speed", "amount": -1}]
-	c.enemy_drive_index = 0
-	c.enemy_speed = 3
+	check(not c.current_drive(0).is_empty(), "il nemico in corsa ha una mossa da pilota")
+	check(c.current_intent(0)["type"] in ["attack", "block"], "e un'azione vera: attacco o difesa")
+	c.enemies[0]["drive"] = [{"type": "speed", "amount": 2}, {"type": "switch"}, {"type": "speed", "amount": -1}]
+	c.enemies[0]["drive_index"] = 0
+	c.enemies[0]["speed"] = 3
 	c.speed = 0
 	var hp := c.player_hp
 	c.hand.clear()
 	c.end_turn()  # turno 1: accelera di 2 e attacca
-	check(c.enemy_speed == 5, "la mossa da pilota: accelera")
+	check(c.enemies[0]["speed"] == 5, "la mossa da pilota: accelera")
 	check(c.player_hp < hp, "e nello stesso turno attacca")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
 	c.end_turn()  # turno 2: +1 da sola, poi cambia binario
-	check(c.enemy_lane == c.player_lane, "la mossa da pilota: cambia binario")
+	check(c.enemies[0]["lane"] == c.player_lane, "la mossa da pilota: cambia binario")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
-	var before := c.enemy_speed
+	var before: int = c.enemies[0]["speed"]
 	c.end_turn()  # turno 3: +1 da sola, poi frena di 1
-	check(c.enemy_speed == before, "la mossa da pilota: frena")
+	check(c.enemies[0]["speed"] == before, "la mossa da pilota: frena")
 	# A piedi non c'è mezzo: solo l'azione vera.
 	c = Combat.new()
 	c.start(0, "foot", "junkiddo", "turbodiesel69")
-	check(c.current_drive().is_empty() and c.enemy_size == 1, "a piedi il nemico non guida e occupa un posto solo")
+	check(c.current_drive(0).is_empty() and c.enemies[0]["size"] == 1, "a piedi il nemico non guida e occupa un posto solo")
 
 
 func test_collisions() -> void:
 	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
 	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce 0,75.
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 3
-	c.enemy_speed = 4
+	c.enemies[0]["speed"] = 4
 	var mine := c.player_hp
-	var theirs := c.enemy_hp
-	c._advance(true, 1)
-	check(c.enemy_hp == theirs - Config.COLLISION_DAMAGE, "scontro: chi viene colpito subisce X")
+	var theirs: int = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["hp"] == theirs - Config.COLLISION_DAMAGE, "scontro: chi viene colpito subisce X")
 	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce 0,75 di X")
 	# Lo scudo assorbe il contraccolpo.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 3
-	c.enemy_speed = 4
+	c.enemies[0]["speed"] = 4
 	c.player_block = 20
 	mine = c.player_hp
-	c._advance(true, 1)
+	c._advance(c.PLAYER, 1)
 	check(c.player_hp == mine and c.player_block == 20 - recoil, "lo scudo assorbe il contraccolpo")
 	# Vale anche quando è il nemico a venirti addosso.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 4
-	c.enemy_speed = 3
+	c.enemies[0]["speed"] = 3
 	mine = c.player_hp
-	theirs = c.enemy_hp
-	c._advance(false, 1)
-	check(c.player_hp == mine - Config.COLLISION_DAMAGE and c.enemy_hp == theirs - recoil, "il nemico che ti viene addosso paga anche lui")
+	theirs = c.enemies[0]["hp"]
+	c._advance(0, 1)
+	check(c.player_hp == mine - Config.COLLISION_DAMAGE and c.enemies[0]["hp"] == theirs - recoil, "il nemico che ti viene addosso paga anche lui")
 	# Di fianco, pari taglia: lo scontro c'è, ma chi colpisce resta sul suo binario.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 4
-	c.enemy_speed = 4
-	theirs = c.enemy_hp
+	c.enemies[0]["speed"] = 4
+	theirs = c.enemies[0]["hp"]
 	var lane := c.player_lane
-	c._switch(true, c.enemy_lane)
-	check(c.enemy_hp == theirs - Config.COLLISION_DAMAGE, "scontro di fianco: fa danno")
+	c._switch(c.PLAYER, c.enemies[0]["lane"])
+	check(c.enemies[0]["hp"] == theirs - Config.COLLISION_DAMAGE, "scontro di fianco: fa danno")
 	check(c.player_lane == lane, "pari taglia: chi colpisce resta sul suo binario")
 	# Casella libera: si cambia binario e basta.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 2
-	c.enemy_speed = 6
-	theirs = c.enemy_hp
-	c._switch(true, c.enemy_lane)
-	check(c.player_lane == c.enemy_lane and c.enemy_hp == theirs, "casella libera: si cambia binario senza scontro")
+	c.enemies[0]["speed"] = 6
+	theirs = c.enemies[0]["hp"]
+	c._switch(c.PLAYER, c.enemies[0]["lane"])
+	check(c.player_lane == c.enemies[0]["lane"] and c.enemies[0]["hp"] == theirs, "casella libera: si cambia binario senza scontro")
 	# Il nemico più grosso ti sbatte contro il muro: danno e 1 velocità in meno.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	c.enemy_size = 2
+	c.enemies[0]["size"] = 2
 	c.speed = 5
-	c.enemy_speed = 5
+	c.enemies[0]["speed"] = 5
 	mine = c.player_hp
-	c._switch(false, c.player_lane)
+	c._switch(0, c.player_lane)
 	check(c.player_hp == mine - Config.COLLISION_DAMAGE - Config.EDGE_DAMAGE, "spinto contro il muro: scontro più danno del muro")
 	check(c.speed == 4, "e 1 velocità in meno")
-	check(not (c.same_lane() and c.enemy_covers(c.speed)), "mai due nella stessa casella dopo lo scontro")
+	check(not (c.same_lane() and c.enemy_covers(0, c.speed)), "mai due nella stessa casella dopo lo scontro")
 	# Le carte da pilota cambiano binario.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 3
-	c.enemy_speed = 7
+	c.enemies[0]["speed"] = 7
 	lane = c.player_lane
 	check(play_only(c, "vandalismo"), "Vandalismo in corsa giocabile")
 	check(c.speed == 2 and c.player_lane != lane, "Vandalismo in corsa: -1 velocità e cambio binario")
@@ -617,34 +622,36 @@ func test_vehicle_stats() -> void:
 		var c := Combat.new()
 		c.start(0, "rail", "junkiddo", vehicle)
 		check(c.player_impact == Roster.impact(vehicle) and c.player_size == Roster.size(vehicle), "il mezzo porta urto e stazza: " + vehicle)
-		c.enemy_drive = []
-		c.enemy_lane = c.player_lane
+		c.enemies[0]["drive"] = []
+		c.enemies[0]["lane"] = c.player_lane
 		c.speed = 3
-		c.enemy_speed = 5
-		c.enemy_block = 0
+		c.enemies[0]["speed"] = 5
+		c.enemies[0]["block"] = 0
 		var mine := c.player_hp
-		var theirs := c.enemy_hp
-		c._advance(true, 1)
+		var theirs: int = c.enemies[0]["hp"]
+		c._advance(c.PLAYER, 1)
 		var impact := Roster.impact(vehicle)
-		check(c.enemy_hp == theirs - impact, "lo scontro fa il danno dell'urto del mezzo: " + vehicle)
+		check(c.enemies[0]["hp"] == theirs - impact, "lo scontro fa il danno dell'urto del mezzo: " + vehicle)
 		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è 0,75 del suo urto: " + vehicle)
 	check(Roster.impact("atsniffer42b") > Roster.impact("turbodiesel69"), "l'ATSniffer42b colpisce più forte del TurboDiesel69")
 	# Il nemico colpisce col suo urto, non col tuo.
 	var c := Combat.new()
 	c.start(0, "rail", "junkiddo", "atsniffer42b")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 6
-	c.enemy_speed = 5
+	c.enemies[0]["speed"] = 5
 	var hp := c.player_hp
-	c._advance(false, 1)
-	check(c.player_hp == hp - c.enemy_impact, "il nemico colpisce col suo urto")
+	c._advance(0, 1)
+	check(c.player_hp == hp - c.enemies[0]["impact"], "il nemico colpisce col suo urto")
 	# Stazza: un mezzo più grosso del nemico lo sposta di lato.
 	c = new_combat("rail", "junkiddo", "atsniffer42b")
+	# Il mezzo da due caselle (4 e 3) urta il nemico sulla 3: contro il muro
+	# il nemico arretra di una casella, e lascia libero il posto.
 	c.player_size = 2
 	c.speed = 4
-	c.enemy_speed = 4
-	var lane := c.enemy_lane
-	c._switch(true, lane)
+	c.enemies[0]["speed"] = 3
+	var lane: int = c.enemies[0]["lane"]
+	c._switch(c.PLAYER, lane)
 	check(c.player_lane == lane, "più grosso: prende il posto dell'altro")
 
 
@@ -755,14 +762,14 @@ func test_site_sets() -> void:
 func test_turbo_and_guasto() -> void:
 	var c := new_combat("rail", "junking", "turbodiesel69")
 	c.speed = 4
-	c.enemy_speed = 9
+	c.enemies[0]["speed"] = 9
 	check(play_only(c, "manovra_esperta"), "Manovra esperta giocabile")
 	check(c.speed == 2 and c.turbo == 3, "Manovra esperta: -2 velocità e Turbo 3")
 	skip_turn(c)
 	check(c.speed == 2 + Config.SPEED_PER_TURN + 3 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
 	# Guasto: il contrario.
 	c = new_combat("rail", "junking", "turbodiesel69")
-	c.enemy_speed = 9
+	c.enemies[0]["speed"] = 9
 	c.speed = 3
 	play_only(c, "fuorigiri")
 	check(c.speed == 5 and c.guasto == 2, "Fuorigiri: +2 velocità e Guasto 2")
@@ -770,7 +777,7 @@ func test_turbo_and_guasto() -> void:
 	check(c.speed == 5 + Config.SPEED_PER_TURN - 2 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
 	# Insieme si annullano.
 	c = new_combat("rail", "junking", "turbodiesel69")
-	c.enemy_speed = 9
+	c.enemies[0]["speed"] = 9
 	c.speed = 3
 	c.turbo = 2
 	c.guasto = 2
@@ -778,7 +785,7 @@ func test_turbo_and_guasto() -> void:
 	check(c.speed == 3 + Config.SPEED_PER_TURN, "Turbo e Guasto uguali si annullano")
 	# Guasto a velocità zero: danno.
 	c = new_combat("rail", "junking", "turbodiesel69")
-	c.enemy_speed = 9
+	c.enemies[0]["speed"] = 9
 	skip_turn(c)
 	c.speed = 0
 	c.guasto = 3
@@ -795,39 +802,39 @@ func test_turbo_and_guasto() -> void:
 func test_junking() -> void:
 	# In corsa: col Turbo, bruciatura al nemico sullo stesso binario.
 	var c := new_combat("rail", "junking", "turbodiesel69")
-	c.enemy_lane = c.player_lane
+	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 1
-	c.enemy_speed = 8
+	c.enemies[0]["speed"] = 8
 	c.turbo = 2
 	c.player_block = 1000
 	c.hand.clear()
 	c.end_turn()
-	check(c.enemy_burn == Config.JUNKING_BURN, "reliquia in corsa: il Turbo brucia il nemico sullo stesso binario")
+	check(c.enemies[0]["burn"] == Config.JUNKING_BURN, "reliquia in corsa: il Turbo brucia il nemico sullo stesso binario")
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.speed = 1
-	c.enemy_speed = 8
+	c.enemies[0]["speed"] = 8
 	c.turbo = 2
 	skip_turn(c)
-	check(c.enemy_burn == 0, "su binari diversi niente bruciatura")
+	check(c.enemies[0]["burn"] == 0, "su binari diversi niente bruciatura")
 	# Sputafuoco in corsa vuole il nemico sullo stesso binario.
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.speed = 1
-	c.enemy_speed = 8
+	c.enemies[0]["speed"] = 8
 	check(not play_only(c, "sputafuoco"), "Sputafuoco non si gioca se il nemico è su un altro binario")
-	c.enemy_lane = c.player_lane
-	check(play_only(c, "sputafuoco") and c.enemy_burn == 3, "Sputafuoco: bruciatura sullo stesso binario")
+	c.enemies[0]["lane"] = c.player_lane
+	check(play_only(c, "sputafuoco") and c.enemies[0]["burn"] == 3, "Sputafuoco: bruciatura sullo stesso binario")
 	# A piedi: dopo aver perso scudo per un danno, la bruciatura vale di più.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	play_only(c, "sputafuoco")
-	check(c.enemy_burn == 4, "senza aver perso scudo la bruciatura è quella della carta")
+	check(c.enemies[0]["burn"] == 4, "senza aver perso scudo la bruciatura è quella della carta")
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.hand.clear()
 	c.player_block = 5
 	c.end_turn()  # il colpo si mangia lo scudo
 	check(c.burn_boost, "perdere scudo per un danno prepara la reliquia")
-	c.enemy_burn = 0
+	c.enemies[0]["burn"] = 0
 	play_only(c, "sputafuoco")
-	check(c.enemy_burn == 4 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
+	check(c.enemies[0]["burn"] == 4 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
 	# Lo scudo che svanisce da solo non conta.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.player_block = 5
@@ -836,7 +843,7 @@ func test_junking() -> void:
 	check(not c.burn_boost and c.player_block == 0, "lo scudo che svanisce da solo non prepara la reliquia")
 	# Paraurti di fortuna e Testacoda.
 	c = new_combat("rail", "junking", "turbodiesel69")
-	c.enemy_speed = 9
+	c.enemies[0]["speed"] = 9
 	play_only(c, "paraurti_di_fortuna")
 	check(c.speed == 1 and c.player_block == 3, "Paraurti di fortuna: +1 velocità e un piccolo scudo")
 	var lane := c.player_lane
@@ -859,7 +866,7 @@ func test_zero_speed() -> void:
 	# Un colpo nemico a velocità zero non fa danno in più.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 0
-	c.enemy_speed = 5
+	c.enemies[0]["speed"] = 5
 	var hp := c.player_hp
 	c.hand.clear()
 	c.end_turn()
@@ -895,15 +902,253 @@ func test_random_playthroughs() -> void:
 							c.activate_summon(0)
 						else:
 							c.end_turn()
-						check(c.speed >= 0 and c.enemy_speed >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
-						check(c.speed < Config.TRACK_CELLS and c.enemy_speed < Config.TRACK_CELLS, "nessuno esce dalle caselle")
-						check(not (c.same_lane() and c.enemy_covers(c.speed)) or c.finished, "mai due nella stessa casella")
-						check(c.enemy_rear() >= 0 or not c.use_speed, "la coda del nemico non esce dal fondo")
+						check(c.speed >= 0 and c.enemies[0]["speed"] >= 0 and c.energy >= 0 and c.player_block >= 0, "valori mai negativi")
+						check(c.speed < Config.TRACK_CELLS and c.enemies[0]["speed"] < Config.TRACK_CELLS, "nessuno esce dalle caselle")
+						check(not (c.same_lane() and c.enemy_covers(0, c.speed)) or c.finished, "mai due nella stessa casella")
+						check(c.enemy_rear(0) >= 0 or not c.use_speed, "la coda del nemico non esce dal fondo")
 						check(c.summons.size() <= Config.MAX_SUMMONS, "mai più evocazioni del massimo")
 						check(c.finished or count_cards(c) == 12, "nessuna carta persa o duplicata")
 					check(c.finished, "lo scontro finisce")
-					check(c.victory == (c.enemy_hp <= 0), "vittoria solo se il nemico è a zero")
+					check(c.victory == c.alive_enemies().is_empty(), "vittoria solo se i nemici sono tutti a zero")
 					wins += 1 if c.victory else 0
 					total_turns += c.turn
 				print("%-9s + %-13s %-4s  %3d su %d vinte, %.1f turni in media" % [
 					character, vehicle, scenario, wins, games, float(total_turns) / games])
+
+
+## Gli scontri: ognuno parte coi suoi nemici, al loro posto, senza sovrapporsi.
+func test_encounters() -> void:
+	for scenario: String in ["rail", "foot"]:
+		for id: String in Config.ENCOUNTERS[scenario]:
+			for vehicle: String in Roster.VEHICLES:
+				for bonus in [0, 3, 9]:
+					var c := Combat.new()
+					c.rng.seed = 3
+					c.start(bonus, scenario, "junkiddo", vehicle, -1, id)
+					var plan: Array = Config.ENCOUNTERS[scenario][id]["enemies"]
+					check(c.enemies.size() == plan.size(), "%s: tanti nemici quanti previsti" % id)
+					check(c.encounter == id and c.encounter_name != "", "%s: lo scontro ha un nome" % id)
+					if scenario == "rail":
+						for u in c._units():
+							check(c._overlapping(u, c._lane(u)).is_empty(), "%s: nessuno parte sopra un altro (bonus %d)" % [id, bonus])
+							check(c._rear(u) >= 0 and c._cell(u) < Config.TRACK_CELLS, "%s: tutti dentro le caselle" % id)
+	# Un nome sconosciuto ripiega sullo scontro di partenza.
+	var d := Combat.new()
+	d.start(0, "foot", "junkiddo", "atsniffer42b", -1, "nessuno")
+	check(d.encounter == Config.DEFAULT_ENCOUNTER["foot"], "scontro sconosciuto: quello di partenza")
+	# Ogni nodo della mappa ha sempre lo stesso scontro, del suo tipo.
+	for node in 30:
+		var id := Config.pick_encounter("rail", node)
+		check(id == Config.pick_encounter("rail", node), "lo stesso nodo dà lo stesso scontro")
+		check((Config.ENCOUNTERS["rail"] as Dictionary).has(id), "lo scontro è del tipo del nodo")
+	var seen := {}
+	for node in 60:
+		seen[Config.pick_encounter("foot", node)] = true
+	check(seen.size() == (Config.ENCOUNTERS["foot"] as Dictionary).size(), "sulla mappa compaiono tutti gli scontri")
+	# Nei gruppi ognuno parte da un punto diverso delle sue intenzioni.
+	var g := Combat.new()
+	g.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")
+	check(g.current_intent(0) != g.current_intent(1) or g.current_intent(1) != g.current_intent(2),
+		"in un gruppo non fanno tutti la stessa cosa")
+
+
+## Bersagli: le carte che colpiscono uno solo lo scelgono, quelle "a tutti"
+## valgono per tutti.
+func test_targets() -> void:
+	var c := Combat.new()
+	c.rng.seed = 1
+	c.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")
+	c.energy = 10
+	c.set_hand(["rifiuto_affidabile"])
+	check(c.needs_target(0), "con più nemici un colpo singolo vuole un bersaglio")
+	var hp0: int = c.enemies[0]["hp"]
+	var hp2: int = c.enemies[2]["hp"]
+	c.play_card(0, 2)
+	check(c.enemies[2]["hp"] == hp2 - 7 and c.enemies[0]["hp"] == hp0, "colpisce solo il bersaglio scelto")
+	# Fragile e Fiacco valgono per tutti: non chiedono un bersaglio.
+	c.set_hand(["spinta_frenetica"])
+	check(not c.needs_target(0), "Abbaglianti non chiede un bersaglio")
+	c.play_card(0)
+	for i in 3:
+		check(c.enemies[i]["fiacco"] == 2, "Fiacco a tutti i nemici")
+	# Un bersaglio morto non si sceglie: la carta va su un altro.
+	c.enemies[1]["hp"] = 0
+	c.enemies[1]["dead"] = true
+	check(not c.can_target(0, 1), "un nemico a terra non è un bersaglio")
+	c.set_hand(["rifiuto_affidabile"])
+	var hp_before: int = c.enemies[0]["hp"]
+	c.play_card(0, 1)
+	check(c.enemies[0]["hp"] == hp_before - 7, "bersaglio non valido: va sul primo in piedi")
+	# Con un nemico solo rimasto non c'è niente da scegliere.
+	c.enemies[2]["hp"] = 0
+	c.enemies[2]["dead"] = true
+	c.set_hand(["rifiuto_affidabile"])
+	check(not c.needs_target(0), "un nemico solo: nessuna scelta")
+	# Si vince solo quando sono a terra tutti.
+	c.enemies[0]["hp"] = 3
+	c.set_hand(["rifiuto_affidabile"])
+	c.play_card(0)
+	check(c.finished and c.victory, "l'ultimo a terra: vittoria")
+	# Lo stesso binario: Sputafuoco sceglie solo chi ti corre accanto.
+	var r := Combat.new()
+	r.rng.seed = 1
+	r.start(0, "rail", "junking", "atsniffer42b", -1, "predoni")
+	r.energy = 10
+	r.set_hand(["sputafuoco"])
+	for i in 3:
+		check(r.can_target(0, i) == (r.enemies[i]["lane"] == r.player_lane), "Sputafuoco: solo sul tuo binario")
+	var mine := -1
+	for i in 3:
+		if r.enemies[i]["lane"] == r.player_lane:
+			mine = i
+	r.play_card(0, mine)
+	check(r.enemies[mine]["burn"] == 3, "brucia chi ti sta accanto")
+
+
+## Sui binari i nemici di un gruppo stanno alle stesse regole tra loro.
+func test_group_rails() -> void:
+	var c := Combat.new()
+	c.rng.seed = 1
+	c.start(0, "rail", "junkiddo", "atsniffer42b", -1, "predoni")
+	for e: Dictionary in c.enemies:
+		e["drive"] = []
+	# Due nemici in fila sullo stesso binario: quello dietro tampona l'altro.
+	c.player_lane = 0
+	c.speed = 0
+	c.enemies[0]["lane"] = 1
+	c.enemies[0]["speed"] = 3
+	c.enemies[1]["lane"] = 1
+	c.enemies[1]["speed"] = 4
+	c.enemies[2]["lane"] = 0
+	c.enemies[2]["speed"] = 8
+	var front: int = c.enemies[1]["hp"]
+	var back: int = c.enemies[0]["hp"]
+	var impact: int = c.enemies[0]["impact"]
+	c._advance(0, 1)
+	check(c.enemies[1]["hp"] == front - impact, "un nemico che tampona un altro gli fa il suo urto")
+	check(c.enemies[0]["hp"] == back - int(roundf(impact * Config.COLLISION_RECOIL)), "e prende il contraccolpo")
+	check(c.enemies[0]["speed"] == 4 and c.enemies[1]["speed"] == 5, "e lo spinge avanti")
+	# Tamponare il primo di una fila spinge tutta la fila.
+	c.enemies[0]["speed"] = 3
+	c.enemies[1]["speed"] = 4
+	c.enemies[0]["hp"] = 16
+	c.enemies[1]["hp"] = 16
+	c.player_lane = 1
+	c.speed = 2
+	c._advance(c.PLAYER, 1)
+	check(c.speed == 3 and c.enemies[0]["speed"] == 4 and c.enemies[1]["speed"] == 5, "la spinta passa lungo la fila")
+	# Chi accelera dal bordo davanti fa arretrare tutti gli altri.
+	c = Combat.new()
+	c.rng.seed = 1
+	c.start(0, "rail", "junkiddo", "turbodiesel69", -1, "predoni")
+	c.player_lane = 0
+	c.speed = Config.TRACK_CELLS - 1
+	c.enemies[0]["lane"] = 1
+	c.enemies[0]["speed"] = 5
+	c.enemies[1]["lane"] = 1
+	c.enemies[1]["speed"] = 2
+	c.enemies[2]["lane"] = 0
+	c.enemies[2]["speed"] = 0
+	var last_hp: int = c.enemies[2]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[1]["speed"] == 1, "dal bordo: arretrano tutti i nemici")
+	check(c.enemies[2]["hp"] == last_hp - Config.EDGE_DAMAGE, "chi è già in fondo prende danno")
+	# Un nemico che arriva al bordo fa arretrare anche gli altri nemici.
+	c.speed = 3
+	c.enemies[0]["speed"] = Config.TRACK_CELLS - 1
+	c.enemies[1]["speed"] = 2
+	c._advance(0, 1)
+	check(c.speed == 2 and c.enemies[1]["speed"] == 1, "il bordo vale per tutti, anche per i nemici")
+	# Cambiando binario un nemico urta anche un altro nemico.
+	c = Combat.new()
+	c.rng.seed = 1
+	c.start(0, "rail", "junkiddo", "atsniffer42b", -1, "predoni")
+	c.player_lane = 0
+	c.speed = 0
+	c.enemies[0]["lane"] = 1
+	c.enemies[0]["speed"] = 5
+	c.enemies[1]["lane"] = 0
+	c.enemies[1]["speed"] = 5
+	c.enemies[2]["lane"] = 0
+	c.enemies[2]["speed"] = 8
+	var side_hp: int = c.enemies[1]["hp"]
+	c._switch(0, 0)
+	check(c.enemies[1]["hp"] < side_hp, "scontro di fianco tra nemici")
+	check(c.enemies[0]["lane"] == 1, "pari stazza: resta sul suo binario")
+	# Un nemico a terra lascia libero il binario.
+	c.enemies[2]["hp"] = 0
+	c.enemies[2]["dead"] = true
+	c.speed = 7
+	c._advance(c.PLAYER, 1)
+	check(c.speed == 8, "un nemico a terra non occupa più la sua casella")
+
+
+## Le intenzioni nuove: Forza a sé o al gruppo, Guasto al giocatore.
+func test_enemy_intents() -> void:
+	var c := Combat.new()
+	c.rng.seed = 1
+	c.start(0, "foot", "junkiddo", "atsniffer42b", -1, "custode")
+	c.enemies[0]["intent_index"] = 1  # si dà Forza
+	c.hand.clear()
+	c.end_turn()
+	check(c.enemies[0]["strength"] == 3, "il custode si dà Forza")
+	check(c.enemy_attack_damage(0, {"type": "attack", "amount": 12}) == 15, "la Forza si somma ai suoi colpi")
+	var g := Combat.new()
+	g.rng.seed = 1
+	g.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")
+	for e: Dictionary in g.enemies:
+		e["intent_index"] = 2  # Forza a tutto il gruppo
+	g.hand.clear()
+	g.end_turn()
+	check(g.enemies[0]["strength"] == 3 and g.enemies[2]["strength"] == 3, "Forza a tutto il gruppo, da ognuno")
+	var r := Combat.new()
+	r.rng.seed = 1
+	r.start(0, "rail", "junkiddo", "atsniffer42b", -1, "esattore")
+	r.enemies[0]["intent_index"] = 2  # Pignoramento: Guasto
+	r.enemies[0]["drive"] = []
+	r.hand.clear()
+	r.speed = 5
+	r.end_turn()
+	check(r.guasto == 0 and r.speed < 5 + Config.SPEED_PER_TURN, "il Guasto dell'esattore toglie velocità al turno dopo")
+
+
+## Come test_random_playthroughs, su tutti gli scontri e scegliendo bersagli a caso.
+func test_random_encounters() -> void:
+	var picker := RandomNumberGenerator.new()
+	picker.seed = 7
+	for scenario: String in ["rail", "foot"]:
+		for id: String in Config.ENCOUNTERS[scenario]:
+			var wins := 0
+			var games := 120
+			for game in games:
+				var c := Combat.new()
+				c.rng.seed = game + 1
+				c.start(0, scenario, ["junkiddo", "junking"][game % 2], ["atsniffer42b", "turbodiesel69"][(game / 2) % 2], -1, id)
+				var guard := 0
+				while not c.finished and guard < 3000:
+					guard += 1
+					var playable: Array[int] = []
+					for i in c.hand.size():
+						if c.can_play(i):
+							playable.append(i)
+					if not playable.is_empty():
+						var card: int = playable[picker.randi_range(0, playable.size() - 1)]
+						var targets: Array[int] = []
+						for i in c.enemies.size():
+							if c.can_target(card, i):
+								targets.append(i)
+						c.play_card(card, targets[picker.randi_range(0, targets.size() - 1)] if not targets.is_empty() else -1)
+					else:
+						c.end_turn()
+					if c.use_speed:
+						for u in c._units():
+							check(c._overlapping(u, c._lane(u)).is_empty() or c.finished, "%s: mai due nella stessa casella" % id)
+							check((c._rear(u) >= 0 and c._cell(u) < Config.TRACK_CELLS) or c.finished, "%s: tutti dentro le caselle" % id)
+					for e: Dictionary in c.enemies:
+						check(int(e["hp"]) >= 0 and int(e["block"]) >= 0, "%s: valori mai negativi" % id)
+						check(not bool(e["dead"]) or int(e["hp"]) == 0, "%s: chi è a terra ha vita zero" % id)
+					check(c.finished or count_cards(c) == 12, "%s: nessuna carta persa o duplicata" % id)
+				check(c.finished, "%s: lo scontro finisce" % id)
+				check(c.victory == c.alive_enemies().is_empty(), "%s: vittoria solo coi nemici tutti a terra" % id)
+				wins += 1 if c.victory else 0
+			print("scontro %-4s %-9s %3d su %d vinte" % [scenario, id, wins, games])

@@ -145,9 +145,11 @@ func _on_node_chosen(id: int) -> void:
 	pending_node = id
 	match str(data.nodes[id]["type"]):
 		"rail":
-			_start_combat("rail", WorkshopData.pick_set("rail", id))
-		"foot", "boss":
-			_start_combat("foot", WorkshopData.pick_set(str(data.nodes[id]["type"]), id))
+			_start_combat("rail", WorkshopData.pick_set("rail", id), Config.pick_encounter("rail", id))
+		"foot":
+			_start_combat("foot", WorkshopData.pick_set("foot", id), Config.pick_encounter("foot", id))
+		"boss":
+			_start_combat("foot", WorkshopData.pick_set("boss", id), Config.BOSS_ENCOUNTER)
 		"event":
 			map.show_notice("EVENTO", "Segnaposto: qui ci sarà un evento esterno,\\nda risolvere col secondo mazzo.", "PROSEGUI", func() -> void: map.busy = false)
 		"rest", "forge", "relic", "garage":
@@ -193,7 +195,8 @@ func _close_site() -> void:
 
 
 ## "scene_set": la scenografia dell'officina da usare, "" per la scena di partenza.
-func _start_combat(scenario: String, scene_set: String = "") -> void:
+## "encounter": lo scontro (Config.ENCOUNTERS), "" per quello di partenza.
+func _start_combat(scenario: String, scene_set: String = "", encounter: String = "") -> void:
 	await _fade_to(1.0)
 	map.visible = false
 	combat = COMBAT_SCENE.instantiate()
@@ -207,6 +210,7 @@ func _start_combat(scenario: String, scene_set: String = "") -> void:
 	combat.set("bonus_max_hp", run.bonus_max_hp)
 	combat.set("bonus_impact", run.bonus_impact)
 	combat.set("scene_set", scene_set)
+	combat.set("encounter", encounter)
 	add_child(combat)
 	move_child(combat, fade.get_index())
 	combat.connect("combat_finished", _on_combat_finished)

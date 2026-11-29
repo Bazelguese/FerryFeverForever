@@ -342,6 +342,23 @@ static func speed_needed(id: String, scenario: String) -> int:
 	return needed
 
 
+## Vero se la faccia ha un effetto che colpisce un nemico solo: con più
+## nemici in campo, chi la gioca sceglie quale. Fragile e Fiacco valgono per
+## tutti, come i danni segnati "all".
+static func is_targeted(id: String, scenario: String) -> bool:
+	for effect: Dictionary in get_card(id)[scenario]["effects"]:
+		match effect["type"]:
+			"damage":
+				if not effect.get("all", false):
+					return true
+			"damage_per_consumed", "block_to_damage", "enemy_speed", "enemy_block_damage":
+				return true
+			"status":
+				if effect["status"] == "bruciatura":
+					return true
+	return false
+
+
 ## Vero se la faccia ha un effetto che vale solo sullo stesso binario del nemico.
 static func needs_same_lane(id: String, scenario: String) -> bool:
 	for effect: Dictionary in get_card(id)[scenario]["effects"]:
