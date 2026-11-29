@@ -14,6 +14,7 @@ const Config := preload("res://scripts/config.gd")
 const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Hud3D := preload("res://scripts/hud3d.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
@@ -691,7 +692,66 @@ func _build_dial() -> void:
 			_dial_segments[mini(int(slot), SPEED_MAX - 1)].append(Vector2(x, y))
 
 
+## Lo strumento vero (tachimetro ed energia fatti di pezzi 3D) e l'immagine
+## che lo mostra. L'immagine sta dietro alle scritte di questa schermata.
+var _gauge: Hud3D
+var _gauge_view: TextureRect
+
+
+func _build_gauge() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Hud3D.SIZE
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	_gauge = Hud3D.new()
+	viewport.add_child(_gauge)
+	_gauge_view = TextureRect.new()
+	_gauge_view.texture = viewport.get_texture()
+	_gauge_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_gauge_view.size = Vector2(Hud3D.SIZE)
+	_gauge_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gauge_view.show_behind_parent = true
+	var cut := ShaderMaterial.new()
+	cut.shader = preload("res://shaders/hud_object.gdshader")
+	_gauge_view.material = cut
+	add_child(_gauge_view)
+
+
 func _draw_dial() -> void:
+	if _gauge == null:
+		_build_gauge()
+	_gauge_view.visible = combat.use_speed
+	if not combat.use_speed:
+		_draw_energy(false)
+		return
+	var limit: int = combat.current_segment()["limit"]
+	var over := combat.overspeed_damage()
+	# Lo strumento segue l'entrata e l'uscita dell'interfaccia.
+	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
+	var at := DIAL + Vector2(2, -5)
+	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 60.0))
+	_gauge.speed = _needle
+	_gauge.limit = limit
+	_gauge.energy = combat.energy
+	_gauge.overspeed = over > 0
+	var digits3 := "%02d" % combat.speed
+	var ink3 := UI.RED if over > 0 else UI.BONE
+	if _dial_kick > 0.5:
+		ink3 = UI.AMBER if _dial_gain else UI.SKY
+	_mono(at.x - UI.mono_width(digits3, UI.MONO_BIG) / 2.0, at.y + 8.0 - roundf(_dial_kick * 4.0), digits3, ink3, UI.MONO_BIG)
+	# Sopra le lampadine: il limite del tratto, o l'avviso se lo stai sforando.
+	var side := at.x + 30.0
+	if over > 0:
+		if fmod(time, 0.6) < 0.4:
+			_small(side, 203, "TROPPO VELOCE", UI.RED)
+			_small(side, 212, "PERDI %d VITA" % over, UI.RED)
+	else:
+		_small(side, 212, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
+
+
+## Il tachimetro piatto di prima: non più usato, tenuto per confronto.
+func _draw_dial_flat() -> void:
 	_draw_energy(combat.use_speed)
 	if not combat.use_speed:
 		return
