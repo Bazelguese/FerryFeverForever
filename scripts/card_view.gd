@@ -216,6 +216,9 @@ func _draw() -> void:
 	draw_rect(Rect2(w - 16, h - 1, 11, 9), UI.BLACK if light else UI.BONE)
 	UI.pixel_icon(self, FACE_ICONS["rail" if light else "foot"], Vector2(w - 14, h), 1.0, {"o": UI.BONE if light else UI.BLACK})
 
+	if in_hand:
+		# Ombra sul ripiano: la carta è un oggetto appoggiato lì.
+		draw_rect(Rect2(1, 2, w + 3, h + 1), Color(0, 0, 0, 0.45))
 	draw_rect(Rect2(-1, -1, w + 2, h + 2), UI.BLACK)
 	draw_rect(Rect2(0, 0, w, h), UI.BONE if lit else (UI.BLACK if light else UI.DIM))
 	draw_rect(Rect2(1, 1, w - 2, h - 2), paper)

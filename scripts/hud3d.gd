@@ -72,6 +72,9 @@ var key_off := false
 ## quale ha il puntatore sopra: sotto ognuna si accende una spia.
 var card_slots: Array = []
 var card_hover := -1
+## Vero per la copia che disegna solo i pezzi davanti alle carte (bordo del
+## ripiano e pinze): la sua immagine va sopra la mano.
+var front_only := false
 
 var _left: Node3D
 var _right: Node3D
@@ -97,6 +100,11 @@ var _energy_seen := -1
 var _lcd_seen := ""
 var _lcd_blank := 0.0
 var _slot_lamps: Array = []
+var _front: Node3D
+var _clips: Array = []
+var _clip_open: Array = []
+var _slots_seen := 0
+var _clip_kick := 0.0
 var _key_glow: OmniLight3D
 var _counter_blink := [0.0, 0.0, 0.0]
 var _speed_seen := 0.0
@@ -166,7 +174,7 @@ static func _font(path: String) -> FontFile:
 ## Una scritta appoggiata su una superficie: sta nella scena, quindi si
 ## inclina e si accorcia come la superficie su cui è.
 func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int = 11,
-		path: String = MONO_FONT) -> Label3D:
+		path: String = MONO_FONT, bright: bool = false) -> Label3D:
 	var label := Label3D.new()
 	label.font = _font(path)
 	label.font_size = size * TEXT_DETAIL
@@ -176,7 +184,14 @@ func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int =
 	label.outline_size = 0
 	label.shaded = false
 	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	# Le scritte si disegnano dopo il passaggio dei contorni: quello scurisce
+	# i pixel dove cambia la tinta, e una scritta chiara ne uscirebbe spenta.
+	# Vale per le scritte chiare; quelle scure restano com'erano.
+	if bright:
+		label.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+		label.render_priority = 10
+	else:
+		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	label.position = at
 	label.rotation = Vector3(-PI / 2.0, 0, 0)
 	parent.add_child(label)
@@ -186,7 +201,7 @@ func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int =
 ## Una targhetta avvitata, col nome di quello che ha accanto.
 func _tag(parent: Node3D, at: Vector3, width: float, text: String) -> void:
 	k.box(parent, Vector3(width, 0.1, 1.3), at + Vector3(0, 0.05, 0), Color("0e0c14"), 0.0)
-	_label(parent, at + Vector3(0, 0.12, 0.0), text, Color("ffd35a"), 14, SMALL_FONT)
+	_label(parent, at + Vector3(0, 0.12, 0.0), text, Color("ffd35a"), 14, SMALL_FONT, true)
 
 
 func _build() -> void:
@@ -200,17 +215,24 @@ func _build() -> void:
 	k.box(self, Vector3(23.6, 0.7, 0.6), tray + Vector3(0, 0.75, -4.5), Kit.RUST, 0.8)
 	for i in 9:
 		k.cyl(self, 0.16, 0.14, tray + Vector3(-10.0 + i * 2.5, 1.14, -4.5), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
-	# Il bordo davanti: le carte ci stanno infilate dietro (questa striscia
-	# viene ridisegnata sopra le carte, vedi hud_view.gd).
-	k.box(self, Vector3(23.6, 1.1, 2.4), tray + Vector3(0, 0.25, 4.0), Kit.RUST, 0.8)
-	k.box(self, Vector3(23.6, 0.2, 0.3), tray + Vector3(0, 0.86, 2.95), Kit.GOLD, 0.6)
-	# Le spie: una sotto ogni carta, sul bordo davanti e sulla sponda dietro.
+	# Il bordo davanti e le pinze che tengono le carte: stanno in un gruppo
+	# a parte, che viene ridisegnato sopra la mano (vedi hud_view.gd).
+	_front = k.group(self, tray)
+	k.box(_front, Vector3(23.6, 1.1, 2.4), Vector3(0, 0.25, 4.0), Kit.RUST, 0.8)
+	k.box(_front, Vector3(23.6, 0.2, 0.3), Vector3(0, 0.86, 2.95), Kit.GOLD, 0.6)
 	for i in 12:
 		_slot_lamps.append([
-			k.box(self, Vector3(1.6, 0.16, 0.4), tray + Vector3(0, 0.84, 3.5), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
-			k.box(self, Vector3(2.4, 0.2, 0.55), tray + Vector3(0, 0.86, 3.5), Kit.CREAM, 0.0, Vector3.ZERO, 1.0),
+			k.box(_front, Vector3(1.0, 0.16, 0.4), Vector3(0, 0.84, 3.6), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
+			k.box(_front, Vector3(1.4, 0.2, 0.5), Vector3(0, 0.86, 3.6), Kit.CREAM, 0.0, Vector3.ZERO, 1.0),
 			k.box(self, Vector3(1.2, 0.14, 0.3), tray + Vector3(0, 1.14, -4.5), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
 		])
+		# La pinza: due ganasce che salgono sopra il fondo della carta.
+		var clip := k.group(_front, Vector3(0, 0.8, 3.1))
+		for side: float in [-1.0, 1.0]:
+			k.box(clip, Vector3(0.7, 0.5, 0.7), Vector3(side * 1.7, 0.25, -0.2), Kit.STEEL, 0.5)
+			k.box(clip, Vector3(0.9, 0.6, 0.35), Vector3(side * 1.7, 0.3, -0.6), Kit.GOLD, 0.4)
+		_clips.append(clip)
+		_clip_open.append(0.0)
 	# Le guide in cui si infilano le carte.
 	for i in 10:
 		k.box(self, Vector3(0.14, 0.1, 6.4), tray + Vector3(-10.35 + i * 2.3, 0.6, 0.4), Kit.IRON, 0.5)
@@ -227,6 +249,11 @@ func _build() -> void:
 	_build_left()
 	_build_right()
 	_alarm = k.light(_left, GAUGE + Vector3(0, FACE_Y + 2.4, 0.6), Kit.CORAL, 0.0, 9.0)
+	# La copia che fa da strato davanti tiene solo bordo e pinze.
+	if front_only:
+		for child in get_children():
+			if child is Node3D and child != _front and child != camera and not child is Light3D:
+				child.visible = false
 
 
 func _build_left() -> void:
@@ -267,7 +294,7 @@ func _build_left() -> void:
 	var plate := Vector3(0.95, 0.14, 1.4)
 	k.box(_left, Vector3(5.5, 0.1, 1.5), plate + Vector3(0, 0.04, 0), Kit.LAMP, 0.0, Vector3.ZERO, 0.8)
 	k.box(_left, Vector3(5.2, 0.12, 1.2), plate + Vector3(0, 0.06, 0), Color("0e0c14"), 0.0)
-	_label(_left, plate + Vector3(0, 0.14, 0.02), "ENERGIA", Color("ffd35a"))
+	_label(_left, plate + Vector3(0, 0.14, 0.02), "ENERGIA", Color("ffd35a"), 11, MONO_FONT, true)
 	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
 	var at := Vector3(-1.3, 0.2, 3.0)
 	k.box(_left, Vector3(8.8, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
@@ -412,19 +439,29 @@ func _process(delta: float) -> void:
 	_key.position.y = lerpf(_key.position.y, 0.35 + want, minf(1.0, delta * 30.0))
 	_key_label.modulate = Color("6a6478") if key_off else Color("14111c")
 	_key_glow.light_energy = 0.0 if key_off else (1.2 + 0.9 * sin(time * 2.4) + (1.5 if key_hover else 0.0))
-	# Spie delle carte.
+	# Spie e pinze delle carte. Una pinza si apre quando la sua carta viene
+	# alzata, e tutte scattano quando la mano cambia.
+	if card_slots.size() != _slots_seen:
+		_slots_seen = card_slots.size()
+		_clip_kick = 1.0
+	_clip_kick = maxf(0.0, _clip_kick - delta * 5.0)
 	for i in _slot_lamps.size():
 		var lamp: Array = _slot_lamps[i]
 		var here := i < card_slots.size() and not boot
 		var hot := here and i == card_hover
 		if here:
 			var x := (float(card_slots[i]) - SIZE.x / 2.0) / PX
-			for v in 3:
-				lamp[v].position.x = x
+			lamp[0].position.x = x
+			lamp[1].position.x = x
+			lamp[2].position.x = x
+			_clips[i].position.x = x
 		var wave := fmod(time * 1.6 - i * 0.18, 2.4) < 1.9
 		lamp[0].visible = here and not hot and wave
 		lamp[1].visible = hot
 		lamp[2].visible = here and (hot or wave)
+		_clip_open[i] = lerpf(_clip_open[i], 1.0 if hot else 0.0, minf(1.0, delta * 14.0))
+		_clips[i].visible = here
+		_clips[i].scale = Vector3(1.0 + _clip_open[i] * 0.25, 1.0, 1.0 - _clip_open[i] * 0.5 + sin(_clip_kick * PI) * 0.6)
 
 
 ## Rettangolo sullo schermo del cruscotto (in pixel della sua immagine) di

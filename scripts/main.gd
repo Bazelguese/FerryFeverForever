@@ -957,6 +957,7 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 			stage.play_player_hit(power)
 			if hud.board != null:
 				hud.board.jolt(power)
+				hud.front.jolt(power)
 			hud.hit_flash = 0.4 + power * 0.8
 			if kind == "attack":
 				_damage_number(where, lost_hp, Color(1.0, 0.35, 0.25))
