@@ -1,5 +1,5 @@
 extends Node
-## Tavola dei nemici nuovi in prova (proposte/nemici_rotaia.gd): ogni riga un
+## Tavola dei nemici nuovi in prova (scripts/models_rotaia.gd): ogni riga un
 ## nemico, ogni colonna un momento. Stessa resa degli scontri, stessa
 ## inquadratura; come nello scontro il nemico è girato e corre verso +x.
 ## Non fa parte del gioco.
@@ -11,7 +11,7 @@ extends Node
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
-const Nemici := preload("res://proposte/nemici_rotaia.gd")
+const Nemici := preload("res://scripts/models_rotaia.gd")
 const UI := preload("res://scripts/ui.gd")
 const Palette := preload("res://scripts/palette.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")

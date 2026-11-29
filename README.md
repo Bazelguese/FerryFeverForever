@@ -36,6 +36,8 @@ un clic sulla carta e uno sul nemico.
 
 ![I quattro modelli nuovi nell'officina](anteprima/nemici-modelli.png)
 
+![Granchio cingolato, sfere sparabulloni, ragno a muro e il suo salto](anteprima/nemici-rotaia-in-scontro.png)
+
 Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
 arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
@@ -56,7 +58,8 @@ guardando la scena vera del gioco.
 ![Banco delle scenografie](anteprima/officina-scenografie.png)
 
 **Banco dei modelli** — Junkiddo, Junking, ATSniffer42b, TurboDiesel69 e
-i nemici (trivella, carro esattore, carrello predone, mostro, custode di
+i nemici (trivella, carro esattore, carrello predone, granchio cingolato,
+sfera sparabulloni, ragno a muro, mostro, custode di
 ottone, larva):
 
 - *Insieme*: scala, posizione e rotazione di tutto il modello; per i mezzi,
@@ -144,9 +147,10 @@ Limiti da sapere:
 
 Due tipi di scontro:
 
-- **Sui binari**: carrello contro un mezzo nemico (trivella, carro esattore) o
-  un gruppo di tre carrelli predoni, in corsa, con la velocità e i limiti del
-  tratto.
+- **Sui binari**: carrello contro un mezzo nemico (trivella, carro esattore,
+  granchio cingolato, ragno a muro) o un gruppo (tre carrelli predoni, due
+  sfere sparabulloni), in corsa, con la velocità e i limiti del tratto. Il
+  ragno sta a cavallo dei due binari e salta addosso a chi trova.
 - **A piedi**: il lavoratore contro un mostro, il custode di ottone o tre larve,
   in una sala in rovina. Niente velocità: mazzo e schermo cambiano di
   conseguenza.
@@ -245,6 +249,7 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/set_props.gd` | Catalogo degli oggetti di scena di una scenografia |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
 | `scripts/models_enemies.gd` | Modelli e animazioni dei nemici nuovi: carro esattore, carrello predone, custode di ottone, larva |
+| `scripts/models_rotaia.gd` | Modelli e movimenti di granchio cingolato, sfera sparabulloni e ragno a muro |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
 | `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio; accetta anche pose fatte a mano |
 | `modelli/` | Lo scheletro umano con le sue 76 animazioni (KayKit, licenza CC0, inclusa) e lo strumento che lo ricava |

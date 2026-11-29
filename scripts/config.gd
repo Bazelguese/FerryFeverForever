@@ -101,7 +101,12 @@ const TRACK := [
 ##   drive    in corsa: mosse da pilota, una per turno prima dell'azione
 ##              {"type": "speed", "amount": A}   negativo = frenata
 ##              {"type": "switch"}               cambia binario
+##              {"type": "jump", "amount": A}    salta di A caselle (negativo:
+##                    indietro) scavalcando chi c'è in mezzo; chi sta dove
+##                    atterra è schiacciato (vedi combat.gd, _jump)
 ##   size     in corsa: quante caselle occupa (la velocità è il muso)
+##   wide     in corsa: sta a cavallo di tutti i binari, come un muro. Non
+##            cambia binario e lo si ha davanti su ogni binario
 ##   impact   in corsa: urto, il danno che fa quando è lui a colpire
 const ENEMY_TYPES := {
 	# --- In corsa -------------------------------------------------------------
@@ -154,6 +159,55 @@ const ENEMY_TYPES := {
 			{"type": "speed", "amount": 1},
 		],
 	},
+	## Guscio a cupola su un cingolo per rotaia, con due lanciarottami a
+	## tamburo: tante raffiche piccole, e si chiude nel guscio.
+	"granchio": {
+		"name": "Granchio cingolato", "model": "granchio", "hp": 45, "size": 1, "impact": 8,
+		"intents": [
+			{"type": "attack", "amount": 3, "hits": 3},
+			{"type": "block", "amount": 10},
+			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "attack", "amount": 4, "hits": 2},
+		],
+		"drive": [
+			{"type": "speed", "amount": 1},
+			{"type": "switch"},
+			{"type": "speed", "amount": 1},
+			{"type": "speed", "amount": -1},
+		],
+	},
+	## Palla corazzata con lo sparabulloni: un turno prende la mira (e si
+	## copre), quello dopo spara forte. In coppia, una mira mentre l'altra spara.
+	"sfera": {
+		"name": "Sfera sparabulloni", "model": "sfera", "hp": 22, "size": 1, "impact": 6,
+		"intents": [
+			{"type": "block", "amount": 4},
+			{"type": "attack", "amount": 12, "hits": 1},
+		],
+		"drive": [
+			{"type": "switch"},
+			{"type": "speed", "amount": 1},
+			{"type": "speed", "amount": -1},
+		],
+	},
+	## Un muro che cammina, largo quanto i binari: non lo si supera cambiando
+	## binario. Avanza, indietreggia e salta addosso a chi trova.
+	"ragno": {
+		"name": "Ragno a muro", "model": "ragno", "hp": 90, "size": 1, "impact": 12, "wide": true,
+		"intents": [
+			{"type": "attack", "amount": 10, "hits": 1},
+			{"type": "block", "amount": 12},
+			{"type": "attack", "amount": 6, "hits": 2},
+			{"type": "attack", "amount": 16, "hits": 1},
+		],
+		"drive": [
+			{"type": "speed", "amount": 1},
+			{"type": "jump", "amount": 3},
+			{"type": "speed", "amount": -1},
+			{"type": "speed", "amount": 2},
+			{"type": "jump", "amount": -3},
+		],
+	},
 	# --- A piedi --------------------------------------------------------------
 	"creatura": {
 		"name": "Creatura dello strato", "model": "mostro", "hp": 70,
@@ -200,6 +254,12 @@ const ENCOUNTERS := {
 			{"type": "predone", "lane": 1, "cell": 5},
 			{"type": "predone", "lane": 0, "cell": 7},
 		]},
+		"granchio": {"name": "Granchio cingolato", "enemies": [{"type": "granchio", "lane": 1, "cell": 5}]},
+		"sfere": {"name": "Sfere sparabulloni", "enemies": [
+			{"type": "sfera", "lane": 1, "cell": 6},
+			{"type": "sfera", "lane": 0, "cell": 8},
+		]},
+		"ragno": {"name": "Ragno a muro", "enemies": [{"type": "ragno", "lane": 0, "cell": 7}]},
 	},
 	"foot": {
 		"creatura": {"name": "Creatura dello strato", "enemies": [{"type": "creatura"}]},

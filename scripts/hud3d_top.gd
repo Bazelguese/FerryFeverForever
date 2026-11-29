@@ -37,7 +37,9 @@ var turn := 1
 var segments: Array = []
 ## [corsia, casella del muso, lunghezza].
 var player_token := [0, 0, 1]
-## Per ogni nemico vivo: [corsia, casella, lunghezza, evidenziato].
+## Per ogni nemico vivo: [corsia, casella, lunghezza, evidenziato, largo].
+## "largo": sta a cavallo di tutte le corsie (la corsia è allora quella di
+## mezzo, anche frazionaria).
 var foe_tokens: Array = []
 var scroll := 0.0
 var relic_hover := -1
@@ -377,7 +379,7 @@ func _place_piece(slot: int, piece: MeshInstance3D, token: Array, delta: float) 
 	var depth := Config.TRACK_CELLS * CELL
 	var length := maxi(1, int(token[2]))
 	var want := Vector3(
-			(int(token[0]) - (Config.LANES - 1) / 2.0) * LANE_W,
+			(float(token[0]) - (Config.LANES - 1) / 2.0) * LANE_W,
 			0.86,
 			depth / 2.0 - (int(token[1]) + 1) * CELL + length * CELL / 2.0)
 	if delta > 0.0:
@@ -385,3 +387,5 @@ func _place_piece(slot: int, piece: MeshInstance3D, token: Array, delta: float) 
 		_piece_at[slot] = want if from == Vector3.ZERO else from.lerp(want, minf(1.0, delta * 9.0))
 	piece.position = _piece_at[slot]
 	piece.scale.z = length * CELL - 0.24
+	var wide := token.size() > 4 and bool(token[4])
+	piece.scale.x = (Config.LANES * LANE_W - 0.36) / (LANE_W - 0.36) if wide else 1.0

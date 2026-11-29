@@ -364,7 +364,11 @@ func _draw_top() -> void:
 	var foes := []
 	for i in combat.alive_enemies():
 		var e: Dictionary = combat.enemies[i]
-		foes.append([int(e["lane"]), int(e["speed"]), int(e["size"]), hover_target == i])
+		# Chi sta a cavallo dei binari (il ragno a muro) ha una pedina larga
+		# quanto tutti, in mezzo.
+		var wide := combat.is_wide(i)
+		var lane: float = (Config.LANES - 1) / 2.0 if wide else float(e["lane"])
+		foes.append([lane, int(e["speed"]), int(e["size"]), hover_target == i, wide])
 	top.foe_tokens = foes
 
 
@@ -516,7 +520,12 @@ func _draw_enemy(i: int) -> void:
 		var move := "CAMBIA BINARIO"
 		if drive["type"] == "speed":
 			move = "ACCELERA +%d" % drive["amount"] if int(drive["amount"]) >= 0 else "FRENA %d" % drive["amount"]
-		move = ("" if group else "PILOTA: ") + move
+		elif drive["type"] == "jump":
+			move = "SALTA AVANTI %d" % drive["amount"] if int(drive["amount"]) >= 0 else "SALTA INDIETRO %d" % -int(drive["amount"])
+		elif drive["type"] == "switch" and combat.is_wide(i):
+			move = ""
+		if move != "":
+			move = ("" if group else "PILOTA: ") + move
 		var move_w := UI.width(UI.small(), move, UI.SMALL)
 		_small(roundf(clampf(anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
 			anchor.y - 34.0, move, UI.AMBER)

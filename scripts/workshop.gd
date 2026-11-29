@@ -50,6 +50,7 @@ const FRAMING := {
 	"junkiddo": ["foot", 0.9, 3.2], "junking": ["foot", 1.3, 4.4],
 	"atsniffer42b": ["rail", 1.1, 5.6], "turbodiesel69": ["rail", 1.1, 5.6],
 	"trivella": ["rail", 1.6, 7.2], "esattore": ["rail", 1.6, 7.0], "predone": ["rail", 1.2, 4.6],
+	"granchio": ["rail", 1.2, 5.0], "sfera": ["rail", 1.4, 5.0], "ragno": ["rail", 1.8, 8.0],
 	"mostro": ["foot", 2.2, 7.6], "custode": ["foot", 1.8, 6.4], "larva": ["foot", 0.5, 3.0],
 }
 ## Numeri dell'animazione regolabili, per tipo di modello: [chiave, nome, minimo, massimo, partenza].
@@ -60,6 +61,9 @@ const ANIMS := {
 	"mostro": [["breath", "RESPIRO", 0.0, 4.0, 1.0], ["tendrils", "TENTACOLI", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 2.6],
 		["swipe", "ARTIGLIATA", 0.0, 3.0, 1.3]],
 	"esattore": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
+	"granchio": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
+	"sfera": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
+	"ragno": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
 	"predone": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
 	"custode": [["lunge", "AFFONDO", 0.0, 6.0, 2.6], ["swipe", "MAGLIO", 0.0, 3.0, 1.0]],
 	"larva": [["lunge", "AFFONDO", 0.0, 6.0, 2.6], ["swipe", "MORSO", 0.0, 3.0, 1.0]],
