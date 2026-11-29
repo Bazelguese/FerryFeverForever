@@ -146,30 +146,92 @@ const CARDS := {
 const SCENARIO_LABELS := {"rail": "In corsa", "foot": "A piedi"}
 
 
+## Una carta potenziata si scrive col nome della carta più "+": "frenata+".
+## Migliorano entrambe le facce (decisione di Davide). Di quanto, è SEGNAPOSTO:
+## danni e scudo +3, stati +1 (Guasto -1), velocità guadagnata +1, pesca +1.
+## Una faccia che non ha niente da migliorare costa 1 energia in meno.
+const UPGRADE_MARK := "+"
+const UPGRADE_AMOUNT := 3
+
+static var _upgraded := {}
+
+
+static func is_upgraded(id: String) -> bool:
+	return id.ends_with(UPGRADE_MARK)
+
+
+static func base_id(id: String) -> String:
+	return id.trim_suffix(UPGRADE_MARK)
+
+
+static func upgraded_id(id: String) -> String:
+	return base_id(id) + UPGRADE_MARK
+
+
 static func get_card(id: String) -> Dictionary:
-	return CARDS[id]
+	if not is_upgraded(id):
+		return CARDS[id]
+	if not _upgraded.has(id):
+		_upgraded[id] = _make_upgraded(CARDS[base_id(id)])
+	return _upgraded[id]
+
+
+static func _make_upgraded(card: Dictionary) -> Dictionary:
+	var out: Dictionary = card.duplicate(true)
+	for scenario: String in ["rail", "foot"]:
+		var f: Dictionary = out[scenario]
+		f["name"] = str(f["name"]) + UPGRADE_MARK
+		var improved := false
+		for effect: Dictionary in f["effects"]:
+			if _improve(effect):
+				improved = true
+		if not improved:
+			f["cost"] = maxi(0, int(f.get("cost", out["cost"])) - 1)
+	return out
+
+
+static func _improve(effect: Dictionary) -> bool:
+	var amount := int(effect.get("amount", 0))
+	match effect["type"]:
+		"damage", "block", "turn_damage", "damage_per_consumed", "enemy_block_damage":
+			effect["amount"] = amount + UPGRADE_AMOUNT
+			return true
+		"draw":
+			effect["amount"] = amount + 1
+			return true
+		"speed":
+			if amount > 0:
+				effect["amount"] = amount + 1
+				return true
+		"status":
+			if effect["status"] == "guasto":
+				effect["amount"] = maxi(0, amount - 1)
+			else:
+				effect["amount"] = amount + 1
+			return true
+	return false
 
 
 static func face(id: String, scenario: String) -> Dictionary:
-	return CARDS[id][scenario]
+	return get_card(id)[scenario]
 
 
 static func face_name(id: String, scenario: String) -> String:
-	return CARDS[id][scenario]["name"]
+	return get_card(id)[scenario]["name"]
 
 
 static func cost(id: String, scenario: String) -> int:
-	var card: Dictionary = CARDS[id]
+	var card: Dictionary = get_card(id)
 	return int(card[scenario].get("cost", card["cost"]))
 
 
 static func is_summon(id: String, scenario: String) -> bool:
-	return CARDS[id][scenario].has("summon")
+	return get_card(id)[scenario].has("summon")
 
 
 ## Tipo dell'effetto principale di una faccia: serve a scegliere l'icona.
 static func main_type(id: String, scenario: String) -> String:
-	var f: Dictionary = CARDS[id][scenario]
+	var f: Dictionary = get_card(id)[scenario]
 	var effects: Array = f["summon"]["effects"] if f.has("summon") else f["effects"]
 	for effect: Dictionary in effects:
 		match effect["type"]:
@@ -244,7 +306,7 @@ static func effect_lines(effects: Array) -> Array[String]:
 
 ## Righe brevi di una faccia, per la carta.
 static func face_lines(id: String, scenario: String) -> Array[String]:
-	var f: Dictionary = CARDS[id][scenario]
+	var f: Dictionary = get_card(id)[scenario]
 	var lines: Array[String] = []
 	if f.get("consume", false):
 		lines.append("Si consuma")
@@ -274,7 +336,7 @@ static func describe(id: String) -> String:
 ## carta si può giocare (a velocità zero una frenata non si attiva).
 static func speed_needed(id: String, scenario: String) -> int:
 	var needed := 0
-	for effect: Dictionary in CARDS[id][scenario]["effects"]:
+	for effect: Dictionary in get_card(id)[scenario]["effects"]:
 		if effect["type"] == "speed" and int(effect.get("amount", 0)) < 0:
 			needed += -int(effect["amount"])
 	return needed
@@ -282,7 +344,7 @@ static func speed_needed(id: String, scenario: String) -> int:
 
 ## Vero se la faccia ha un effetto che vale solo sullo stesso binario del nemico.
 static func needs_same_lane(id: String, scenario: String) -> bool:
-	for effect: Dictionary in CARDS[id][scenario]["effects"]:
+	for effect: Dictionary in get_card(id)[scenario]["effects"]:
 		if effect.get("same_lane", false):
 			return true
 	return false

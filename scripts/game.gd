@@ -1,5 +1,6 @@
 extends Control
-## Il giro di gioco: mappa → scontro → mappa. Eventi e soste sono segnaposto.
+## Il giro di gioco: mappa → scontro o luogo → mappa. Gli eventi veri, da
+## risolvere col secondo mazzo, sono ancora segnaposto.
 
 const MapData := preload("res://scripts/map_data.gd")
 const MapScreen := preload("res://scripts/map_screen.gd")
@@ -9,6 +10,8 @@ const SelectMenu := preload("res://scripts/select_menu.gd")
 const Workshop := preload("res://scripts/workshop.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 const Sound := preload("res://scripts/sound.gd")
+const Run := preload("res://scripts/run.gd")
+const SiteScreen := preload("res://scripts/site_screen.gd")
 const COMBAT_SCENE := preload("res://main.tscn")
 
 var data: MapData
@@ -18,6 +21,9 @@ var fade: ColorRect
 var player_hp := 0
 var player_max_hp := 0
 var pending_node := -1
+## Quello che la squadra si porta dietro nella discesa.
+var run := Run.new()
+var site: SiteScreen
 ## La squadra scelta a inizio discesa.
 var character := Roster.DEFAULT_CHARACTER
 var vehicle := Roster.DEFAULT_VEHICLE
@@ -67,7 +73,9 @@ func _on_team_confirmed(character_id: String, vehicle_id: String, _face: String)
 	character = character_id
 	vehicle = vehicle_id
 	menu.visible = false
-	player_max_hp = Roster.max_hp(character, vehicle)
+	run = Run.new()
+	run.start(character, vehicle)
+	player_max_hp = run.max_hp()
 	data = MapData.new()
 	data.generate(randi())
 	player_hp = player_max_hp
@@ -112,6 +120,8 @@ func _test_set(set_name: String) -> void:
 	testing = true
 	character = workshop.character
 	vehicle = workshop.vehicle
+	run = Run.new()
+	run.start(character, vehicle)
 	player_max_hp = Roster.max_hp(character, vehicle)
 	player_hp = player_max_hp
 	workshop.visible = false
@@ -123,6 +133,7 @@ func _test_set(set_name: String) -> void:
 func _sync_map() -> void:
 	map.player_hp = player_hp
 	map.player_max_hp = player_max_hp
+	map.carried = run.summary()
 
 
 func _on_node_chosen(id: int) -> void:
@@ -134,8 +145,36 @@ func _on_node_chosen(id: int) -> void:
 			_start_combat("foot", WorkshopData.pick_set(str(data.nodes[id]["type"]), id))
 		"event":
 			map.show_notice("EVENTO", "Segnaposto: qui ci sarà un evento esterno,\\nda risolvere col secondo mazzo.", "PROSEGUI", func() -> void: map.busy = false)
-		"rest":
-			map.show_notice("SOSTA", "Segnaposto: qui ci si fermerà\\na riprendere fiato.", "RIPARTI", func() -> void: map.busy = false)
+		"rest", "forge", "relic", "garage":
+			_open_site(str(data.nodes[id]["type"]))
+
+
+## Entra in un luogo: infermeria, banco da lavoro, deposito o rimessa.
+func _open_site(type: String) -> void:
+	await _fade_to(1.0)
+	map.visible = false
+	run.hp = player_hp
+	site = SiteScreen.new()
+	site.run = run
+	site.site = type
+	add_child(site)
+	move_child(site, fade.get_index())
+	site.finished.connect(_close_site)
+	Sound.ambience("menu")
+	await _fade_to(0.0)
+
+
+func _close_site() -> void:
+	await _fade_to(1.0)
+	site.queue_free()
+	site = null
+	player_hp = run.hp
+	player_max_hp = run.max_hp()
+	_sync_map()
+	map.visible = true
+	Sound.ambience("map")
+	await _fade_to(0.0)
+	map.busy = false
 
 
 ## "scene_set": la scenografia dell'officina da usare, "" per la scena di partenza.
@@ -148,6 +187,10 @@ func _start_combat(scenario: String, scene_set: String = "") -> void:
 	combat.set("character", character)
 	combat.set("vehicle", vehicle)
 	combat.set("start_hp", player_hp)
+	combat.set("run_deck", run.deck)
+	combat.set("bonus_speed", run.bonus_speed)
+	combat.set("bonus_max_hp", run.bonus_max_hp)
+	combat.set("bonus_impact", run.bonus_impact)
 	combat.set("scene_set", scene_set)
 	add_child(combat)
 	move_child(combat, fade.get_index())
@@ -176,7 +219,8 @@ func _on_combat_finished(victory: bool, hp: int) -> void:
 		await _fade_to(0.0)
 		map.show_notice("LA DISCESA FINISCE QUI", "Il carrello si ferma. Un altro lavoratore\\nprenderà il tuo posto.", "RICOMINCIA", new_run)
 		return
-	player_hp = hp
+	run.after_victory(hp)
+	player_hp = run.hp
 	_sync_map()
 	await _fade_to(0.0)
 	map.busy = false

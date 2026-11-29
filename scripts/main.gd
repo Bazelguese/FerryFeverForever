@@ -55,6 +55,11 @@ var vehicle := Roster.DEFAULT_VEHICLE
 ## fine si avvisa chi l'ha avviato invece di ricominciare.
 var embedded := false
 var start_hp := -1
+## Dalla discesa: mazzo attuale e potenziamenti del mezzo (vedi run.gd).
+var run_deck: Array = []
+var bonus_speed := 0
+var bonus_max_hp := 0
+var bonus_impact := 0
 ## Nome della scenografia dell'officina da usare ("" = scena di partenza).
 var scene_set := ""
 signal combat_finished(victory: bool, player_hp: int)
@@ -297,7 +302,10 @@ func _new_combat() -> void:
 	stage.restart_tour()
 	Sound.ambience(scenario)
 	Sound.play("fight")
-	combat.start(0, scenario, character, vehicle, start_hp)
+	combat.run_deck = run_deck
+	combat.bonus_max_hp = bonus_max_hp
+	combat.bonus_impact = bonus_impact
+	combat.start(bonus_speed, scenario, character, vehicle, start_hp)
 	# Inizio scontro: il nome di chi hai davanti.
 	hud.announce("CONTRO " + combat.enemy_name.to_upper(), UI.RED, 1.6)
 	hud.player_hp_visual = combat.player_hp
