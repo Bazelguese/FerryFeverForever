@@ -259,8 +259,13 @@ var _enemy_shield: Node3D
 var _glyphs: Array = []
 var _swing := 0.0
 var _lunge := 0.0
-## Quanto il mostro è impennato per caricare il colpo (0-1).
+## Quanto il nemico sta caricando il colpo (0-1): il mostro si impenna, la
+## trivella si siede indietro e manda la punta su di giri.
 var _rear := 0.0
+## Di quanto è rimasta indietro la trivella battuta, e dov'era il terreno al
+## fotogramma prima (per sapere quanto è scorso).
+var _wreck := 0.0
+var _scroll_before := 0.0
 ## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
 var _enemy_recoil := 0.0
 var _player_recoil := 0.0
@@ -537,6 +542,7 @@ func reset() -> void:
 	_death = 0.0
 	_lunge = 0.0
 	_rear = 0.0
+	_wreck = 0.0
 	_smoke.emitting = true
 	_drill["root"].position = Vector3(enemy_x, 0, 0)
 	_drill["root"].rotation = Vector3.ZERO
@@ -607,6 +613,14 @@ func play_finisher() -> void:
 	_hitstop = 0.28
 	shake = 1.8
 	_punch = 1.0
+
+
+## La trivella deragliata tocca terra: scossa, scintille e un lampo.
+func _drill_lands() -> void:
+	shake = maxf(shake, 1.4)
+	_punch = maxf(_punch, 0.6)
+	_burst_enemy.amount = 34
+	_impact(_burst_enemy, _drill["root"].position + Vector3(0, 0.4, 0.8), Kit.LAMP, Vector3(-0.6, 1.0, 0.3), 0.8)
 
 
 ## Il mostro battuto tocca terra: scossa, polvere e un lampo dove cade.
@@ -684,7 +698,8 @@ func play_lunge() -> void:
 	tween.tween_property(self, "_lunge", -0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "_lunge", 1.0, 0.08)
 	tween.tween_property(self, "_lunge", 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
-	# Il mostro si impenna mentre arretra e cala le braccia nell'affondo.
+	# Il nemico carica mentre arretra: il mostro si impenna e cala le braccia
+	# nell'affondo, la trivella si siede indietro e manda la punta su di giri.
 	var rear := create_tween()
 	rear.tween_property(self, "_rear", 1.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	rear.tween_property(self, "_rear", 0.0, 0.08)
@@ -715,6 +730,8 @@ func _process(delta: float) -> void:
 		_death = minf(1.0, _death + delta * 0.7)
 		if scenario == "foot" and before < Models.MONSTER_LANDS and _death >= Models.MONSTER_LANDS:
 			_monster_lands()
+		if scenario == "rail" and before < Models.DRILL_LANDS and _death >= Models.DRILL_LANDS:
+			_drill_lands()
 	if scenario == "rail":
 		_process_rail(delta)
 	else:
@@ -762,8 +779,11 @@ func _process_rail(delta: float) -> void:
 
 	var enemy: Node3D = _drill["root"]
 	if enemy_dead:
-		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + _death * 9.0, -_death * _death * 2.0, _enemy_at.y - _death * 2.0)
-		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
+		# Senza più spinta resta indietro: il terreno se la porta via. Come
+		# deraglia lo decide Models.pose_drill.
+		_wreck += (scroll - _scroll_before) * (smoothstep(0.1, 0.5, _death) * 0.12 + smoothstep(0.62, 1.0, _death) * 0.88)
+		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER - _wreck, 0, _enemy_at.y)
+		enemy.rotation = Vector3(0, PI, 0)
 		_smoke.emitting = false
 	else:
 		# Il nemico corre nella tua stessa direzione, con la punta in avanti;
@@ -771,13 +791,12 @@ func _process_rail(delta: float) -> void:
 		var away := (_enemy_at - _player_at).normalized()
 		var toward := -away * _lunge * Data.anim("trivella", "lunge", 3.0) * 0.5 + away * _enemy_recoil * 0.7
 		enemy.rotation = Vector3(0, PI, _enemy_recoil * 0.09)
-		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + toward.x,
-			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0) + _enemy_recoil * 0.12, _enemy_at.y + toward.y)
-		for wheel: Node3D in _drill["wheels"]:
-			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
-		for gear: Dictionary in _drill["gears"]:
-			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
+		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + toward.x, _enemy_recoil * 0.12, _enemy_at.y + toward.y)
+	_scroll_before = scroll
+	# Deragliando si rovescia dalla parte opposta a chi l'ha battuta.
+	Models.pose_drill(_drill, time, delta, speed_visual, Data.anim("trivella", "bob", 1.0), Data.anim("trivella", "spin", 1.0),
+		_rear, _lunge, 0.0 if enemy_dead else _enemy_recoil, _death if enemy_dead else 0.0,
+		1.0 if _player_at.y >= _enemy_at.y else -1.0)
 	_enemy_shield.position = Vector3(_enemy_at.x, 1.5, _enemy_at.y + 1.4)
 	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
 
