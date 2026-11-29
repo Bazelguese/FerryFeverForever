@@ -317,6 +317,73 @@ static func tick(p: Dictionary, time: float) -> void:
 	player.advance(delta)
 
 
+## Sposta i piedi rispetto a dove li ha messi l'animazione, piegando cosce e
+## stinchi quanto serve (le ginocchia vanno in avanti): serve a tenere un
+## piede piantato mentre il corpo si sposta. Va chiamata dopo tick, a ogni
+## fotogramma. "shifts" è {"l": Vector3, "r": Vector3}: di quanto spostare
+## ciascun piede, nello spazio del personaggio. "tilt" dice di quanto chi lo
+## muove ha inclinato tutto il personaggio attorno ai piedi (la sua rotazione
+## z, in radianti: sotto zero è in avanti): i piedi vengono rimessi dove
+## sarebbero senza l'inclinazione, piatti a terra. Se una gamba non ci
+## arriva, il bacino si abbassa.
+static func plant(p: Dictionary, shifts: Dictionary, tilt: float = 0.0) -> void:
+	var skeleton: Skeleton3D = p["skeleton"]
+	var upright := TO_SKELETON * Basis(Vector3.BACK, -tilt) * TO_SKELETON.inverse()
+	var hips := skeleton.find_bone("hips")
+	var legs: Array = []
+	var drop := 0.0
+	for side: String in ["l", "r"]:
+		var leg := {"bones": [skeleton.find_bone("upperleg." + side), skeleton.find_bone("lowerleg." + side),
+			skeleton.find_bone("foot." + side)]}
+		var top := skeleton.get_bone_global_pose(leg["bones"][0])
+		var knee := skeleton.get_bone_global_pose(leg["bones"][1])
+		var foot := skeleton.get_bone_global_pose(leg["bones"][2])
+		leg["thigh"] = top.origin.distance_to(knee.origin)
+		leg["shin"] = knee.origin.distance_to(foot.origin)
+		leg["to"] = upright * (foot.origin + TO_SKELETON * (shifts.get(side, Vector3.ZERO) as Vector3))
+		leg["flat"] = upright * foot.basis
+		# Quanto deve scendere il bacino perché questa gamba ci arrivi: ma
+		# solo un poco. Oltre, è il piede che si lascia trascinare.
+		var reach: float = (leg["thigh"] + leg["shin"]) * 0.985
+		var gap: Vector3 = leg["to"] - top.origin
+		var aside := Vector2(gap.x, gap.z).length()
+		var down := minf(-gap.y, reach)
+		var need := down - sqrt(maxf(reach * reach - aside * aside, 0.0))
+		var most := reach * 0.09
+		if need > most:
+			var near := sqrt(maxf(reach * reach - (down - most) * (down - most), 0.0))
+			leg["to"] = Vector3(top.origin.x + gap.x * near / aside, (leg["to"] as Vector3).y, top.origin.z + gap.z * near / aside)
+			need = most
+		drop = maxf(drop, need)
+		legs.append(leg)
+	if drop > 0.0:
+		skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips) - Vector3(0, drop, 0))
+	for leg: Dictionary in legs:
+		var bones: Array = leg["bones"]
+		var body := skeleton.get_bone_global_pose(hips)
+		var top := skeleton.get_bone_global_pose(bones[0])
+		var knee := skeleton.get_bone_global_pose(bones[1])
+		var foot := skeleton.get_bone_global_pose(bones[2])
+		var to: Vector3 = leg["to"]
+		var thigh: float = leg["thigh"]
+		var shin: float = leg["shin"]
+		var gap := to - top.origin
+		var far := clampf(gap.length(), 0.001, thigh + shin - 0.001)
+		var along := gap.normalized()
+		# Il ginocchio: sul cerchio dove coscia e stinco si incontrano, dalla parte di davanti.
+		var forward := Vector3(0, 0, 1)
+		var out := (forward - along * forward.dot(along)).normalized()
+		var near := (thigh * thigh - shin * shin + far * far) / (2.0 * far)
+		var bend := top.origin + along * near + out * sqrt(maxf(thigh * thigh - near * near, 0.0))
+		var turn_top := Quaternion((knee.origin - top.origin).normalized(), (bend - top.origin).normalized())
+		var top_basis := Basis(turn_top) * top.basis.orthonormalized()
+		var turn_knee := Quaternion((turn_top * (foot.origin - knee.origin)).normalized(), (top.origin + along * far - bend).normalized())
+		var knee_basis := Basis(turn_knee) * Basis(turn_top) * knee.basis.orthonormalized()
+		skeleton.set_bone_pose_rotation(bones[0], (body.basis.orthonormalized().inverse() * top_basis).get_rotation_quaternion())
+		skeleton.set_bone_pose_rotation(bones[1], (top_basis.inverse() * knee_basis).get_rotation_quaternion())
+		skeleton.set_bone_pose_rotation(bones[2], (knee_basis.inverse() * (leg["flat"] as Basis).orthonormalized()).get_rotation_quaternion())
+
+
 ## Dove si trova una giuntura adesso, nello spazio del gruppo che contiene lo
 ## scheletro (lo stesso in cui sono date le misure).
 static func joint(p: Dictionary, bone: String) -> Vector3:

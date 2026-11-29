@@ -323,6 +323,9 @@ func _new_combat() -> void:
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
 	# La telecamera si sposta fra le inquadrature della scenografia in uso.
 	stage.restart_tour()
+	if scenario == "foot":
+		# Arriva a piedi dal mezzo, appena la scena compare.
+		stage.play_walk_in(0.35)
 	Sound.ambience(scenario)
 	Sound.play("fight")
 	combat.run_deck = run_deck
@@ -971,6 +974,9 @@ func _on_ended(victory: bool) -> void:
 		else:
 			hud.hit_flash = 1.6
 			hud.pulse(cart_anchor() + Vector2(0, 30), UI.RED, 2.0))
+	if victory:
+		# Finito il colpo, esulta.
+		_later(0.75, stage.play_cheer)
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
 	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
