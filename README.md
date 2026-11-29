@@ -20,6 +20,8 @@ entrambe le sue facce.
 
 ![Junking in corsa, con Turbo e Guasto](anteprima/junking-in-corsa.png)
 
+![La rimessa, uno dei quattro luoghi](anteprima/luogo-rimessa.png)
+
 Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
 arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
@@ -197,6 +199,9 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
 | `scripts/select_menu.gd` | Menu di scelta della squadra |
 | `scripts/showcase3d.gd` | La vetrina 3D del menu: un personaggio o un mezzo sulla pedana |
+| `scripts/run.gd` | Stato della discesa: vita, mazzo, reliquie, potenziamenti del mezzo |
+| `scripts/site_screen.gd` | Schermata di un luogo: scena a sinistra, scelte a destra |
+| `scripts/site3d.gd` | Le quattro scene 3D dei luoghi |
 | `scripts/models_atc.gd` | Modelli di Absolute Treasure Corp.: Junkiddo, Junking, ATSniffer42b, TurboDiesel69 |
 | `scripts/info_box.gd` | Riquadro che descrive carte, oggetti ed evocazioni sotto il puntatore |
 | `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |
@@ -253,6 +258,10 @@ Prove da riga di comando:
   perde 1 velocità.
 - Una carta che toglie velocità non si può giocare senza abbastanza velocità.
 - Effetti di stato: Fragile, Forza, Bruciatura, Fiacco, Turbo, Guasto.
+- Luoghi sulla mappa (`DESIGN.md` §7.1): infermeria (cura), banco da lavoro
+  (potenzia una carta su entrambe le facce), deposito (reliquia), rimessa
+  (potenzia il mezzo). Ognuno ha la sua scena. Carte potenziate, reliquie e
+  modifiche al mezzo restano per tutta la discesa.
 - Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
   il limite del tratto.
 
@@ -266,6 +275,9 @@ provvisorio e serve solo a far girare il prototipo:
 - nomi ed effetti di cinque carte di Junking (tutte tranne Manovra esperta);
 - il bonus dell'oggetto di Junking (+2 bruciatura);
 - i binari sono due;
+- nei luoghi: quanta vita ridà l'infermeria (30%), di quanto migliora una carta
+  potenziata, le tre modifiche della rimessa, i nomi dei luoghi;
+- c'è una sola reliquia, di prova (Borraccia ammaccata);
 - l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
   fine scontro;
 - la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;

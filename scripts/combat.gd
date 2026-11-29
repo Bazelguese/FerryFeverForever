@@ -85,6 +85,11 @@ var enemy_drive_index := 0
 var enemy_size := 1
 ## Stazza del mezzo del giocatore e urto (danno da scontro) dei due.
 var player_size := 1
+## Dalla discesa (vedi run.gd): il mazzo com'è adesso, con le carte
+## potenziate, e i potenziamenti del mezzo. Vuoto e zero = squadra di partenza.
+var run_deck: Array = []
+var bonus_max_hp := 0
+var bonus_impact := 0
 var player_impact := Config.COLLISION_DAMAGE
 var enemy_impact := Config.COLLISION_DAMAGE
 ## uid della creatura puntata dal prossimo attacco, oppure -1 per il giocatore.
@@ -112,11 +117,11 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	enemy_size = int(enemy.get("size", 1)) if use_speed else 1
 	enemy_impact = int(enemy.get("impact", Config.COLLISION_DAMAGE))
 	player_size = Roster.size(vehicle)
-	player_impact = Roster.impact(vehicle)
+	player_impact = Roster.impact(vehicle) + bonus_impact
 	turn = 0
 	finished = false
 	victory = false
-	player_max_hp = Roster.max_hp(character, vehicle)
+	player_max_hp = Roster.max_hp(character, vehicle) + bonus_max_hp
 	player_hp = player_max_hp if start_hp < 0 else clampi(start_hp, 1, player_max_hp)
 	player_block = 0
 	# Ogni mezzo parte dalla sua casella; il bonus di un evento si somma.
@@ -143,7 +148,8 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	discard_pile.clear()
 	consumed_pile.clear()
 	draw_pile.clear()
-	for id: String in Roster.deck(character, vehicle):
+	var ids: Array = run_deck if not run_deck.is_empty() else Roster.deck(character, vehicle)
+	for id: String in ids:
 		draw_pile.append(make_card(id))
 	_shuffle(draw_pile)
 	logged.emit("Inizia lo scontro contro %s." % enemy_name)

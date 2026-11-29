@@ -6,6 +6,8 @@ const Combat := preload("res://scripts/combat.gd")
 const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
 const Roster := preload("res://scripts/roster.gd")
+const Run := preload("res://scripts/run.gd")
+const MapData := preload("res://scripts/map_data.gd")
 
 var failures := 0
 var checks := 0
@@ -34,6 +36,8 @@ func _init() -> void:
 	test_enemy_drive()
 	test_collisions()
 	test_vehicle_stats()
+	test_upgraded_cards()
+	test_run()
 	test_turbo_and_guasto()
 	test_junking()
 	test_zero_speed()
@@ -638,6 +642,84 @@ func test_vehicle_stats() -> void:
 	var lane := c.enemy_lane
 	c._switch(true, lane)
 	check(c.player_lane == lane, "più grosso: prende il posto dell'altro")
+
+
+func test_upgraded_cards() -> void:
+	for id: String in CardDB.CARDS:
+		var up := CardDB.upgraded_id(id)
+		check(CardDB.is_upgraded(up) and CardDB.base_id(up) == id, "nome della carta potenziata: " + id)
+		check(CardDB.get_card(up)["owner"] == CardDB.get_card(id)["owner"], "la carta potenziata resta di chi era: " + id)
+		var better := false
+		for scenario: String in ["rail", "foot"]:
+			check(CardDB.face_name(up, scenario) == CardDB.face_name(id, scenario) + "+", "la faccia potenziata si riconosce dal nome: " + id)
+			check(CardDB.cost(up, scenario) <= CardDB.cost(id, scenario), "potenziare non alza il costo: " + id)
+			if CardDB.cost(up, scenario) < CardDB.cost(id, scenario) or CardDB.face_lines(up, scenario) != CardDB.face_lines(id, scenario):
+				better = true
+		check(better, "potenziare cambia almeno una faccia: " + id)
+	# La carta di partenza non viene toccata.
+	check(CardDB.face("frenata", "rail")["effects"][1]["amount"] == 8, "la carta normale resta com'era")
+	check(CardDB.face("frenata+", "rail")["effects"][1]["amount"] == 8 + CardDB.UPGRADE_AMOUNT, "Frenata+: più scudo in corsa")
+	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 6 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
+	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 1, "Fuorigiri+: meno Guasto")
+	check(CardDB.speed_needed("frenata+", "rail") == 2, "la velocità persa non cambia")
+	# Nello scontro si gioca come le altre.
+	var c := new_combat("foot")
+	check(play_only(c, "frenata+") and c.player_block == 6 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
+
+
+func test_run() -> void:
+	var run := Run.new()
+	run.start("junkiddo", "turbodiesel69")
+	check(run.hp == 60 and run.max_hp() == 60 and run.deck.size() == 12, "la discesa parte con vita piena e 12 carte")
+	# Infermeria.
+	check(run.heal_amount() == 0, "a vita piena l'infermeria non dà niente")
+	run.hp = 10
+	check(run.heal() == 18 and run.hp == 28, "l'infermeria ridà il 30% della vita massima")
+	run.hp = 55
+	check(run.heal() == 5 and run.hp == 60, "senza superare il massimo")
+	# Banco da lavoro.
+	check(run.upgradable().size() == 8, "otto carte diverse da potenziare")
+	check(run.upgrade_card("iniezione") == "iniezione+", "potenziare restituisce la carta nuova")
+	check(run.deck.count("iniezione+") == 1 and run.deck.count("iniezione") == 1, "si potenzia una copia sola")
+	check(run.deck.size() == 12, "il mazzo resta di 12 carte")
+	check(run.upgrade_card("iniezione+") == "", "una carta potenziata non si potenzia di nuovo")
+	# Rimessa.
+	run.hp = 40
+	run.upgrade_vehicle("hp")
+	check(run.max_hp() == 68 and run.hp == 48, "Corazza: più vita massima, e arriva piena")
+	run.upgrade_vehicle("speed")
+	run.upgrade_vehicle("impact")
+	check(run.start_speed() == 3 and run.impact() == 8, "Avviamento e Sperone")
+	# Deposito.
+	run.add_relic(run.offered_relic())
+	run.after_victory(30)
+	check(run.hp == 33, "la reliquia di prova ridà vita dopo uno scontro vinto")
+	run.after_victory(67)
+	check(run.hp == 68, "senza superare il massimo")
+	check(run.summary() != "", "la mappa mostra quello che hai raccolto")
+	# Tutto questo arriva nello scontro.
+	var c := Combat.new()
+	c.run_deck = run.deck
+	c.bonus_max_hp = run.bonus_max_hp
+	c.bonus_impact = run.bonus_impact
+	c.start(run.bonus_speed, "rail", run.character, run.vehicle, run.hp)
+	check(c.player_max_hp == 68 and c.player_hp == 68, "lo scontro usa la vita della discesa")
+	check(c.speed == 3 and c.player_impact == 8, "e velocità di partenza e urto potenziati")
+	var found := false
+	for pile: Array in [c.hand, c.draw_pile]:
+		for card: Dictionary in pile:
+			if card["id"] == "iniezione+":
+				found = true
+	check(found and c.hand.size() + c.draw_pile.size() == 12, "e il mazzo con la carta potenziata")
+	# La mappa offre i quattro luoghi.
+	var seen := {}
+	for seed_value in 40:
+		var map := MapData.new()
+		map.generate(seed_value)
+		for node: Dictionary in map.nodes:
+			seen[node["type"]] = true
+	for type: String in ["rest", "forge", "relic", "garage"]:
+		check(seen.has(type), "la mappa contiene il luogo: " + type)
 
 
 func test_turbo_and_guasto() -> void:

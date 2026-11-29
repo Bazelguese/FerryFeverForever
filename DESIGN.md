@@ -288,6 +288,27 @@ Ancora da decidere:
 
 ---
 
+### 7.1 Luoghi (primi nodi semplici, in prova sul prototipo)
+
+Sono i primi nodi della mappa che non sono scontri. Non usano il secondo mazzo: si entra, si sceglie, si riparte. I quattro tipi sono di Davide.
+
+- Sulla mappa sono **quattro nodi distinti**, ognuno con la sua icona: si vedono prima di sceglierli, quindi si pianifica il percorso.
+- Ogni luogo ha **una scena sua**, con il personaggio e il mezzo dentro.
+- In ogni luogo si fa **una cosa sola**, oppure si riparte senza fare niente.
+
+| Luogo | Cosa si fa | Segnaposto |
+|---|---|---|
+| **Infermeria** | Cura | Ridà il 30% della vita massima |
+| **Banco da lavoro** | Si potenzia una carta: migliorano **entrambe le facce** | Di quanto: danni e scudo +3, stati +1 (Guasto -1), velocità guadagnata +1, pesca +1; una faccia senza niente da migliorare costa 1 energia in meno |
+| **Deposito** | Si prende una reliquia | Le reliquie le detta Davide: per ora ce n'è **una sola di prova** (Borraccia ammaccata: dopo ogni scontro vinto recuperi 3 vita) |
+| **Rimessa** | Si potenzia il mezzo: una modifica a scelta fra tre | Corazza (+8 vita massima), Avviamento (+1 velocità di partenza), Sperone (+2 urto) |
+
+Nomi dei luoghi, nomi delle tre modifiche e tutti i numeri sono **proposte di Claude da confermare**. Una carta potenziata si riconosce dal "+" dopo il nome e non si può potenziare due volte. Se ne hai più copie, il banco ne migliora una sola.
+
+Ancora da decidere: le reliquie vere; quanto spesso compare ogni luogo; se la Rimessa può toccare anche la Stazza; se i luoghi costano qualcosa.
+
+---
+
 ## 8. Idee rimandate o proposte non decise
 
 Proposte emerse nella discussione, **non approvate**. Non vanno implementate senza una decisione esplicita.
