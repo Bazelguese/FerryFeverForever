@@ -48,7 +48,8 @@ const PALETTE_NAMES := ["NOTTE", "FERRO", "GOMMA", "ACCIAIO SCURO", "ACCIAIO", "
 const FRAMING := {
 	"junkiddo": ["foot", 0.9, 3.2], "junking": ["foot", 1.3, 4.4],
 	"atsniffer42b": ["rail", 1.1, 5.6], "turbodiesel69": ["rail", 1.1, 5.6],
-	"trivella": ["rail", 1.6, 7.2], "mostro": ["foot", 2.2, 7.6],
+	"trivella": ["rail", 1.6, 7.2], "esattore": ["rail", 1.6, 7.0], "predone": ["rail", 1.2, 4.6],
+	"mostro": ["foot", 2.2, 7.6], "custode": ["foot", 1.8, 6.4], "larva": ["foot", 0.5, 3.0],
 }
 ## Numeri dell'animazione regolabili, per tipo di modello: [chiave, nome, minimo, massimo, partenza].
 const ANIMS := {
@@ -57,6 +58,10 @@ const ANIMS := {
 	"trivella": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["spin", "PUNTA", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
 	"mostro": [["breath", "RESPIRO", 0.0, 4.0, 1.0], ["tendrils", "TENTACOLI", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 2.6],
 		["swipe", "ARTIGLIATA", 0.0, 3.0, 1.3]],
+	"esattore": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
+	"predone": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
+	"custode": [["lunge", "AFFONDO", 0.0, 6.0, 2.6], ["swipe", "MAGLIO", 0.0, 3.0, 1.0]],
+	"larva": [["lunge", "AFFONDO", 0.0, 6.0, 2.6], ["swipe", "MORSO", 0.0, 3.0, 1.0]],
 }
 const POSE_ROWS := [["tempo", "RITMO", 0.2, 3.0], ["breath", "RESPIRO", 0.0, 0.08], ["sway", "DONDOLIO", 0.0, 0.2],
 	["weapon_sway", "ARMA", 0.0, 0.3]]
@@ -369,6 +374,9 @@ func _show_model() -> void:
 		vehicle = model_id
 	stage.set_team(character, vehicle)
 	stage.set_scenario(str(frame[0]))
+	# Un nemico si vede da solo, al posto di quello di partenza.
+	var rail := str(frame[0]) == "rail"
+	stage.set_enemies([model_id if Data.ENEMY_MODEL_IDS.has(model_id) else ("trivella" if rail else "mostro")])
 	stage.segment = "Rettilineo"
 	# Senza arredo: il modello si vede pulito, con la sola luce del sole.
 	stage.shot_index = 0
@@ -400,6 +408,7 @@ func _show_set() -> void:
 		return
 	var data := _sd()
 	stage.set_scenario(str(data["base"]))
+	stage.set_enemies(["trivella" if str(data["base"]) == "rail" else "mostro"])
 	stage.segment = "Rettilineo"
 	stage.apply_set(data)
 
@@ -1008,7 +1017,7 @@ func _build_pose_tab() -> void:
 				_touch_model())
 	_gap()
 	var test: Array = ["PROVA IL COLPO", stage.play_swing]
-	if model_id in ["trivella", "mostro"]:
+	if Data.ENEMY_MODEL_IDS.has(model_id):
 		test = ["PROVA L'ATTACCO", stage.play_lunge]
 	elif Roster.VEHICLES.has(model_id):
 		test = ["PROVA IN CORSA", func() -> void: stage.speed_visual = 0.0 if stage.speed_visual > 0.0 else 6.0]
@@ -1733,7 +1742,9 @@ func _actor_root(key: String) -> Node3D:
 		"player":
 			d = stage.model_shown(stage.vehicle if rail else stage.character)
 		"enemy":
-			d = stage.model_shown("trivella" if rail else "mostro")
+			if stage.foes.is_empty():
+				return null
+			d = stage.foes[0]["d"]
 		_:
 			if rail:
 				return null
@@ -1870,7 +1881,7 @@ func _draw_combat_frame() -> void:
 	# Vita del giocatore, e nome, vita e intenzione del nemico: seguono i modelli.
 	var player := stage.screen_position(stage.player_anchor()).round()
 	zones.append(["VITA", Rect2(player - shift - Vector2(HudView.BAR_W / 2.0 + 1, 2), Vector2(HudView.BAR_W + 26, 7))])
-	var enemy := stage.screen_position(stage.enemy_anchor()).round() - shift
+	var enemy := stage.screen_position(stage.enemy_anchor(0)).round() - shift
 	enemy = Vector2(clampf(enemy.x, 52.0, 428.0), maxf(enemy.y, 64.0))
 	zones.append(["NEMICO", Rect2(enemy - Vector2(48, 30), Vector2(108, 38))])
 	for zone: Array in zones:

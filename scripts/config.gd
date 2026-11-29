@@ -82,44 +82,81 @@ const TRACK := [
 	{"name": "Ponte", "limit": 3},
 ]
 
-# --- Nemico ----------------------------------------------------------------
-const ENEMY_NAME := "Trivella automatica"
-const ENEMY_HP := 60
-## Intenzioni, eseguite in ordine e poi da capo. Sono sempre visibili.
-const ENEMY_INTENTS := [
-	{"type": "attack", "amount": 8, "hits": 1},
-	{"type": "attack", "amount": 5, "hits": 2},
-	{"type": "block", "amount": 8},
-	{"type": "attack", "amount": 14, "hits": 1},
-]
-## Un nemico a bordo di un mezzo fa due cose per turno: una da pilota (questa
-## lista: accelera, frena, cambia binario) e una da mezzo (le intenzioni qui
-## sopra: attacca, si difende). Le due liste girano ciascuna per conto suo.
-## "speed" con un numero negativo è una frenata. Segnaposto.
-const ENEMY_DRIVE := [
-	{"type": "speed", "amount": 1},
-	{"type": "switch"},
-	{"type": "speed", "amount": 2},
-	{"type": "speed", "amount": -1},
-	{"type": "switch"},
-]
-
-# --- Suono -----------------------------------------------------------------
-## Volumi generali, da 0 (muto) a 1. Le ricette dei suoni stanno in
-## sound_bank.gd.
-const SOUND_VOLUME := 0.6
-const AMBIENCE_VOLUME := 0.45
-
-# --- Scenari ---------------------------------------------------------------
-## "rail": scontro in corsa sui binari, con la velocità.
-## "foot": scontro a piedi contro un mostro, senza velocità.
-const ENEMIES := {
-	## "speed": velocità di partenza del nemico. Segnaposto.
-	## "size": quante caselle occupa. La trivella è grossa: ne vale due.
-	"rail": {"name": ENEMY_NAME, "hp": ENEMY_HP, "intents": ENEMY_INTENTS, "drive": ENEMY_DRIVE, "speed": 3, "size": 2},
-	"foot": {
-		"name": "Creatura dello strato",
-		"hp": 70,
+# --- Nemici ----------------------------------------------------------------
+## Tipi di nemico. Nomi, vita, intenzioni e mosse da pilota sono SEGNAPOSTO:
+## trivella e creatura sono le prime invenzioni, gli altri quattro sono
+## proposte di Claude da confermare (DESIGN.md §6.3).
+##
+## Campi:
+##   name     nome mostrato
+##   model    modello 3D (vedi stage3d.gd)
+##   hp       vita
+##   intents  azioni, eseguite in ordine e poi da capo. Sempre visibili.
+##              {"type": "attack", "amount": A, "hits": H}
+##              {"type": "block", "amount": A}
+##              {"type": "buff", "status": "forza", "amount": A, "all": true}
+##                    Forza a sé, o con "all" a tutto il gruppo
+##              {"type": "debuff", "status": "guasto", "amount": A}
+##                    uno stato sul giocatore (solo in corsa)
+##   drive    in corsa: mosse da pilota, una per turno prima dell'azione
+##              {"type": "speed", "amount": A}   negativo = frenata
+##              {"type": "switch"}               cambia binario
+##   size     in corsa: quante caselle occupa (la velocità è il muso)
+##   impact   in corsa: urto, il danno che fa quando è lui a colpire
+const ENEMY_TYPES := {
+	# --- In corsa -------------------------------------------------------------
+	"trivella": {
+		"name": "Trivella automatica", "model": "trivella", "hp": 60, "size": 2, "impact": COLLISION_DAMAGE,
+		"intents": [
+			{"type": "attack", "amount": 8, "hits": 1},
+			{"type": "attack", "amount": 5, "hits": 2},
+			{"type": "block", "amount": 8},
+			{"type": "attack", "amount": 14, "hits": 1},
+		],
+		"drive": [
+			{"type": "speed", "amount": 1},
+			{"type": "switch"},
+			{"type": "speed", "amount": 2},
+			{"type": "speed", "amount": -1},
+			{"type": "switch"},
+		],
+	},
+	## Vagone blindato della Compagnia che riscuote i debiti: si mette davanti
+	## a te e frena, così sei tu a sbattergli contro mentre è coperto.
+	"esattore": {
+		"name": "Carro esattore", "model": "esattore", "hp": 75, "size": 2, "impact": 10,
+		"intents": [
+			{"type": "block", "amount": 12},
+			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "debuff", "status": "guasto", "amount": 2},
+			{"type": "attack", "amount": 6, "hits": 2},
+		],
+		"drive": [
+			{"type": "switch"},
+			{"type": "speed", "amount": -1},
+			{"type": "speed", "amount": 1},
+			{"type": "speed", "amount": -1},
+		],
+	},
+	## Carrello a mano di scavatori rivali: poca vita, guida molto.
+	"predone": {
+		"name": "Carrello predone", "model": "predone", "hp": 16, "size": 1, "impact": 5,
+		"intents": [
+			{"type": "attack", "amount": 4, "hits": 1},
+			{"type": "attack", "amount": 2, "hits": 2},
+			{"type": "block", "amount": 4},
+			{"type": "attack", "amount": 6, "hits": 1},
+		],
+		"drive": [
+			{"type": "speed", "amount": 2},
+			{"type": "switch"},
+			{"type": "speed", "amount": -1},
+			{"type": "speed", "amount": 1},
+		],
+	},
+	# --- A piedi --------------------------------------------------------------
+	"creatura": {
+		"name": "Creatura dello strato", "model": "mostro", "hp": 70,
 		"intents": [
 			{"type": "attack", "amount": 10, "hits": 1},
 			{"type": "block", "amount": 10},
@@ -127,4 +164,64 @@ const ENEMIES := {
 			{"type": "attack", "amount": 16, "hits": 1},
 		],
 	},
+	## Automa di una civiltà sepolta negli strati: si chiude, si carica, colpisce.
+	"custode": {
+		"name": "Custode di ottone", "model": "custode", "hp": 80,
+		"intents": [
+			{"type": "block", "amount": 12},
+			{"type": "buff", "status": "forza", "amount": 3},
+			{"type": "attack", "amount": 12, "hits": 1},
+			{"type": "attack", "amount": 5, "hits": 3},
+		],
+	},
+	## Vermi della vena viva del pianeta: piccoli, a sciami.
+	"larva": {
+		"name": "Larva dell'avidità", "model": "larva", "hp": 14,
+		"intents": [
+			{"type": "attack", "amount": 4, "hits": 1},
+			{"type": "attack", "amount": 2, "hits": 2},
+			{"type": "buff", "status": "forza", "amount": 1, "all": true},
+		],
+	},
 }
+
+## Gli scontri: chi c'è e dove parte. Ogni nodo della mappa ne sceglie uno del
+## suo tipo, sempre lo stesso per lo stesso nodo (vedi pick_encounter).
+## In corsa "lane" e "cell" sono binario e casella del muso; se il posto è
+## occupato il nemico va nella casella libera più vicina. Nei gruppi ogni
+## membro parte da un punto diverso delle sue intenzioni, così non fanno
+## tutti la stessa cosa nello stesso turno.
+const ENCOUNTERS := {
+	"rail": {
+		"trivella": {"name": "Trivella automatica", "enemies": [{"type": "trivella", "lane": 1, "cell": 3}]},
+		"esattore": {"name": "Carro esattore", "enemies": [{"type": "esattore", "lane": 1, "cell": 6}]},
+		"predoni": {"name": "Carrelli predoni", "enemies": [
+			{"type": "predone", "lane": 1, "cell": 3},
+			{"type": "predone", "lane": 1, "cell": 5},
+			{"type": "predone", "lane": 0, "cell": 7},
+		]},
+	},
+	"foot": {
+		"creatura": {"name": "Creatura dello strato", "enemies": [{"type": "creatura"}]},
+		"custode": {"name": "Custode di ottone", "enemies": [{"type": "custode"}]},
+		"larve": {"name": "Larve dell'avidità", "enemies": [{"type": "larva"}, {"type": "larva"}, {"type": "larva"}]},
+	},
+}
+## Lo scontro di partenza di ogni tipo: si usa quando non se ne sceglie uno.
+const DEFAULT_ENCOUNTER := {"rail": "trivella", "foot": "creatura"}
+## Il fondo dello strato: per ora sempre la creatura.
+const BOSS_ENCOUNTER := "creatura"
+
+
+## Lo scontro di un nodo della mappa: sempre lo stesso per lo stesso nodo.
+static func pick_encounter(scenario: String, node_id: int) -> String:
+	var names: Array = (ENCOUNTERS[scenario] as Dictionary).keys()
+	names.sort()
+	return names[absi(hash([node_id, "nemici"])) % names.size()]
+
+
+# --- Suono -----------------------------------------------------------------
+## Volumi generali, da 0 (muto) a 1. Le ricette dei suoni stanno in
+## sound_bank.gd.
+const SOUND_VOLUME := 0.6
+const AMBIENCE_VOLUME := 0.45

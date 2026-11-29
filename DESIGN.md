@@ -254,10 +254,10 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - In corsa ci sono **più binari affiancati** (due o tre). Il giocatore sta su uno, il nemico su un altro.
 - Ogni binario è una fila di **10 caselle**. La casella in cui si sta è la velocità: chi ha più velocità sta più avanti.
 - **Accelerare** fa avanzare di una casella, se la strada è libera.
-- **Chi è già sul bordo davanti e accelera** non avanza: è l'altro a scivolare indietro di una casella.
+- **Chi è già sul bordo davanti e accelera** non avanza: sono tutti gli altri a scivolare indietro di una casella (con più nemici: tutti, decisione di Davide).
 - **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
 - **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
-- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe.
+- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe. Vale anche **tra due nemici** (decisione di Davide): si tamponano, si urtano di fianco e si spingono come col giocatore.
 - **Scontro da dietro**: chi avanza con l'altro davanti sullo stesso binario lo colpisce e lo spinge avanti, così avanzano entrambi.
 - **Scontro di fianco** (cambiando binario dentro una casella occupata): se chi colpisce è **più grosso**, sposta l'altro sul binario accanto e ne prende il posto; se è **pari o più piccolo**, lo scontro avviene ma resta sul suo binario.
 - **Contro il muro**: chi viene spostato di lato e non ha un binario dove andare sbatte contro il muro: prende danno come chi finisce oltre il fondo, e perde 1 velocità.
@@ -274,6 +274,38 @@ Ancora da decidere:
 - Quanto danno fanno il bordo e lo scontro (X), e quando il nemico cambia binario (segnaposto nel prototipo).
 - **Quanti binari.** Possono essere più di due; il prototipo ne ha due. Con due soli binari, ogni spinta di lato finisce contro il muro. Con tre o più, le carte che cambiano binario dovranno far scegliere la direzione.
 - Se gli scontri a piedi restano come sono.
+
+### 6.3 Nemici singoli e in gruppo (in prova sul prototipo)
+
+Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri** (in corsa e a piedi), con modelli 3D nuovi fatti a codice. I nemici li ha fatti proporre a Claude: nomi, numeri e comportamenti sono **proposte da confermare**.
+
+| Scontro | Nemico | Tipo | Vita | Cosa fa |
+|---|---|---|---|---|
+| In corsa | **Trivella automatica** | singolo (esistente) | 60 | 2 caselle, attacchi e difesa |
+| In corsa | **Carro esattore** | singolo | 75 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 10. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
+| In corsa | **Carrelli predoni** | gruppo di 3 | 16 l'uno | Draisine di scavatori rivali. 1 casella, urto 5, colpi piccoli, guidano molto |
+| A piedi | **Creatura dello strato** | singolo (esistente) | 70 | Attacchi e difesa |
+| A piedi | **Custode di ottone** | singolo | 80 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 3, poi colpisce forte |
+| A piedi | **Larve dell'avidità** | gruppo di 3 | 14 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
+
+**Regole dei gruppi**
+- Ogni nemico ha vita, scudo, stati, intenzione e (in corsa) mossa da pilota suoi, tutti visibili sopra di lui.
+- Nel turno dei nemici agiscono uno dopo l'altro.
+- In un gruppo ognuno parte da un punto diverso delle sue intenzioni, così non fanno tutti la stessa cosa nello stesso turno.
+- Si vince quando sono a terra tutti. Chi è a terra lascia libera la sua casella.
+- Nuove intenzioni dei nemici: **Forza** (a sé o a tutto il gruppo) e **uno stato sul giocatore** (per ora solo il Guasto).
+
+**Bersaglio delle carte**
+- Le carte che colpiscono un nemico solo (danni, Bruciatura, effetti sulla velocità o sullo scudo del nemico) **si mirano**. Davide ha chiesto di provare entrambi i modi, che funzionano insieme:
+  - **trascinare** la carta sul nemico;
+  - **clic** sulla carta, che resta alzata, poi **clic** sul nemico (clic altrove, tasto destro o Esc per lasciarla).
+- Fragile e Fiacco valgono **per tutti i nemici**, come dicono le carte ("a tutti").
+- Le carte "solo sullo stesso binario" (Sputafuoco) si possono mirare solo su chi ti corre accanto. L'oggetto di Junking in corsa brucia ogni nemico sul tuo binario.
+- Con un nemico solo, o uno solo colpibile, non c'è niente da scegliere.
+
+**Sulla mappa**: ogni nodo sceglie uno scontro del suo tipo, sempre lo stesso per lo stesso nodo. Il fondo dello strato per ora è sempre la creatura.
+
+Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; il fondo dello strato vero.
 
 ---
 
@@ -336,6 +368,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
 - Come i nemici scelgono chi colpire quando ci sono creature in campo.
+- Nemici (§6.3): quali restano, quanto spesso compaiono i gruppi, il fondo dello strato.
 - Binari affiancati (§6.2): se l'idea regge alla prova, e i punti ancora aperti.
 - Carte da trovare in partita e carte da evento.
 - Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).

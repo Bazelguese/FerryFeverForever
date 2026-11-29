@@ -6,6 +6,7 @@ extends Node3D
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const ModelsEnemies := preload("res://scripts/models_enemies.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
 const Tweaks := preload("res://scripts/model_tweaks.gd")
@@ -18,8 +19,6 @@ const FOOT_PLAYER := Vector3(-3.6, 0, 0.0)
 const FOOT_ENEMY := Vector3(3.4, 0, 0.0)
 
 # Telecamera quasi isometrica: lontana, con campo stretto, e mai del tutto ferma.
-const MONSTER_SCALE := 1.2
-
 const CAM_YAW := -0.44
 const CAM_PITCH := 0.56
 const CAM_DISTANCE := 44.0
@@ -54,31 +53,42 @@ const LANE_GAP := 2.6
 ## fila su caselle vicine si compenetrano un po': con caselle più lunghe la
 ## telecamera doveva allontanarsi troppo.
 const CELL_STEP := 2.9
-## Il modello del nemico è più lungo da una parte: lo si sposta di tanto
-## perché il suo centro cada sul centro della casella.
-const ENEMY_CENTER := -0.7
+## Alcuni modelli sono più lunghi da una parte: li si sposta di tanto perché
+## il loro centro cada sul centro delle loro caselle.
+const MODEL_CENTER := {"trivella": -0.7, "esattore": 0.3, "predone": -0.1}
+## Grandezza dei modelli dei nemici (1 se non c'è).
+const MODEL_SCALE := {"mostro": 1.2, "custode": 1.25, "larva": 1.3}
+## Altezza, sopra i piedi del modello, del punto da cui partono le scritte.
+const MODEL_TOP := {"trivella": 3.3, "esattore": 3.6, "predone": 2.6, "mostro": 3.9, "custode": 4.5, "larva": 2.1}
+## Raggio dell'anello dello scudo attorno a ogni modello.
+const MODEL_SHIELD := {"trivella": 1.3, "esattore": 1.3, "predone": 0.9, "mostro": 1.3, "custode": 1.2, "larva": 0.7}
+## A piedi, dove sta ogni membro di un gruppo rispetto al punto del nemico
+## (quello della scenografia). Uno solo sta sul punto.
+const FOOT_FORMATION := {
+	1: [Vector3.ZERO],
+	2: [Vector3(-0.4, 0, -1.4), Vector3(0.6, 0, 1.4)],
+	3: [Vector3(0.3, 0, -2.2), Vector3(1.3, 0, 0.3), Vector3(-0.2, 0, 2.3)],
+}
+## I nemici in scena, uno per voce. Ognuno ha il suo modello e il suo stato:
+##   model, d (le parti del modello), mats, eye_mats, shield, smoke
+##   cell, lane, size, block, attacking, dead   (li imposta la schermata)
+##   recoil, flash, lunge, swipe, death         (animazioni)
+##   cell_shown, z, at, spot, phase             (dove si trova)
+var foes: Array[Dictionary] = []
 ## Di quanto al massimo si allontana la telecamera: oltre, i modelli
 ## diventerebbero troppo piccoli per leggerli.
 const MAX_LANE_ZOOM := 2.8
 ## Dove sono giocatore e nemico: casella (la velocità) e binario. Li imposta
 ## la schermata di scontro; qui i modelli ci scivolano sopra.
 var player_cell := 0
-var enemy_cell := 0
 var player_lane := 0
-var enemy_lane := 1
 var cells := 10
 ## Limite del tratto: le caselle oltre questo numero sono segnate in rosso.
 var limit := -1
-## Quante caselle occupa il nemico: la sua casella è quella del muso, e il
-## modello sta a cavallo di tutte le sue.
-var enemy_size := 1
 var _player_at := Vector2.ZERO  # x e z nella scena
-var _enemy_at := Vector2.ZERO
 var _player_cell_shown := 0.0   # casella mostrata, che insegue quella vera
-var _enemy_cell_shown := 0.0
 var _player_z := 0.0
-var _enemy_z := LANE_GAP
-var _mid := 0.0                 # casella a metà tra i due: sta al centro
+var _mid := 0.0                 # casella a metà fra tutti: sta al centro
 var _lane_zoom := 1.0           # quanto si allarga l'inquadratura
 var _lanes_ready := false
 var _lane_grid: Node3D
@@ -94,22 +104,36 @@ func _cell_x(cell: float) -> float:
 
 
 func _update_lanes(delta: float) -> void:
-	var goal_mid := (player_cell + enemy_cell) / 2.0
+	# Il centro della scena sta a metà fra chi è più avanti e chi più indietro.
+	var low := float(player_cell)
+	var high := float(player_cell)
+	for foe: Dictionary in foes:
+		if not foe["dead"]:
+			low = minf(low, int(foe["cell"]) - int(foe["size"]) + 1)
+			high = maxf(high, int(foe["cell"]))
+	var goal_mid := (low + high) / 2.0
 	if not _lanes_ready:
 		_mid = goal_mid
 		_player_cell_shown = player_cell
-		_enemy_cell_shown = enemy_cell
 		_player_z = player_lane * LANE_GAP
-		_enemy_z = enemy_lane * LANE_GAP
+		for foe: Dictionary in foes:
+			foe["cell_shown"] = float(foe["cell"])
+			foe["z"] = int(foe["lane"]) * LANE_GAP
 		_lanes_ready = true
 	var step := minf(1.0, delta * 5.0)
 	_mid = lerpf(_mid, goal_mid, minf(1.0, delta * 3.0))
 	_player_cell_shown = lerpf(_player_cell_shown, player_cell, step)
-	_enemy_cell_shown = lerpf(_enemy_cell_shown, enemy_cell, step)
 	_player_z = lerpf(_player_z, player_lane * LANE_GAP, step)
-	_enemy_z = lerpf(_enemy_z, enemy_lane * LANE_GAP, step)
 	_player_at = Vector2(_cell_x(_player_cell_shown), _player_z)
-	_enemy_at = Vector2(_cell_x(_enemy_cell_shown - (enemy_size - 1) / 2.0), _enemy_z)
+	var span_low := _player_at.x
+	var span_high := _player_at.x
+	for foe: Dictionary in foes:
+		foe["cell_shown"] = lerpf(float(foe["cell_shown"]), float(foe["cell"]), step)
+		foe["z"] = lerpf(float(foe["z"]), int(foe["lane"]) * LANE_GAP, step)
+		foe["at"] = Vector2(_cell_x(float(foe["cell_shown"]) - (int(foe["size"]) - 1) / 2.0), float(foe["z"]))
+		if not foe["dead"]:
+			span_low = minf(span_low, (foe["at"] as Vector2).x)
+			span_high = maxf(span_high, (foe["at"] as Vector2).x)
 	# La griglia delle caselle scorre con la finestra; il rosso segue il limite.
 	if _lane_grid != null:
 		_lane_grid.position.x = _cell_x(0.0)
@@ -119,8 +143,8 @@ func _update_lanes(delta: float) -> void:
 		var lit := fmod(time, 0.8) < 0.5
 		for flash: Node3D in _danger_flash:
 			flash.visible = lit
-	# Inquadratura: abbastanza larga da tenere dentro entrambi.
-	var span := absf(_player_at.x - _enemy_at.x) + 8.0
+	# Inquadratura: abbastanza larga da tenere dentro tutti.
+	var span := span_high - span_low + 8.0
 	var visible := CAM_SIZE * cam_zoom * float(RENDER_SIZE.x) / float(RENDER_SIZE.y) * 0.8
 	_lane_zoom = lerpf(_lane_zoom, clampf(span / visible, 1.0, MAX_LANE_ZOOM), minf(1.0, delta * 2.5))
 
@@ -213,9 +237,6 @@ var time := 0.0
 var speed_visual := 0.0
 var segment := "Rettilineo"
 var player_block := 0
-var enemy_block := 0
-var enemy_attacking := true
-var enemy_dead := false
 var player_dead := false
 var shake := 0.0
 ## Di quanto va spostata l'immagine resa, in pixel della griglia, perché il
@@ -239,7 +260,6 @@ var vehicle := Roster.DEFAULT_VEHICLE
 var _parked: Dictionary
 var _cart: Dictionary
 var _cart_worker: Dictionary
-var _drill: Dictionary
 var _walker: Dictionary
 ## Varianti del lavoratore a piedi: 0 il nostro, 1 pacchetto esterno com'è,
 ## 2 pacchetto esterno rilavorato. Le ultime due esistono solo se c'è Assets/.
@@ -248,26 +268,16 @@ var player_variant := 0
 ## Modalità confronto: le varianti in fila, senza mostro.
 var lineup := false
 var _lineup_props: Node3D
-var _monster: Dictionary
 var _sparks: CPUParticles3D
-var _smoke: CPUParticles3D
 var _player_mats: Array = []
-var _enemy_mats: Array = []
-var _eye_mats: Array = []
 var _player_shield: Node3D
-var _enemy_shield: Node3D
 var _glyphs: Array = []
 var _swing := 0.0
-var _lunge := 0.0
-var _swipe := 0.0
 ## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
-var _enemy_recoil := 0.0
 var _player_recoil := 0.0
 ## Fermo immagine all'impatto: per questi secondi la scena quasi si ferma.
 var _hitstop := 0.0
 var _player_flash := 0.0
-var _enemy_flash := 0.0
-var _death := 0.0
 var _bank := 0.0
 var _focus := Vector3.ZERO
 var _focus_pull := Vector3.ZERO
@@ -391,6 +401,9 @@ func _place_actors() -> void:
 	_parked["root"].rotation.y = parked_yaw
 
 
+## Cambia scenario. Se i nemici in scena non sono di questo scenario, mette
+## quelli di partenza (la trivella o il mostro): chi avvia uno scontro poi li
+## sceglie con set_enemies.
 func set_scenario(value: String) -> void:
 	scenario = value
 	_rail.visible = value == "rail"
@@ -399,21 +412,90 @@ func set_scenario(value: String) -> void:
 	_walker = _walkers[player_variant]
 	for w in _walkers:
 		w["root"].visible = w == _walker
+	var parent := _rail if value == "rail" else _foot
+	if foes.is_empty() or (foes[0]["d"]["root"] as Node3D).get_parent() != parent:
+		set_enemies(["trivella" if value == "rail" else "mostro"])
 	_unique_materials()
 	reset()
 
 
-## Giocatore e nemico hanno materiali tutti loro, per lampeggiare quando
+## Mette in scena i nemici: un modello per voce (vedi Config.ENEMY_TYPES).
+func set_enemies(models: Array) -> void:
+	for foe: Dictionary in foes:
+		var old: Node3D = foe["d"]["root"]
+		old.get_parent().remove_child(old)
+		old.queue_free()
+		(foe["shield"] as Node3D).queue_free()
+	foes.clear()
+	var parent := _rail if scenario == "rail" else _foot
+	for i in models.size():
+		var id := str(models[i])
+		var d := _build_enemy_model(id, parent)
+		Tweaks.apply(k, d, id)
+		var foe := {"model": id, "d": d, "mats": [], "eye_mats": [], "smoke": null,
+			"shield": _shield(self, float(MODEL_SHIELD.get(id, 1.0))),
+			"cell": 3, "lane": 1, "size": 1, "block": 0, "attacking": true, "dead": false,
+			"recoil": 0.0, "flash": 0.0, "lunge": 0.0, "swipe": 0.0, "death": 0.0,
+			"cell_shown": 0.0, "z": LANE_GAP, "at": Vector2.ZERO, "spot": Vector3.ZERO, "phase": i * 1.37}
+		if d.has("smoke_at"):
+			var smoke := k.particles(d["root"], d["smoke_at"], Color("8d93b8"), 0.24)
+			smoke.direction = Vector3(1, 1, 0)
+			smoke.spread = 15.0
+			smoke.initial_velocity_min = 1.2
+			smoke.initial_velocity_max = 2.0
+			smoke.gravity = Vector3(2.5, 0.6, 0)
+			smoke.lifetime = 1.4
+			smoke.amount = 9
+			smoke.scale_amount_curve = _life_curve(0.35, 0.3)
+			foe["smoke"] = smoke
+		foes.append(foe)
+	_lanes_ready = false
+	_place_foes()
+	_unique_materials()
+
+
+func _build_enemy_model(id: String, parent: Node3D) -> Dictionary:
+	match id:
+		"trivella":
+			return Models.drill(k, parent)
+		"mostro":
+			return Models.monster(k, parent)
+		"esattore":
+			return ModelsEnemies.collector(k, parent)
+		"predone":
+			return ModelsEnemies.raider(k, parent)
+		"custode":
+			return ModelsEnemies.keeper(k, parent)
+		"larva":
+			return ModelsEnemies.larva(k, parent)
+	push_error("Modello di nemico sconosciuto: " + id)
+	return Models.drill(k, parent)
+
+
+## A piedi ogni nemico ha il suo posto, attorno al punto della scenografia.
+func _place_foes() -> void:
+	var formation: Array = FOOT_FORMATION.get(foes.size(), [])
+	for i in foes.size():
+		var offset: Vector3 = formation[i] if i < formation.size() else Vector3(0, 0, (i - foes.size() / 2.0) * 1.8)
+		foes[i]["spot"] = foot_enemy + offset
+		if scenario == "foot":
+			var root: Node3D = foes[i]["d"]["root"]
+			root.position = foes[i]["spot"]
+			root.rotation = Vector3(0, PI, 0)
+			root.scale = Vector3.ONE * float(MODEL_SCALE.get(foes[i]["model"], 1.0))
+
+
+## Giocatore e nemici hanno materiali tutti loro, per lampeggiare quando
 ## vengono colpiti.
 func _unique_materials() -> void:
 	var player_root: Node3D = _cart["root"] if scenario == "rail" else _walker["root"]
-	var enemy_root: Node3D = _drill["root"] if scenario == "rail" else _monster["root"]
 	_player_mats = k.make_unique(player_root)
-	_enemy_mats = k.make_unique(enemy_root)
-	_eye_mats = []
-	var eyes: Array = _drill["eyes"] if scenario == "rail" else _monster["eyes"]
-	for eye: MeshInstance3D in eyes:
-		_eye_mats.append(eye.material_override)
+	for foe: Dictionary in foes:
+		foe["mats"] = k.make_unique(foe["d"]["root"])
+		var eye_mats: Array = []
+		for eye: MeshInstance3D in foe["d"]["eyes"]:
+			eye_mats.append(eye.material_override)
+		foe["eye_mats"] = eye_mats
 
 
 ## Officina: riapplica i ritocchi a tutti i modelli in scena.
@@ -426,16 +508,17 @@ func refresh_models() -> void:
 
 ## Tutti i modelli costruiti, con il loro nome nei dati: [modello, id].
 func models_in_scene() -> Array:
-	return [[_cart, vehicle], [_parked, vehicle], [_cart_worker, character], [_walkers[0], character],
-		[_drill, "trivella"], [_monster, "mostro"]]
+	var out: Array = [[_cart, vehicle], [_parked, vehicle], [_cart_worker, character], [_walkers[0], character]]
+	for foe: Dictionary in foes:
+		out.append([foe["d"], foe["model"]])
+	return out
 
 
 ## Il modello "id" visibile nello scenario attuale (vuoto se non c'è).
 func model_shown(id: String) -> Dictionary:
-	if id == "trivella":
-		return _drill
-	if id == "mostro":
-		return _monster
+	for foe: Dictionary in foes:
+		if foe["model"] == id:
+			return foe["d"]
 	if id == vehicle:
 		return _cart if scenario == "rail" else _parked
 	if id == character:
@@ -485,9 +568,7 @@ func apply_set(data: Dictionary, rebuild: bool = true) -> void:
 	else:
 		for i in set_holders.size():
 			place_prop(i)
-	if not enemy_dead:
-		_drill["root"].position = Vector3(enemy_x, 0, 0)
-		_monster["root"].position = foot_enemy
+	_place_foes()
 
 
 ## Ricostruisce gli oggetti della scenografia.
@@ -531,17 +612,15 @@ func variant_count() -> int:
 
 
 func reset() -> void:
-	enemy_dead = false
 	player_dead = false
-	_death = 0.0
-	_lunge = 0.0
-	_swipe = 0.0
-	_smoke.emitting = true
-	_drill["root"].position = Vector3(enemy_x, 0, 0)
-	_drill["root"].rotation = Vector3.ZERO
-	_monster["root"].position = foot_enemy
-	_monster["root"].rotation = Vector3(0, PI, 0)
-	_monster["root"].scale = Vector3.ONE * MONSTER_SCALE
+	for foe: Dictionary in foes:
+		foe["dead"] = false
+		foe["death"] = 0.0
+		foe["lunge"] = 0.0
+		foe["swipe"] = 0.0
+		if foe["smoke"] != null:
+			(foe["smoke"] as CPUParticles3D).emitting = true
+	_place_foes()
 
 
 func screen_position(world: Vector3) -> Vector2:
@@ -556,10 +635,29 @@ func player_anchor() -> Vector3:
 	return foot_player + Vector3(0, 2.7, 0)
 
 
-func enemy_anchor() -> Vector3:
+## Punto sopra un nemico, per le scritte.
+func enemy_anchor(index: int) -> Vector3:
+	var foe := foes[index]
+	var top := float(MODEL_TOP.get(foe["model"], 3.3))
 	if scenario == "rail":
-		return Vector3(_enemy_at.x, 3.3, _enemy_at.y)
-	return foot_enemy + Vector3(-0.6, 3.9, 0)
+		return Vector3((foe["at"] as Vector2).x, top, (foe["at"] as Vector2).y)
+	return foe["spot"] + Vector3(-0.6 if foe["model"] == "mostro" else 0.0, top, 0)
+
+
+## Il centro di un nemico a terra: con enemy_anchor dà quanto è alto a schermo.
+func enemy_ground(index: int) -> Vector3:
+	var foe := foes[index]
+	if scenario == "rail":
+		return Vector3((foe["at"] as Vector2).x, 0.4, (foe["at"] as Vector2).y)
+	return foe["spot"] + Vector3(0, 0.2, 0)
+
+
+## Quanto è lungo un nemico lungo il binario o a terra, in unità di mondo.
+func enemy_length(index: int) -> float:
+	var foe := foes[index]
+	if scenario == "rail":
+		return CELL_STEP * int(foe["size"])
+	return 1.8 if foe["model"] == "larva" else 3.0
 
 
 ## Quanto dura la preparazione di un colpo prima che vada a segno: chi mostra
@@ -590,15 +688,25 @@ func play_player_hit(power: float = 0.5) -> void:
 	_impact(_burst_player, player_anchor() - Vector3(0, 1.8, 0), Kit.CORAL, Vector3(-1, 1.2, 0.4), power)
 
 
-func play_enemy_hit(power: float = 0.5) -> void:
-	_enemy_flash = 0.5 + power * 0.5
+func play_enemy_hit(index: int, power: float = 0.5) -> void:
+	if index < 0 or index >= foes.size():
+		return
+	var foe := foes[index]
+	foe["flash"] = 0.5 + power * 0.5
+	foe["recoil"] = power
 	_punch = maxf(_punch, 0.3 + power * 0.7)
-	_enemy_recoil = power
 	_hitstop = 0.03 + power * 0.09
 	shake = maxf(shake, 0.2 + power * 1.2)
 	_burst_enemy.amount = int(6.0 + power * 30.0)
 	# Davanti al nemico, non dentro: altrimenti il suo corpo le nasconde.
-	_impact(_burst_enemy, enemy_anchor() + Vector3(-0.4, -1.9, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5), power)
+	var top := float(MODEL_TOP.get(foe["model"], 3.3))
+	_impact(_burst_enemy, enemy_anchor(index) + Vector3(-0.4, -top * 0.55, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5), power)
+
+
+## Un nemico è fuori combattimento: cade, si spegne, lascia la scena.
+func kill_enemy(index: int) -> void:
+	if index >= 0 and index < foes.size():
+		foes[index]["dead"] = true
 
 
 ## L'ultimo colpo dello scontro: fermo immagine lungo e scossa piena.
@@ -668,18 +776,21 @@ func _update_polish(delta: float) -> void:
 			(f["glow"] as MeshInstance3D).material_override.set_shader_parameter("strength", float(f["strength"]) * level)
 
 
-## Il nemico attacca: arretra per caricarsi, poi si avventa.
-func play_lunge() -> void:
+## Un nemico attacca: arretra per caricarsi, poi si avventa.
+func play_lunge(index: int = 0) -> void:
+	if index < 0 or index >= foes.size():
+		return
+	var foe := foes[index]
 	_pull(Vector3(-1.0, 0, 0))
 	var tween := create_tween()
-	tween.tween_property(self, "_lunge", -0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(self, "_lunge", 1.0, 0.08)
-	tween.tween_property(self, "_lunge", 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
+	tween.tween_method(func(v: float) -> void: foe["lunge"] = v, 0.0, -0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_method(func(v: float) -> void: foe["lunge"] = v, -0.35, 1.0, 0.08)
+	tween.tween_method(func(v: float) -> void: foe["lunge"] = v, 1.0, 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
 	var swipe := create_tween()
 	swipe.tween_interval(0.12)
-	swipe.tween_property(self, "_swipe", 1.0, 0.08)
-	swipe.tween_property(self, "_swipe", -0.6, 0.12)
-	swipe.tween_property(self, "_swipe", 0.0, 0.3)
+	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, 0.0, 1.0, 0.08)
+	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, 1.0, -0.6, 0.12)
+	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, -0.6, 0.0, 0.3)
 
 
 func _pull(direction: Vector3) -> void:
@@ -692,26 +803,29 @@ func _process(delta: float) -> void:
 	if _hitstop > 0.0:
 		_hitstop -= delta
 		delta *= 0.06
-	_enemy_recoil = lerpf(_enemy_recoil, 0.0, minf(1.0, delta * 7.0))
 	_player_recoil = lerpf(_player_recoil, 0.0, minf(1.0, delta * 7.0))
 	time += delta
 	_player_flash = maxf(0.0, _player_flash - delta * 3.5)
-	_enemy_flash = maxf(0.0, _enemy_flash - delta * 6.0)
 	for m: ShaderMaterial in _player_mats:
 		m.set_shader_parameter("flash", _player_flash * 0.45)
 		m.set_shader_parameter("flash_color", Kit.CORAL)
-	for m: ShaderMaterial in _enemy_mats:
-		m.set_shader_parameter("flash", _enemy_flash * 0.75)
-	if enemy_dead:
-		_death = minf(1.0, _death + delta * 0.7)
+	for foe: Dictionary in foes:
+		foe["recoil"] = lerpf(float(foe["recoil"]), 0.0, minf(1.0, delta * 7.0))
+		foe["flash"] = maxf(0.0, float(foe["flash"]) - delta * 6.0)
+		for m: ShaderMaterial in foe["mats"]:
+			m.set_shader_parameter("flash", float(foe["flash"]) * 0.75)
+		if foe["dead"]:
+			foe["death"] = minf(1.0, float(foe["death"]) + delta * 0.7)
 	if scenario == "rail":
 		_process_rail(delta)
 	else:
 		_process_foot(delta)
 	_player_shield.visible = player_block > 0
-	_enemy_shield.visible = enemy_block > 0 and not enemy_dead
 	_player_shield.rotate_object_local(Vector3.UP, delta * 2.0)
-	_enemy_shield.rotate_object_local(Vector3.UP, delta * 2.0)
+	for foe: Dictionary in foes:
+		var shield: Node3D = foe["shield"]
+		shield.visible = int(foe["block"]) > 0 and not foe["dead"]
+		shield.rotate_object_local(Vector3.UP, delta * 2.0)
 	_update_polish(delta)
 	_update_camera(delta)
 
@@ -749,26 +863,45 @@ func _process_rail(delta: float) -> void:
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
 	_player_shield.position = Vector3(_player_at.x + 1.7, 1.5, _player_at.y)
 
-	var enemy: Node3D = _drill["root"]
-	if enemy_dead:
-		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + _death * 9.0, -_death * _death * 2.0, _enemy_at.y - _death * 2.0)
-		enemy.rotation = Vector3(_death * 0.8, 0, -_death * 0.9)
-		_smoke.emitting = false
+	for i in foes.size():
+		_process_rail_foe(foes[i], wheel_spin, delta)
+
+
+## Un nemico in corsa: corre nella tua stessa direzione, col muso in avanti;
+## quando attacca si butta verso di te, quando è colpito viene spinto via.
+## A terra resta indietro rotolando.
+func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void:
+	var d: Dictionary = foe["d"]
+	var id: String = foe["model"]
+	var enemy: Node3D = d["root"]
+	var at: Vector2 = foe["at"]
+	var center := float(MODEL_CENTER.get(id, 0.0))
+	var death := float(foe["death"])
+	var recoil := float(foe["recoil"])
+	var lunge := float(foe["lunge"])
+	if foe["dead"]:
+		enemy.position = Vector3(at.x + center - death * 9.0, -death * death * 2.0, at.y - death * 2.0)
+		enemy.rotation = Vector3(death * 0.8, PI, -death * 0.9)
+		enemy.visible = death < 1.0
+		if foe["smoke"] != null:
+			(foe["smoke"] as CPUParticles3D).emitting = false
 	else:
-		# Il nemico corre nella tua stessa direzione, con la punta in avanti;
-		# quando attacca si butta verso di te, quando è colpito viene spinto via.
-		var away := (_enemy_at - _player_at).normalized()
-		var toward := -away * _lunge * Data.anim("trivella", "lunge", 3.0) * 0.5 + away * _enemy_recoil * 0.7
-		enemy.rotation = Vector3(0, PI, _enemy_recoil * 0.09)
-		enemy.position = Vector3(_enemy_at.x + ENEMY_CENTER + toward.x,
-			sin(time * 8.0 + 1.0) * 0.012 * Data.anim("trivella", "bob", 1.0) + _enemy_recoil * 0.12, _enemy_at.y + toward.y)
-		for wheel: Node3D in _drill["wheels"]:
-			wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-		_drill["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
-		for gear: Dictionary in _drill["gears"]:
-			gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
-	_enemy_shield.position = Vector3(_enemy_at.x, 1.5, _enemy_at.y + 1.4)
-	_set_eyes(Kit.CORAL if enemy_attacking else Kit.SHIELD, [_drill["eye_glow"]], _drill["eye_light"])
+		enemy.visible = true
+		var away := (at - _player_at).normalized()
+		var toward := -away * lunge * Data.anim(id, "lunge", 3.0) * 0.5 + away * recoil * 0.7
+		enemy.rotation = Vector3(0, PI, recoil * 0.09)
+		enemy.position = Vector3(at.x + center + toward.x,
+			sin(time * 8.0 + 1.0 + float(foe["phase"])) * 0.012 * Data.anim(id, "bob", 1.0) + recoil * 0.12, at.y + toward.y)
+		if id == "trivella":
+			for wheel: Node3D in d["wheels"]:
+				wheel.rotate_object_local(Vector3.UP, -wheel_spin)
+			d["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
+			for gear: Dictionary in d["gears"]:
+				gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
+		else:
+			ModelsEnemies.animate(id, d, time, lunge, float(foe["swipe"]), wheel_spin, float(foe["phase"]))
+	(foe["shield"] as Node3D).position = Vector3(at.x, 1.5, at.y + 1.4)
+	_set_eyes(foe, Kit.CORAL if foe["attacking"] else Kit.SHIELD)
 
 
 func _process_foot(delta: float) -> void:
@@ -790,50 +923,81 @@ func _process_foot(delta: float) -> void:
 			other.position = Vector3(-3.1 + i * 1.6, absf(sin(time * 2.2 + i)) * 0.02, 0.6)
 			other.rotation = Vector3(0, -0.6, 0)
 
-	var root: Node3D = _monster["root"]
-	root.visible = not lineup
-	var breath := sin(time * 1.6) * Data.anim("mostro", "breath", 1.0)
-	var wave := Data.anim("mostro", "tendrils", 1.0)
-	if enemy_dead:
-		root.position = foot_enemy + Vector3(0, -_death * 1.4, 0)
-		root.rotation = Vector3(0, PI, -_death * 0.9)
-		root.scale = Vector3.ONE * MONSTER_SCALE * (1.0 - _death * 0.25)
-	else:
-		root.position = foot_enemy + Vector3(-_lunge * Data.anim("mostro", "lunge", 2.6) + _enemy_recoil * 0.55, _lunge * 0.3, _lunge * 0.4)
-		root.rotation = Vector3(0, PI, _enemy_recoil * 0.12)
-		_monster["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
-		_monster["head"].position.y = 1.86 + breath * 0.04
-		_monster["head"].rotation.z = sin(time * 0.9) * 0.08 - _lunge * 0.3
-		_monster["jaw"].rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 - _lunge * 0.7
-		var arms: Array = _monster["arms"]
-		arms[0].rotation.z = sin(time * 1.3) * 0.05
-		arms[1].rotation.z = sin(time * 1.3 + 1.0) * 0.05 + _swipe * Data.anim("mostro", "swipe", 1.3)
-		var tendrils: Array = _monster["tendrils"]
-		for t in tendrils.size():
-			var chain: Array = tendrils[t]
-			for i in chain.size():
-				if i > 0:
-					chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3 * wave
-					chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25 * wave
-	_enemy_shield.position = root.position + Vector3(-1.9, 1.6, 0)
-	var pulse := 0.7 + 0.3 * sin(time * 2.4)
-	_monster["chest_light"].light_energy = (0.0 if enemy_dead else 4.0) * pulse
-	_monster["chest_glow"].material_override.set_shader_parameter("strength", (0.0 if enemy_dead else 0.3) * pulse)
-	_set_eyes(Color("ff7a3d") if enemy_attacking else Color("ffd24a"), [_monster["eye_glow"]], null)
+	for foe: Dictionary in foes:
+		foe["d"]["root"].visible = not lineup
+		_process_foot_foe(foe)
 	for i in _glyphs.size():
 		var m: ShaderMaterial = _glyphs[i].material_override
 		m.set_shader_parameter("emissive", 0.55 + 0.45 * sin(time * 1.2 + i * 0.5))
 
 
-func _set_eyes(color: Color, glows: Array, light: OmniLight3D) -> void:
+## Un nemico a piedi: respira, si muove, si avventa; a terra si accascia.
+func _process_foot_foe(foe: Dictionary) -> void:
+	var d: Dictionary = foe["d"]
+	var id: String = foe["model"]
+	var root: Node3D = d["root"]
+	var spot: Vector3 = foe["spot"]
+	var scale := float(MODEL_SCALE.get(id, 1.0))
+	var death := float(foe["death"])
+	var recoil := float(foe["recoil"])
+	var lunge := float(foe["lunge"])
+	var swipe := float(foe["swipe"])
+	var t := time + float(foe["phase"])
+	if foe["dead"]:
+		root.position = spot + Vector3(0, -death * 1.4, 0)
+		root.rotation = Vector3(0, PI, -death * 0.9)
+		root.scale = Vector3.ONE * scale * maxf(0.01, 1.0 - death * 0.25)
+		root.visible = death < 1.0 and not lineup
+	else:
+		root.position = spot + Vector3(-lunge * Data.anim(id, "lunge", 2.6) + recoil * 0.55, lunge * 0.3, lunge * 0.4)
+		root.rotation = Vector3(0, PI, recoil * 0.12)
+		root.scale = Vector3.ONE * scale
+		if id == "mostro":
+			var breath := sin(t * 1.6) * Data.anim("mostro", "breath", 1.0)
+			var wave := Data.anim("mostro", "tendrils", 1.0)
+			d["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
+			d["head"].position.y = 1.86 + breath * 0.04
+			d["head"].rotation.z = sin(t * 0.9) * 0.08 - lunge * 0.3
+			d["jaw"].rotation.z = -0.12 - absf(sin(t * 1.1)) * 0.12 - lunge * 0.7
+			var arms: Array = d["arms"]
+			arms[0].rotation.z = sin(t * 1.3) * 0.05
+			arms[1].rotation.z = sin(t * 1.3 + 1.0) * 0.05 + swipe * Data.anim("mostro", "swipe", 1.3)
+			var tendrils: Array = d["tendrils"]
+			for n in tendrils.size():
+				var chain: Array = tendrils[n]
+				for i in chain.size():
+					if i > 0:
+						chain[i].rotation.z = sin(t * 1.7 + i * 0.7 + n * 2.0) * 0.3 * wave
+						chain[i].rotation.x = cos(t * 1.3 + i * 0.6 + n) * 0.25 * wave
+		else:
+			ModelsEnemies.animate(id, d, time, lunge, swipe * Data.anim(id, "swipe", 1.0), 0.0, float(foe["phase"]))
+	(foe["shield"] as Node3D).position = root.position + Vector3(-1.9 * scale if id != "larva" else -1.0, 1.6 if id != "larva" else 0.8, 0)
+	if id == "mostro":
+		var pulse := 0.7 + 0.3 * sin(t * 2.4)
+		d["chest_light"].light_energy = (0.0 if foe["dead"] else 4.0) * pulse
+		d["chest_glow"].material_override.set_shader_parameter("strength", (0.0 if foe["dead"] else 0.3) * pulse)
+		_set_eyes(foe, Color("ff7a3d") if foe["attacking"] else Color("ffd24a"))
+	elif id == "custode" and foe["dead"]:
+		d["core_light"].light_energy = 0.0
+		d["core_glow"].material_override.set_shader_parameter("strength", 0.0)
+		_set_eyes(foe, Color("ffd24a"))
+	else:
+		_set_eyes(foe, Color("ff7a3d") if foe["attacking"] else Color("ffd24a"))
+
+
+## Gli occhi di un nemico: rossi se sta per attaccare, spenti se è a terra.
+func _set_eyes(foe: Dictionary, color: Color) -> void:
 	var pulse := 0.75 + 0.25 * sin(time * 5.0)
-	var off := enemy_dead
-	for m: ShaderMaterial in _eye_mats:
+	var off: bool = foe["dead"]
+	var d: Dictionary = foe["d"]
+	for m: ShaderMaterial in foe["eye_mats"]:
 		m.set_shader_parameter("base", Kit.IRON if off else color.lightened(0.25 * pulse))
 		m.set_shader_parameter("emissive", 0.0 if off else 1.0)
-	for g: MeshInstance3D in glows:
-		g.material_override.set_shader_parameter("color", color)
-		g.material_override.set_shader_parameter("strength", 0.0 if off else 0.35)
+	var glow: MeshInstance3D = d.get("eye_glow")
+	if glow:
+		glow.material_override.set_shader_parameter("color", color)
+		glow.material_override.set_shader_parameter("strength", 0.0 if off else 0.35)
+	var light: OmniLight3D = d.get("eye_light")
 	if light:
 		light.light_color = color
 		light.light_energy = 0.0 if off else 3.0 * pulse
@@ -1009,22 +1173,8 @@ func _build_rail() -> void:
 	_sparks.amount = 18
 	_sparks.scale_amount_curve = _life_curve(1.0, 0.0)
 
-	_drill = Models.drill(k, _rail)
-	Tweaks.apply(k, _drill, "trivella")
 	_rail_set = k.group(_rail)
-	_shadow(_drill["root"], Vector3(4.6, 0.02, 1.9), Vector3(-0.5, 0, 0))
-	_smoke = k.particles(_drill["root"], _drill["smoke_at"], Color("8d93b8"), 0.24)
-	_smoke.direction = Vector3(1, 1, 0)
-	_smoke.spread = 15.0
-	_smoke.initial_velocity_min = 1.2
-	_smoke.initial_velocity_max = 2.0
-	_smoke.gravity = Vector3(2.5, 0.6, 0)
-	_smoke.lifetime = 1.4
-	_smoke.amount = 9
-	_smoke.scale_amount_curve = _life_curve(0.35, 0.3)
-
 	_player_shield = _shield(self, 1.2)
-	_enemy_shield = _shield(self, 1.3)
 
 
 func _build_rail_ground() -> void:
@@ -1288,9 +1438,6 @@ func _build_foot() -> void:
 		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.4, 0, -2.0), 0.5, 1.0)
 		Models.synty_prop(k, _lineup_props, "SM_PolygonPrototype_Prop_Crate_03", Vector3(-1.5, 1.0, -2.1), 0.9, 0.8)
 	_walker = _walkers[0]
-	_monster = Models.monster(k, _foot)
-	Tweaks.apply(k, _monster, "mostro")
-	_shadow(_monster["root"], Vector3(3.0, 0.02, 2.4), Vector3(0.4, 0, 0))
 
 
 func _pillar(pos: Vector3, height: float) -> void:
