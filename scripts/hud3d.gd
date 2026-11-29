@@ -1,52 +1,75 @@
 extends Node3D
-## Lo strumento in basso a sinistra, fatto di pezzi veri: un tachimetro di
-## lamiera sporca con la lancetta, dieci tacche che si accendono, e una staffa
-## con tre lampadine per l'energia. Va dentro un SubViewport suo; l'immagine
-## viene poi ritagliata e appoggiata sopra la scena (vedi hud_view.gd).
+## Il cruscotto: l'interno del mezzo, in basso sullo schermo. È un pezzo
+## solo, fatto di lamiera sporca, e ci sono montati sopra tutti gli strumenti:
+##   - ala sinistra: tachimetro, schermo del limite, lampadine dell'energia;
+##   - ala destra: i tre mucchi di carte coi loro contatori, e il tasto di
+##     fine turno;
+##   - al centro una mensola bassa, sopra cui stanno le carte in mano.
+## Le due ali sono piegate verso il centro, cioè verso chi gioca. Anche le
+## scritte sono oggetti della scena, appoggiati sulle superfici: seguono la
+## stessa prospettiva di tutto il resto.
 ##
-## È un elemento dell'interfaccia, non della scena: per questo è girato verso
-## chi guarda, quasi di fronte, e ripreso con una prospettiva sua (la scena
-## invece è vista dall'alto e senza prospettiva). Il quadrante resta tondo, e
-## la profondità si legge dai fianchi che convergono.
+## Va dentro un SubViewport suo; l'immagine viene poi ritagliata e messa in
+## fondo allo schermo (vedi hud_view.gd).
 
 const Kit := preload("res://scripts/kit.gd")
 
-## Pixel resi e unità di mondo inquadrate in altezza: 10 pixel per unità.
-const SIZE := Vector2i(96, 100)
-const FOV := 26.0
-const DISTANCE := 24.0
+## Pixel resi: tutta la larghezza dello schermo.
+const SIZE := Vector2i(480, 96)
+const FOV := 10.0
 ## Fondo di un colore che nessun pezzo usa: viene tolto dopo.
 const KEY := Color(1, 0, 1)
+## Pixel per unità di mondo, sul piano del cruscotto al centro dell'immagine.
+const PX := 10.8
+## Le scritte sono disegnate più fitte di così e poi rimpicciolite: anche
+## schiacciate dalla prospettiva non perdono pezzi.
+const TEXT_DETAIL := 4
+const MONO_FONT := "res://fonts/DepartureMono-Regular.otf"
+const SMALL_FONT := "res://fonts/Micro5.ttf"
 const TICKS := 10
 const START := 225.0
 const SWEEP := 270.0
-## Altezza del quadrante sopra la base.
-const FACE_Y := 2.3
+## Le due ali, ai lati delle carte in mano: non devono finirci sotto.
+const WING_X := 17.3
+const WING := Vector2(9.4, 8.6)
+const FACE_Y := 1.1
+const GAUGE := Vector3(-2.05, 0, -1.3)
+const STACK_X := [-3.0, 0.0, 3.0]
+const STACK_Z := -1.3
+const KEY_Z := 2.5
+const KEY_SIZE := Vector3(8.4, 0.8, 2.2)
 
-## Da dove lo si guarda e che punto si inquadra: chi estende questo
-## oggetto (vedi hud3d_board.gd) li cambia prima di entrare in scena.
-## Regola: ogni oggetto dell'interfaccia è rivolto verso il centro dello
-## schermo, cioè verso chi gioca. Questo sta in basso a sinistra, quindi lo
-## si guarda da sinistra e da sotto: la sua faccia pende a destra e in alto.
-var view_dir := Vector3(-0.5, 1.0, 0.36)
-var view_target := Vector3(0.0, 1.0, 1.25)
-var view_distance := DISTANCE
 var k := Kit.new()
 var camera: Camera3D
 var time := 0.0
-## Stato da mostrare, impostato da fuori.
-var speed := 0.0
-var limit := -1
-var energy := 0
-var energy_max := 3
-var overspeed := false
 
+# --- Stato da mostrare, impostato da fuori ------------------------------------
+var running := true
+var speed := 0.0
+var speed_text := "00"
+var limit := -1
+var overspeed := 0
+var energy := 0
+var counts := [0, 0, 0]
+var pile_hover := -1
+var key_hover := false
+var key_down := false
+var key_off := false
+
+var _left: Node3D
+var _right: Node3D
 var _needle: Node3D
-var _ticks: Array = []     # per ogni tacca: [spenta, accesa, rossa spenta, rossa accesa]
-var _bulbs: Array = []     # per ogni lampadina: [spenta, accesa]
-var _bulb_light: OmniLight3D
-var _alarm: OmniLight3D
+var _ticks: Array = []
+var _bulbs: Array = []
 var _limit_mark: Node3D
+var _digits: Label3D
+var _lcd: Label3D
+var _stacks: Array = []
+var _counters: Array = []
+var _key: Node3D
+var _key_caps: Array = []
+var _key_label: Label3D
+var _alarm: OmniLight3D
 var _kick := 0.0
 var _speed_seen := 0.0
 
@@ -55,7 +78,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.fov = FOV
-	camera.far = 80.0
+	camera.far = 90.0
 	add_child(camera)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -64,16 +87,19 @@ func _ready() -> void:
 	env.ambient_light_color = Color("8a7a9a")
 	env.ambient_light_energy = 1.0
 	camera.environment = env
-	# Quasi a piombo sull'oggetto, ma spostata di lato e un po' in basso:
-	# l'oggetto appare inclinato, e se ne vedono i fianchi.
-	camera.position = view_target + view_dir.normalized() * view_distance
-	camera.look_at(view_target, Vector3(0, 0, -1))
+	# Un punto di vista solo, al centro: quello di chi siede al posto di
+	# guida. Il cruscotto è inclinato all'indietro e basta, quindi le righe
+	# di testo restano orizzontali; i lati convergono verso il centro.
+	var target := Vector3(0, 0.3, -0.25)
+	var distance := SIZE.y / 2.0 / PX / tan(deg_to_rad(FOV / 2.0))
+	camera.position = target + Vector3(0, 1.0, 0.5).normalized() * distance
+	camera.look_at(target, Vector3(0, 0, -1))
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 1.35
+	sun.light_energy = 1.3
 	sun.light_color = Color("ffe2b8")
 	sun.shadow_enabled = true
 	add_child(sun)
-	sun.look_at_from_position(Vector3(-5, 9, -3), Vector3.ZERO)
+	sun.look_at_from_position(Vector3(-4, 9, -4), Vector3.ZERO)
 	_add_outline_pass()
 	_build()
 
@@ -96,62 +122,130 @@ func _add_outline_pass() -> void:
 	node.position = Vector3(0, 0, -1)
 
 
-## Dove cade sullo schermo dello strumento il centro del quadrante.
-func face_center() -> Vector2:
-	return camera.unproject_position(Vector3(0, FACE_Y, 0))
+static var _fonts := {}
+
+
+static func _font(path: String) -> FontFile:
+	if not _fonts.has(path):
+		var font: FontFile = load(path).duplicate()
+		font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		font.hinting = TextServer.HINTING_NONE
+		font.generate_mipmaps = false
+		_fonts[path] = font
+	return _fonts[path]
+
+
+## Una scritta appoggiata su una superficie: sta nella scena, quindi si
+## inclina e si accorcia come la superficie su cui è.
+func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int = 11,
+		path: String = MONO_FONT) -> Label3D:
+	var label := Label3D.new()
+	label.font = _font(path)
+	label.font_size = size * TEXT_DETAIL
+	label.pixel_size = 1.0 / PX / TEXT_DETAIL
+	label.text = text
+	label.modulate = color
+	label.outline_size = 0
+	label.shaded = false
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	label.position = at
+	label.rotation = Vector3(-PI / 2.0, 0, 0)
+	parent.add_child(label)
+	return label
+
+
+## Una targhetta avvitata, col nome di quello che ha accanto.
+func _tag(parent: Node3D, at: Vector3, width: float, text: String) -> void:
+	k.box(parent, Vector3(width, 0.1, 0.95), at + Vector3(0, 0.05, 0), Color("0e0c14"), 0.0)
+	_label(parent, at + Vector3(0, 0.12, 0.0), text, Color("efe6d0"), 11, SMALL_FONT)
 
 
 func _build() -> void:
-	# Base: un blocco di lamiera che regge tutto. Il tachimetro ci sta sopra,
-	# le lampadine dell'energia sono avvitate sul davanti: è un pezzo solo.
-	k.extrude(self, Kit.rrect(6.6, 7.4, 0.7), 1.2, Vector3(0, -1.2, 1.0), Kit.STEEL_DARK, 0.8)
-	k.extrude(self, Kit.rrect(6.0, 6.8, 0.6), 0.16, Vector3(0, 0.0, 1.0), Kit.IRON, 0.6)
-	for corner: Vector2 in [Vector2(-2.7, -2.1), Vector2(2.7, -2.1), Vector2(-2.7, 4.1), Vector2(2.7, 4.1)]:
-		k.cyl(self, 0.2, 0.16, Vector3(corner.x, 0.2, corner.y), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
-	# Cassa: un barattolo alto di lamiera arrugginita. La ghiera d'ottone
-	# sporge sopra il quadrante, che resta incassato e in ombra.
-	k.cyl(self, 2.7, FACE_Y, Vector3(0, FACE_Y / 2.0, 0), Kit.RUST, 0.9, Vector3.ZERO, -1.0, 20, 0.0, Kit.RUST_DARK)
-	k.cyl(self, 2.95, 0.3, Vector3(0, 0.3, 0), Kit.RUST_DARK, 0.7, Vector3.ZERO, -1.0, 20)
-	k.ring(self, 2.95, 0.5, Vector3(0, FACE_Y + 0.2, 0), Kit.GOLD, Vector3.ZERO, 0.0, 0.6)
-	k.cyl(self, 2.5, 0.1, Vector3(0, FACE_Y, 0), Color("1c1826"), 0.3, Vector3.ZERO, -1.0, 20, 0.0, Kit.STEEL_DARK)
-	# Viti sulla ghiera.
-	for i in 4:
-		var a := deg_to_rad(45.0 + i * 90.0)
-		k.cyl(self, 0.17, 0.14, Vector3(cos(a) * 2.72, FACE_Y + 0.46, -sin(a) * 2.72), Kit.IRON, 0.4, Vector3.ZERO, -1.0, 6)
-	# Tacche: ogni tacca esiste in quattro copie, e se ne mostra una.
+	# Il tratto al centro, più basso: ci passano davanti le carte in mano.
+	# Tiene unite le due ali.
+	var inner := WING_X - WING.x / 2.0
+	k.box(self, Vector3(inner * 2.0 + 1.0, 1.0, 7.4), Vector3(0, -1.0, 0.9), Kit.STEEL_DARK, 0.8)
+	k.box(self, Vector3(inner * 2.0 + 1.0, 0.5, 0.6), Vector3(0, -0.35, -2.6), Kit.RUST, 0.8)
+	for i in 8:
+		k.cyl(self, 0.16, 0.14, Vector3(-8.75 + i * 2.5, -0.06, -2.6), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+	_left = k.group(self, Vector3(-WING_X, 0, 0))
+	_right = k.group(self, Vector3(WING_X, 0, 0))
+	for wing: Node3D in [_left, _right]:
+		k.extrude(wing, Kit.rrect(WING.x, WING.y, 0.8), 1.3, Vector3(0, -0.65, 0), Kit.STEEL_DARK, 0.8)
+		k.extrude(wing, Kit.rrect(WING.x - 0.6, WING.y - 0.6, 0.6), 0.14, Vector3(0, 0.07, 0), Kit.IRON, 0.6)
+		# La palpebra in fondo, come sopra gli strumenti di un'auto.
+		k.box(wing, Vector3(WING.x - 1.2, 0.7, 0.4), Vector3(0, 0.35, -WING.y / 2.0 + 0.2), Kit.RUST, 0.8)
+		for corner: Vector2 in [Vector2(-1, 1), Vector2(1, 1)]:
+			k.cyl(wing, 0.2, 0.16, Vector3(corner.x * (WING.x / 2.0 - 0.6), 0.2, corner.y * (WING.y / 2.0 - 0.6)),
+					Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+	_build_left()
+	_build_right()
+	_alarm = k.light(_left, GAUGE + Vector3(0, FACE_Y + 2.4, 0.6), Kit.CORAL, 0.0, 9.0)
+
+
+func _build_left() -> void:
+	var c := GAUGE
+	# Tachimetro: barattolo di lamiera, ghiera d'ottone, quadrante incassato.
+	k.cyl(_left, 2.4, FACE_Y, c + Vector3(0, FACE_Y / 2.0, 0), Kit.RUST, 0.9, Vector3.ZERO, -1.0, 20, 0.0, Kit.RUST_DARK)
+	k.ring(_left, 2.6, 0.45, c + Vector3(0, FACE_Y + 0.15, 0), Kit.GOLD, Vector3.ZERO, 0.0, 0.6)
+	k.cyl(_left, 2.2, 0.1, c + Vector3(0, FACE_Y, 0), Color("1c1826"), 0.3, Vector3.ZERO, -1.0, 20, 0.0, Kit.STEEL_DARK)
 	for i in TICKS:
 		var a := deg_to_rad(START - (i + 0.5) * SWEEP / TICKS)
-		var at := Vector3(cos(a) * 1.85, FACE_Y + 0.12, -sin(a) * 1.85)
+		var at := c + Vector3(cos(a) * 1.75, FACE_Y + 0.12, -sin(a) * 1.75)
 		var rot := Vector3(0, a, 0)
-		var size := Vector3(0.62, 0.14, 0.36)
-		var set: Array = [
-			k.box(self, size, at, Color("5c5568"), 0.3, rot),
-			k.box(self, size, at, Kit.LAMP, 0.0, rot, 1.0),
-			k.box(self, size, at, Color("7a2a30"), 0.2, rot),
-			k.box(self, size, at, Kit.CORAL, 0.0, rot, 1.0),
-		]
-		_ticks.append(set)
-	# Lancetta, su un perno al centro.
-	_needle = k.group(self, Vector3(0, FACE_Y + 0.26, 0))
-	k.box(_needle, Vector3(2.2, 0.12, 0.18), Vector3(1.0, 0, 0), Kit.CREAM, 0.0, Vector3.ZERO, 0.6)
-	k.cyl(self, 0.36, 0.34, Vector3(0, FACE_Y + 0.2, 0), Kit.IRON, 0.5, Vector3.ZERO, -1.0, 8)
-	# Segno del limite: una linguetta rossa che sporge dalla ghiera.
-	_limit_mark = k.group(self, Vector3(0, FACE_Y + 0.42, 0))
-	k.box(_limit_mark, Vector3(0.9, 0.2, 0.26), Vector3(2.95, 0, 0), Kit.CORAL, 0.2, Vector3.ZERO, 0.4)
-	# Energia: tre lampadine grosse nei loro portalampada, sul davanti della
-	# base, ognuna col suo cavo che entra nella cassa.
-	for i in 3:
-		var x := -1.7 + i * 1.7
-		k.cyl(self, 0.62, 0.5, Vector3(x, 0.4, 3.5), Kit.RUST_DARK, 0.6, Vector3.ZERO, -1.0, 8)
-		k.cyl(self, 0.5, 0.16, Vector3(x, 0.7, 3.5), Kit.GOLD, 0.5, Vector3.ZERO, -1.0, 8)
-		_bulbs.append([
-			k.ball(self, 0.56, Vector3(x, 1.2, 3.5), Color("6a6478"), 0.3, 0.0, 1.3),
-			k.ball(self, 0.56, Vector3(x, 1.2, 3.5), Kit.LAMP, 0.0, 1.0, 1.3),
+		var size := Vector3(0.55, 0.14, 0.32)
+		_ticks.append([
+			k.box(_left, size, at, Color("5c5568"), 0.3, rot),
+			k.box(_left, size, at, Kit.LAMP, 0.0, rot, 1.0),
+			k.box(_left, size, at, Color("7a2a30"), 0.2, rot),
+			k.box(_left, size, at, Kit.CORAL, 0.0, rot, 1.0),
 		])
-		k.tube(self, PackedVector3Array([Vector3(x, 0.3, 3.0), Vector3(x * 0.8, 0.25, 2.7), Vector3(x * 0.6, 0.5, 2.5)]),
-			0.11, Vector3.ZERO, Kit.RUBBER)
-	_bulb_light = k.light(self, Vector3(0, 2.2, 4.4), Kit.LAMP, 0.0, 6.0)
-	_alarm = k.light(self, Vector3(0, FACE_Y + 2.0, 0.8), Kit.CORAL, 0.0, 8.0)
+	_needle = k.group(_left, c + Vector3(0, FACE_Y + 0.2, 0))
+	k.box(_needle, Vector3(0.7, 0.1, 0.16), Vector3(1.75, 0, 0), Kit.CREAM, 0.0, Vector3.ZERO, 0.6)
+	_limit_mark = k.group(_left, c + Vector3(0, FACE_Y + 0.36, 0))
+	k.box(_limit_mark, Vector3(0.9, 0.2, 0.26), Vector3(2.6, 0, 0), Kit.CORAL, 0.2, Vector3.ZERO, 0.4)
+	# Le cifre della velocità, sul quadrante.
+	_digits = _label(_left, c + Vector3(0.05, FACE_Y + 0.07, 0.15), "00", Kit.CREAM, 22)
+	# Energia: tre lampadine in colonna, di fianco al tachimetro.
+	for i in 3:
+		var at := Vector3(2.6, 0, -3.0 + i * 1.5)
+		k.cyl(_left, 0.62, 0.4, at + Vector3(0, 0.3, 0), Kit.RUST_DARK, 0.6, Vector3.ZERO, -1.0, 8)
+		_bulbs.append([
+			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Color("6a6478"), 0.3, 0.0, 1.0),
+			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Kit.LAMP, 0.0, 1.0, 1.0),
+		])
+	_tag(_left, Vector3(2.6, 0.14, 1.3), 3.4, "ENERGIA")
+	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
+	var at := Vector3(0, 0.2, 3.0)
+	k.box(_left, Vector3(8.6, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
+	k.box(_left, Vector3(8.1, 0.42, 1.5), at + Vector3(0, 0.03, 0), Color("0c1a16"), 0.1)
+	_lcd = _label(_left, at + Vector3(0, 0.25, 0.05), "LIBERO", Kit.TEAL)
+
+
+func _build_right() -> void:
+	# I tre mucchi, ognuno nella sua vaschetta col contatore sopra.
+	var tops := [Kit.STEEL, Kit.BONE, Kit.CORAL]
+	var names := ["MAZZO", "SCARTI", "USATE"]
+	for i in 3:
+		var at := Vector3(STACK_X[i], 0.14, STACK_Z)
+		k.box(_right, Vector3(2.7, 0.16, 2.7), at, Color("14111c"), 0.3)
+		var lit := k.box(_right, Vector3(2.9, 0.12, 2.9), at + Vector3(0, -0.02, 0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
+		var body := k.box(_right, Vector3(2.2, 1.0, 2.0), at, Kit.CREAM, 0.35)
+		var top := k.box(_right, Vector3(2.2, 0.08, 2.0), at, tops[i], 0.2, Vector3(0, [0.0, 0.14, -0.1][i], 0))
+		_stacks.append([body, top, lit])
+		_tag(_right, Vector3(STACK_X[i], 0.14, STACK_Z - 2.05), 2.8, names[i])
+		_counters.append(_label(_right, at + Vector3(0, 0.3, 0.1), "0", Kit.CREAM))
+	# Il tasto di fine turno: una barra larga in tre versioni.
+	k.box(_right, Vector3(KEY_SIZE.x + 0.5, 0.3, KEY_SIZE.z + 0.5), Vector3(0, 0.2, KEY_Z), Kit.RUST_DARK, 0.6)
+	_key = k.group(_right, Vector3(0, 0.35, KEY_Z))
+	_key_caps = [
+		k.box(_key, KEY_SIZE, Vector3(0, KEY_SIZE.y / 2.0, 0), Kit.GOLD, 0.45),
+		k.box(_key, KEY_SIZE, Vector3(0, KEY_SIZE.y / 2.0, 0), Kit.YELLOW, 0.15, Vector3.ZERO, 0.6),
+		k.box(_key, KEY_SIZE, Vector3(0, KEY_SIZE.y / 2.0, 0), Color("4a4458"), 0.5),
+	]
+	_key_label = _label(_key, Vector3(0, KEY_SIZE.y + 0.04, 0.05), "FINE TURNO", Color("14111c"))
 
 
 func _process(delta: float) -> void:
@@ -160,23 +254,83 @@ func _process(delta: float) -> void:
 		_kick = 1.0
 		_speed_seen = speed
 	_kick = maxf(0.0, _kick - delta * 4.0)
-	var shown := int(roundf(clampf(speed, 0.0, TICKS)))
+	# Tachimetro.
+	var shown := int(roundf(clampf(speed, 0.0, TICKS))) if running else 0
 	for i in TICKS:
 		var beyond := limit >= 0 and i >= limit
 		var pick := (3 if i < shown else 2) if beyond else (1 if i < shown else 0)
 		for v in 4:
 			_ticks[i][v].visible = v == pick
-	# La lancetta trema sempre un po', e di più quando la velocità cambia.
-	var wobble := sin(time * 31.0) * (0.5 + _kick * 5.0 + (2.5 if overspeed else 0.0))
-	_needle.rotation.y = deg_to_rad(START - clampf(speed, 0.0, TICKS) * SWEEP / TICKS + wobble)
+	var wobble := sin(time * 31.0) * (0.5 + _kick * 5.0 + (2.5 if overspeed > 0 else 0.0))
+	_needle.rotation.y = deg_to_rad(START - (clampf(speed, 0.0, TICKS) if running else 0.0) * SWEEP / TICKS + wobble)
 	_limit_mark.visible = limit >= 0
 	if limit >= 0:
 		_limit_mark.rotation.y = deg_to_rad(START - limit * SWEEP / TICKS)
+	_digits.text = speed_text if running else "--"
+	_digits.modulate = Kit.CORAL if overspeed > 0 else (Kit.CREAM if running else Color("5c5568"))
+	# Schermo del limite.
+	if not running:
+		_lcd.text = "A PIEDI"
+		_lcd.modulate = Color("3a6a5a")
+	elif overspeed > 0:
+		_lcd.text = "-%d VITA" % overspeed
+		_lcd.modulate = Kit.CORAL if fmod(time, 0.6) < 0.4 else Color("7a2a30")
+	elif limit >= 0:
+		_lcd.text = "LIMITE %d" % limit
+		_lcd.modulate = Kit.LAMP
+	else:
+		_lcd.text = "LIBERO"
+		_lcd.modulate = Kit.TEAL
+	# Energia.
 	for i in _bulbs.size():
 		var on := i < energy
-		# Una lampadina accesa ogni tanto sfarfalla.
 		var flick := on and fmod(time * 9.0 + i * 3.7, 23.0) < 0.5
 		_bulbs[i][0].visible = not on or flick
 		_bulbs[i][1].visible = on and not flick
-	_bulb_light.light_energy = energy * 1.3
-	_alarm.light_energy = (2.5 + 2.0 * sin(time * 11.0)) if overspeed else 0.0
+	_alarm.light_energy = (2.5 + 2.0 * sin(time * 11.0)) if overspeed > 0 else 0.0
+	# Mucchi.
+	for i in 3:
+		var n: int = counts[i]
+		var height := clampf(n * 0.1, 0.0, 1.2)
+		var body: MeshInstance3D = _stacks[i][0]
+		var top: MeshInstance3D = _stacks[i][1]
+		body.visible = n > 0
+		top.visible = n > 0
+		body.scale.y = maxf(0.05, height)
+		body.position.y = 0.22 + height / 2.0
+		top.position.y = 0.26 + height
+		_stacks[i][2].visible = pile_hover == i
+		_counters[i].text = str(n)
+		_counters[i].position.y = (0.32 + height) if n > 0 else 0.24
+		_counters[i].modulate = Color("14111c") if (n > 0 and i == 1) else (Kit.CREAM if n > 0 else Color("8a8498"))
+	# Tasto.
+	var pick_cap := 2 if key_off else (1 if key_hover else 0)
+	for i in 3:
+		_key_caps[i].visible = i == pick_cap
+	var want := -0.5 if (key_down or key_off) else 0.0
+	_key.position.y = lerpf(_key.position.y, 0.35 + want, minf(1.0, delta * 30.0))
+	_key_label.modulate = Color("6a6478") if key_off else Color("14111c")
+
+
+## Rettangolo sullo schermo del cruscotto (in pixel della sua immagine) di
+## un pezzo dell'ala destra: ci va sopra il pulsante vero, che è invisibile.
+func _rect(center: Vector3, size: Vector3) -> Rect2:
+	var first := true
+	var rect := Rect2()
+	for sx: float in [-0.5, 0.5]:
+		for sz: float in [-0.5, 0.5]:
+			var p := camera.unproject_position(_right.to_global(center + Vector3(size.x * sx, size.y * 0.5, size.z * sz)))
+			if first:
+				rect = Rect2(p, Vector2.ZERO)
+				first = false
+			else:
+				rect = rect.expand(p)
+	return Rect2(rect.position.floor(), rect.size.ceil())
+
+
+func pile_rect(index: int) -> Rect2:
+	return _rect(Vector3(STACK_X[index], 0.6, STACK_Z), Vector3(2.7, 1.2, 2.7))
+
+
+func key_rect() -> Rect2:
+	return _rect(Vector3(0, 0.8, KEY_Z), KEY_SIZE)

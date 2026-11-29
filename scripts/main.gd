@@ -40,7 +40,7 @@ const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
-const HAND_CENTER_X := 252.0
+const HAND_CENTER_X := 240.0
 const HAND_TOP := 210.0
 const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(410, 280)
@@ -356,7 +356,6 @@ func _process(delta: float) -> void:
 		for i in pile_buttons.size():
 			if pile_buttons[i]._hover:
 				hud.board.pile_hover = i
-		hud.board_shift = end_turn_button.position - Vector2(end_turn_button.get_meta("home", end_turn_button.position))
 	var target_speed := float(combat.speed)
 	speed_visual = lerpf(speed_visual, target_speed, minf(1.0, delta * 3.0))
 	var scroll_speed := 150.0 + speed_visual * 110.0
