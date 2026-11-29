@@ -15,6 +15,8 @@ signal node_chosen(id: int)
 var data: MapData
 var player_hp := 0
 var player_max_hp := 0
+## Quello che la squadra ha raccolto nella discesa, in una riga.
+var carried := ""
 var section: MapSection
 var overlay: Control
 var time := 0.0
@@ -159,6 +161,12 @@ func _draw_overlay() -> void:
 		UI.text(overlay, small, Rect2(tag.position + Vector2(5, 0), tag.size - Vector2(5, 0)), "STRATO %d" % (i + 1), UI.SMALL, UI.DIM,
 			HORIZONTAL_ALIGNMENT_LEFT)
 
+	if carried != "":
+		var w := UI.width(small, carried, UI.SMALL) + 8.0
+		var tag := Rect2(100, 23, w, 10)
+		overlay.draw_rect(tag, Color(UI.BLACK, 0.8))
+		UI.text(overlay, small, tag, carried, UI.SMALL, UI.AMBER)
+
 	_legend(small)
 
 	# Cartellino col nome del nodo sotto il puntatore.
@@ -185,7 +193,7 @@ func _draw_overlay() -> void:
 
 
 func _legend(small: Font) -> void:
-	var keys := ["rail", "foot", "event", "rest", "boss"]
+	var keys := ["rail", "foot", "event", "rest", "forge", "relic", "garage", "boss"]
 	var box := Rect2(382, 5, 93, 8.0 + keys.size() * 12.0)
 	UI.frame_box(overlay, box, UI.DIM, Color(UI.BLACK, 0.88))
 	for i in keys.size():

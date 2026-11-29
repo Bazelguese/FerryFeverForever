@@ -15,8 +15,15 @@ const TYPES := {
 		"x...x...x", "x...x...x", "x...x...x", "xx.xxx.xx", ".xxxxxxx.", ".xxxxxxx.", "..xxxxx..", "..xxxxx..", "...xxx..."]},
 	"event": {"name": "Evento", "color": Color("35e0b0"), "icon": [
 		"..xxxxx..", ".xx...xx.", ".......x.", "......xx.", "....xxx..", "....x....", ".........", "....x....", "....x...."]},
-	"rest": {"name": "Sosta", "color": Color("ffb347"), "icon": [
-		"....x....", "...xxx...", "..xxxxx..", "..xxoxx..", ".xxoooxx.", ".xxoooxx.", "..xxxxx..", ".........", "ooooooooo"]},
+	## I quattro luoghi (site_screen.gd). "rest" è l'infermeria: la cura.
+	"rest": {"name": "Infermeria", "color": Color("ff7a6b"), "icon": [
+		".........", "...xxx...", "...xxx...", "xxxxxxxxx", "xxxxxxxxx", "xxxxxxxxx", "...xxx...", "...xxx...", "........."]},
+	"forge": {"name": "Banco da lavoro", "color": Color("ffb347"), "icon": [
+		".......oo", "......ooo", ".....oo..", "....oo...", ".........", "xxxxxxxxx", ".xxxxxxx.", "...xxx...", "..xxxxx.."]},
+	"relic": {"name": "Deposito", "color": Color("c9a0ff"), "icon": [
+		"....o....", "...ooo...", "..ooooo..", "...ooo...", "....o....", ".........", "xxxxxxxxx", "x.......x", "xxxxxxxxx"]},
+	"garage": {"name": "Rimessa", "color": Color("8fb8ff"), "icon": [
+		"..xxxxx..", ".x.....x.", "x..ooo..x", "x.ooooo.x", "x.ooooo.x", "x..ooo..x", ".x.....x.", "..xxxxx..", "........."]},
 	"boss": {"name": "Fondo dello strato", "color": Color("e2533a"), "icon": [
 		"...xxx...", ".xxxxxxx.", "xxx...xxx", "xx.ooo.xx", "xx.ooo.xx", "xx.ooo.xx", "xxx...xxx", ".xxxxxxx.", "...xxx..."]},
 }
@@ -113,10 +120,16 @@ func _pick_type(rng: RandomNumberGenerator, row: int) -> String:
 	if row == ROWS:
 		return "rest"
 	var roll := rng.randf()
-	if roll < 0.36:
+	if roll < 0.32:
 		return "rail"
-	if roll < 0.6:
+	if roll < 0.52:
 		return "foot"
-	if roll < 0.9:
+	if roll < 0.60:
 		return "event"
-	return "rest"
+	if roll < 0.70:
+		return "rest"
+	if roll < 0.81:
+		return "forge"
+	if roll < 0.90:
+		return "relic"
+	return "garage"
