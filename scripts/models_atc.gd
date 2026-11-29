@@ -5,9 +5,9 @@ extends RefCounted
 ## L'aspetto è una PROPOSTA ricavata dai nomi e dagli stili di gioco: non è
 ## una decisione di design. Tutti guardano verso +x.
 ##
-## Un personaggio restituisce {"root", "arm"}: "arm" è il braccio che colpisce.
-## Se invece è un burattino (puppet.gd) restituisce {"root", "puppet", "moves"}:
-## "moves" dice quali animazioni usa per stare fermo, colpire ed essere colpito.
+## Un personaggio è un burattino (puppet.gd) e restituisce {"root", "puppet",
+## "moves"}: "moves" dice quali animazioni usa per colpire ed essere colpito,
+## ciascuna come [nome, velocità, secondo da cui parte].
 ## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
 ## "seat" è dove sta in piedi il personaggio (dentro "body").
 
@@ -49,50 +49,15 @@ static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
 
 # --- Pose -------------------------------------------------------------------
 
-## Crea un perno: restituisce [perno, interno]. Le parti si aggiungono a
-## "interno" con le coordinate di sempre, e ruotano attorno al punto "at".
-static func _pivot(k: Kit, parent: Node3D, at: Vector3) -> Array:
-	var pivot := k.group(parent, at)
-	return [pivot, k.group(pivot, -at)]
-
-
-## Muove un personaggio: respiro, sguardo, peso che si sposta, e il colpo.
-## "swing" segue l'animazione del colpo della scena: 0 fermo, verso 1.9 colpo
-## affondato, sotto zero caricamento.
-## "recoil" è il contraccolpo della scena: sale di scatto quando viene colpito.
+## Muove un personaggio. "swing" segue l'animazione del colpo della scena: 0
+## fermo, verso 1.9 colpo affondato, sotto zero caricamento. "recoil" è il
+## contraccolpo della scena: sale di scatto quando viene colpito.
 static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0) -> void:
 	if d.has("puppet"):
 		_pose_puppet(d, swing, time, recoil)
-		return
-	if not d.has("rig"):
-		if d.has("arm"):
-			d["arm"].rotation.z = -0.5 - swing
-		return
-	var r: Dictionary = d["rig"]
-	var t := clampf(swing / 1.9, -0.4, 1.0)
-	var tempo: float = r["tempo"]
-	var upper: Node3D = r["upper"]
-	var head: Node3D = r["head"]
-	var calm := 1.0 - clampf(absf(t), 0.0, 1.0)
-	# Busto: respira, si sposta di peso, e nel colpo si butta in avanti.
-	upper.position.y = float(r["hip"]) + sin(time * 2.0 * tempo) * float(r["breath"])
-	upper.rotation.z = sin(time * 1.1 * tempo) * float(r["sway"]) - t * 0.3
-	upper.rotation.y = sin(time * 0.6 * tempo + 1.0) * 0.1 * calm + t * 0.35
-	upper.rotation.x = sin(time * 0.8 * tempo) * float(r["sway"])
-	# Testa: si guarda attorno; nel colpo fissa il bersaglio.
-	head.rotation.y = (sin(time * 0.7 * tempo) + sin(time * 0.31 * tempo + 2.0) * 0.6) * 0.3 * calm
-	head.rotation.z = sin(time * 0.9 * tempo + 0.7) * 0.06 * calm
-	# Braccio dell'arma: spalla, gomito e polso passano dalla posa di riposo
-	# a quella del colpo.
-	var rest: Vector3 = r["rest"]
-	var strike: Vector3 = r["strike"]
-	var angles := rest.lerp(strike, t)
-	d["arm"].rotation.z = angles.x + sin(time * 1.3 * tempo) * 0.05 * calm
-	r["forearm"].rotation.z = angles.y + sin(time * 1.7 * tempo + 0.4) * 0.06 * calm
-	r["weapon"].rotation.z = angles.z + sin(time * 1.1 * tempo + 1.3) * float(r["weapon_sway"]) * calm
-	# L'altro braccio dondola per conto suo.
-	r["off_arm"].rotation.z = sin(time * 1.2 * tempo + 2.0) * 0.12 * calm - t * 0.5
-	r["off_arm"].rotation.x = sin(time * 0.9 * tempo) * 0.05
+	elif d.has("arm"):
+		# Il lavoratore generico ha solo un braccio che gira.
+		d["arm"].rotation.z = -0.5 - swing
 
 
 ## Un burattino non si mette in posa a mano: gli si dice quando parte il colpo
@@ -132,109 +97,15 @@ static func animate_vehicle(d: Dictionary, time: float, delta: float) -> void:
 ## Ragazzino magro e svelto: pentola in testa, occhialoni, felpa rossa troppo
 ## grande, tanica sulla schiena con le fiale dell'iniezione, piede di porco
 ## appoggiato alla spalla. Non sta mai fermo.
-##
-## Questa è la versione di prima, mossa da perni: resta solo per le tavole di
-## confronto (proposte/modelli.gd) finché non si decide. Quella in uso è
-## junkiddo(), più sotto, appesa a uno scheletro.
-static func junkiddo_perni(k: Kit, parent: Node3D) -> Dictionary:
-	var root := k.group(parent)
-	var g := k.group(root)
-	g.scale = Vector3.ONE * 0.82
-	for z: float in [-0.12, 0.12]:
-		# Scarponi troppo grandi, gambe sottili, ginocchiere gialle.
-		k.blob(g, [[0.0, 0.2, 0.11, 0.07, 0.0], [0.12, 0.2, 0.11, 0.07, 0.0], [0.2, 0.11, 0.1, 0.0, 0.0],
-			[0.3, 0.1, 0.09, 0.0, 0.0]], Vector3(0, 0, z), Kit.RUBBER)
-		k.blob(g, [[0.0, 0.08, 0.09, 0.0, 0.0], [0.08, 0.08, 0.09, 0.0, 0.0]], Vector3(0.2, 0.02, z), Kit.CORAL, 0.3)
-		k.blob(g, [[0.26, 0.075, 0.075, 0.0, 0.0], [0.5, 0.08, 0.08, 0.02, 0.0], [0.74, 0.1, 0.095, 0.0, 0.0]],
-			Vector3(0, 0, z), Kit.STEEL_DARK, 0.4)
-		k.blob(g, [[0.0, 0.07, 0.085, 0.0, 0.0], [0.07, 0.09, 0.1, 0.0, 0.0], [0.15, 0.07, 0.085, 0.0, 0.0]],
-			Vector3(0.07, 0.42, z), Kit.YELLOW, 0.5)
-	# Pantaloncini e cintura con le bombolette.
-	k.blob(g, [[0.66, 0.15, 0.2, 0.0, 0.0], [0.86, 0.16, 0.21, 0.0, 0.0]], Vector3.ZERO, Kit.CLOTH_DARK, 0.5)
-	k.blob(g, [[0.82, 0.17, 0.22, 0.0, 0.0], [0.89, 0.17, 0.22, 0.0, 0.0]], Vector3.ZERO, Kit.LEATHER, 0.2)
-	for i in 3:
-		k.lathe(g, [Vector2(0.04, 0.0), Vector2(0.04, 0.13), Vector2(0.02, 0.16)], Vector3(0.1 - i * 0.1, 0.7, 0.24),
-			[Kit.TEAL, Kit.YELLOW, Kit.CORAL][i], 0.2, Vector3.ZERO, 6)
-
-	# Dalla vita in su tutto ruota attorno al bacino.
-	var hip := 0.86
-	var upper_pivot := _pivot(k, g, Vector3(0, hip, 0))
-	var u: Node3D = upper_pivot[1]
-	# Felpa rossa larga, col cappuccio abbassato sulla schiena.
-	k.blob(u, [[0.84, 0.19, 0.24, 0.0, 0.0], [1.02, 0.2, 0.26, 0.01, 0.0], [1.2, 0.19, 0.27, 0.0, 0.0],
-		[1.3, 0.14, 0.2, -0.01, 0.0], [1.36, 0.08, 0.1, 0.0, 0.0]], Vector3.ZERO, Kit.CORAL, 0.5, Vector3.ZERO, 10, 0.0, Kit.RUST_DARK)
-	k.blob(u, [[0.0, 0.12, 0.19, 0.0, 0.0], [0.1, 0.16, 0.22, -0.03, 0.0], [0.2, 0.1, 0.15, -0.06, 0.0]],
-		Vector3(-0.14, 1.2, 0), Kit.CORAL.darkened(0.2), 0.5, Vector3.ZERO, 8, 0.0, Kit.RUST_DARK)
-	k.box(u, Vector3(0.03, 0.14, 0.22), Vector3(0.2, 0.98, 0), Kit.CORAL.darkened(0.25))
-	# Tanica sulla schiena, con due fiale che brillano e il tubo fino al polso.
-	k.loft(u, [[Kit.rrect(0.2, 0.34, 0.05), 0.86], [Kit.rrect(0.22, 0.36, 0.05), 1.24], [Kit.rrect(0.12, 0.2, 0.04), 1.3]],
-		Vector3(-0.3, 0, 0), Kit.YELLOW, 0.7, Vector3.ZERO, true, 0.0, Kit.RUST)
-	k.box(u, Vector3(0.03, 0.26, 0.04), Vector3(-0.41, 1.05, 0), Kit.NAVY, 0.0, Vector3(0.6, 0, 0))
-	k.box(u, Vector3(0.03, 0.26, 0.04), Vector3(-0.41, 1.05, 0), Kit.NAVY, 0.0, Vector3(-0.6, 0, 0))
-	k.cyl(u, 0.04, 0.08, Vector3(-0.3, 1.34, 0.08), Kit.CORAL)
-	for z: float in [-0.21, 0.21]:
-		k.lathe(u, [Vector2(0.045, 0.0), Vector2(0.045, 0.3), Vector2(0.02, 0.34)], Vector3(-0.3, 0.9, z), Kit.TEAL, 0.0,
-			Vector3.ZERO, 6, 0.8)
-		k.ring(u, 0.055, 0.015, Vector3(-0.3, 1.0, z), Kit.IRON, Vector3.ZERO)
-	k.glow(u, Vector3(-0.3, 1.05, 0.3), 0.7, Kit.TEAL, 0.35)
-	# Bandana sul muso.
-	k.lathe(u, [Vector2(0.13, 0.0), Vector2(0.17, 0.05), Vector2(0.16, 0.12), Vector2(0.12, 0.15)], Vector3(0.02, 1.34, 0),
-		Kit.NAVY, 0.2, Vector3.ZERO, 10)
-
-	# Testa grande, pentola per elmetto, occhialoni accesi.
-	var head_pivot := _pivot(k, u, Vector3(0.02, 1.4, 0))
-	var h: Node3D = head_pivot[1]
-	k.ball(h, 0.19, Vector3(0.02, 1.58, 0), Kit.SKIN)
-	k.lathe(h, [Vector2(0.21, 0.0), Vector2(0.215, 0.12), Vector2(0.2, 0.2), Vector2(0.06, 0.22)], Vector3(0, 1.64, 0),
-		Kit.STEEL, 0.7, Vector3(0, 0, 0.12), 12)
-	k.lathe(h, [Vector2(0.235, 0.0), Vector2(0.235, 0.025)], Vector3(0, 1.64, 0), Kit.STEEL_DARK, 0.5, Vector3(0, 0, 0.12), 12)
-	k.cyl(h, 0.022, 0.26, Vector3(-0.32, 1.7, 0), Kit.IRON, 0.3, Kit.X_AXIS)
-	k.ring(h, 0.198, 0.03, Vector3(0.02, 1.6, 0), Kit.LEATHER, Vector3.ZERO)
-	for z: float in [-1.0, 1.0]:
-		k.lathe(h, [Vector2(0.085, 0.0), Vector2(0.085, 0.07), Vector2(0.07, 0.08)], Vector3(0.13, 1.6, z * 0.09), Kit.IRON, 0.2,
-			FORWARD, 8)
-		k.lathe(h, [Vector2(0.065, 0.0), Vector2(0.065, 0.015)], Vector3(0.21, 1.6, z * 0.09), Kit.TEAL, 0.0, FORWARD, 8, 1.0)
-	k.glow(h, Vector3(0.3, 1.6, 0), 0.6, Kit.TEAL, 0.3)
-
-	# Braccio sinistro: pende lungo il fianco, con l'iniettore al polso.
-	var off_arm := k.group(u, Vector3(0, 1.26, -0.28))
-	k.tube(off_arm, PackedVector3Array([Vector3.ZERO, Vector3(-0.02, -0.2, -0.03), Vector3(0.06, -0.38, -0.04)]),
-		[0.08, 0.075, 0.07], Vector3.ZERO, Kit.CORAL, 0.5, 7, 0.0, Kit.RUST_DARK)
-	k.lathe(off_arm, [Vector2(0.075, 0.0), Vector2(0.075, 0.16), Vector2(0.03, 0.19), Vector2(0.008, 0.36)], Vector3(0.05, -0.36, -0.05),
-		Kit.STEEL, 0.3, Vector3(0.1, 0, -2.6), 7)
-	k.lathe(off_arm, [Vector2(0.035, 0.0), Vector2(0.035, 0.12)], Vector3(0.05, -0.34, -0.12), Kit.TEAL, 0.0, Vector3(0.1, 0, -2.6), 6, 0.8)
-	k.tube(off_arm, PackedVector3Array([Vector3(-0.3, -0.02, 0.07), Vector3(-0.2, 0.1, -0.02), Vector3(0.0, -0.06, -0.08),
-		Vector3(0.05, -0.3, -0.1)]), 0.022, Vector3.ZERO, Kit.RUBBER, 0.0, 5)
-
-	# Braccio destro: gomito piegato, piede di porco appoggiato alla spalla.
-	var arm := k.group(u, Vector3(0.02, 1.26, 0.29))
-	k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.3, 0.02)]), [0.085, 0.07], Vector3.ZERO, Kit.CORAL, 0.5, 7, 0.0,
-		Kit.RUST_DARK)
-	var forearm := k.group(arm, Vector3(0, -0.3, 0.02))
-	k.tube(forearm, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.27, 0)]), [0.075, 0.065], Vector3.ZERO, Kit.CORAL, 0.5, 7, 0.0,
-		Kit.RUST_DARK)
-	k.ball(forearm, 0.085, Vector3(0, -0.3, 0), Kit.RUBBER)
-	var weapon := k.group(forearm, Vector3(0, -0.3, 0))
-	k.tube(weapon, PackedVector3Array([Vector3(0, -0.22, 0), Vector3(0, 0.86, 0), Vector3(0.05, 0.98, 0), Vector3(0.18, 1.02, 0),
-		Vector3(0.26, 0.94, 0)]), [0.03, 0.03, 0.032, 0.03, 0.012], Vector3.ZERO, Kit.YELLOW, 0.6, 5)
-	k.box(weapon, Vector3(0.1, 0.05, 0.03), Vector3(-0.03, -0.21, 0), Kit.YELLOW, 0.6)
-	var rig := {"upper": upper_pivot[0], "head": head_pivot[0], "forearm": forearm, "weapon": weapon, "off_arm": off_arm,
-		"hip": hip, "tempo": 1.5, "breath": 0.018, "sway": 0.05, "weapon_sway": 0.07,
-		"rest": Vector3(-0.2, 1.55, -0.75), "strike": Vector3(1.35, 0.35, -3.0)}
-	return {"root": root, "arm": arm, "rig": rig}
-
-
-## Le misure di Junkiddo per lo scheletro: magro, gambe lunghe, testa grande.
+## Le sue misure per lo scheletro: magro, gambe lunghe, testa grande.
 const JUNKIDDO_SHAPE := {"id": "junkiddo", "hips": Vector3(0, 0.84, 0), "spine": Vector3(0, 0.92, 0),
 	"chest": Vector3(0, 1.0, 0), "head": Vector3(0.02, 1.4, 0), "shoulder": Vector3(0.02, 1.26, 0.29),
 	"upper_arm": 0.3, "forearm": 0.3, "hip_joint": Vector3(0, 0.8, 0.12), "thigh": 0.33, "shin": 0.37, "arm_tuck": 0.45}
 
 
-## Junkiddo com'era, ma con i pezzi appesi a uno scheletro (puppet.gd): così
-## cammina, sposta il peso, colpisce con tutto il corpo e accusa i colpi.
+## I pezzi sono appesi a uno scheletro (puppet.gd): così sposta il peso,
+## colpisce con tutto il corpo e accusa i colpi.
 static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
-	if not Puppet.available():
-		return junkiddo_perni(k, parent)
 	var root := k.group(parent)
 	var g := k.group(root)
 	g.scale = Vector3.ONE * 0.82
@@ -342,31 +213,43 @@ static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
 ## Il re della discarica: grosso, mantello a brandelli, pancia corazzata da un
 ## bidone, uno pneumatico per spallaccio, corona di ingranaggi. Sta piantato
 ## sullo scettro come su un bastone, e respira piano.
+## Le sue misure per lo scheletro: grosso, gambe corte, spalle larghe.
+const JUNKING_SHAPE := {"id": "junking", "hips": Vector3(0, 0.78, 0), "spine": Vector3(0, 1.1, 0),
+	"chest": Vector3(0, 1.26, 0), "head": Vector3(0.02, 1.64, 0), "shoulder": Vector3(0.02, 1.48, 0.4),
+	"upper_arm": 0.36, "forearm": 0.36, "hip_joint": Vector3(0, 0.74, 0.18), "thigh": 0.3, "shin": 0.32, "arm_tuck": 0.25}
+
+
 static func junking(k: Kit, parent: Node3D) -> Dictionary:
 	var root := k.group(parent)
 	var g := k.group(root)
 	g.scale = Vector3.ONE * 1.1
+	var p := Puppet.build(g, JUNKING_SHAPE)
 	var cape := Color("7a1f2b")
-	for z: float in [-0.18, 0.18]:
-		k.blob(g, [[0.0, 0.2, 0.13, 0.06, 0.0], [0.14, 0.2, 0.13, 0.06, 0.0], [0.2, 0.14, 0.12, 0.0, 0.0],
-			[0.34, 0.13, 0.12, 0.0, 0.0]], Vector3(0, 0, z), Kit.IRON, 0.5)
-		k.blob(g, [[0.3, 0.13, 0.13, 0.0, 0.0], [0.5, 0.15, 0.15, 0.02, 0.0], [0.8, 0.16, 0.16, 0.0, 0.0]],
-			Vector3(0, 0, z), Kit.WOOD_DARK, 0.5)
-		k.box(g, Vector3(0.06, 0.2, 0.2), Vector3(0.16, 0.48, z), Kit.STEEL_DARK, 0.6)
+	for side: String in ["l", "r"]:
+		# Stivali di ferro, gambe tozze, una piastra sul ginocchio.
+		var foot := Puppet.joint_frame(p, "foot." + side)
+		k.blob(foot, [[-0.12, 0.2, 0.13, 0.06, 0.0], [0.02, 0.2, 0.13, 0.06, 0.0], [0.09, 0.14, 0.12, 0.0, 0.0]],
+			Vector3.ZERO, Kit.IRON, 0.5)
+		var shin := Puppet.limb(p, "lowerleg." + side, "foot." + side)
+		k.blob(shin, [[-0.3, 0.14, 0.12, 0.0, 0.0], [-0.1, 0.13, 0.12, 0.0, 0.0]], Vector3.ZERO, Kit.IRON, 0.5)
+		k.blob(shin, [[-0.2, 0.13, 0.13, 0.0, 0.0], [0.05, 0.15, 0.15, 0.0, 0.0]], Vector3.ZERO, Kit.WOOD_DARK, 0.5)
+		k.box(shin, Vector3(0.06, 0.2, 0.2), Vector3(0.15, 0.0, 0), Kit.STEEL_DARK, 0.6)
+		var thigh := Puppet.limb(p, "upperleg." + side, "lowerleg." + side)
+		k.blob(thigh, [[-0.32, 0.15, 0.15, 0.0, 0.0], [0.06, 0.16, 0.16, 0.0, 0.0]], Vector3.ZERO, Kit.WOOD_DARK, 0.5)
 
-	var hip := 0.78
-	var upper_pivot := _pivot(k, g, Vector3(0, hip, 0))
-	var u: Node3D = upper_pivot[1]
-	# Pancia: un bidone tagliato, con le fasce e una valvola.
-	k.lathe(u, [Vector2(0.27, 0.0), Vector2(0.33, 0.06), Vector2(0.35, 0.3), Vector2(0.33, 0.52), Vector2(0.26, 0.58)],
+	# Pancia: un bidone tagliato, con le fasce e una valvola. Sta sul bacino.
+	var belly := Puppet.body(p, "hips")
+	k.lathe(belly, [Vector2(0.27, 0.0), Vector2(0.33, 0.06), Vector2(0.35, 0.3), Vector2(0.33, 0.52), Vector2(0.26, 0.58)],
 		Vector3(0.02, 0.74, 0), Kit.YELLOW, 0.85, Vector3.ZERO, 12, 0.0, Kit.RUST)
 	for y: float in [0.82, 1.24]:
-		k.lathe(u, [Vector2(0.36, 0.0), Vector2(0.36, 0.05)], Vector3(0.02, y, 0), Kit.IRON, 0.4, Vector3.ZERO, 12)
-	k.ring(u, 0.09, 0.022, Vector3(0.38, 1.04, 0.0), Kit.CORAL, Kit.X_AXIS)
-	k.box(u, Vector3(0.04, 0.16, 0.03), Vector3(0.38, 1.04, 0), Kit.IRON)
-	k.box(u, Vector3(0.04, 0.03, 0.16), Vector3(0.38, 1.04, 0), Kit.IRON)
+		k.lathe(belly, [Vector2(0.36, 0.0), Vector2(0.36, 0.05)], Vector3(0.02, y, 0), Kit.IRON, 0.4, Vector3.ZERO, 12)
+	k.ring(belly, 0.09, 0.022, Vector3(0.38, 1.04, 0.0), Kit.CORAL, Kit.X_AXIS)
+	k.box(belly, Vector3(0.04, 0.16, 0.03), Vector3(0.38, 1.04, 0), Kit.IRON)
+	k.box(belly, Vector3(0.04, 0.03, 0.16), Vector3(0.38, 1.04, 0), Kit.IRON)
+
 	# Petto largo e collo di pelliccia.
-	k.blob(u, [[1.28, 0.26, 0.34, 0.0, 0.0], [1.46, 0.27, 0.38, 0.0, 0.0], [1.58, 0.2, 0.3, -0.01, 0.0], [1.64, 0.1, 0.12, 0.0, 0.0]],
+	var u := Puppet.body(p, "chest")
+	k.blob(u, [[1.22, 0.25, 0.33, 0.0, 0.0], [1.46, 0.27, 0.38, 0.0, 0.0], [1.58, 0.2, 0.3, -0.01, 0.0], [1.64, 0.1, 0.12, 0.0, 0.0]],
 		Vector3.ZERO, Kit.LEATHER, 0.5)
 	k.lathe(u, [Vector2(0.2, 0.0), Vector2(0.3, 0.05), Vector2(0.3, 0.13), Vector2(0.18, 0.18)], Vector3(-0.02, 1.52, 0),
 		Kit.BONE, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
@@ -384,8 +267,7 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 		Vector3(0.0, 1.54, 0.4), Kit.CORAL, 0.8, Vector3(-0.5, 0, 0), true, 0.0, Kit.RUST_DARK)
 
 	# Testa: barba incolta, occhi accesi sotto la corona.
-	var head_pivot := _pivot(k, u, Vector3(0.02, 1.64, 0))
-	var h: Node3D = head_pivot[1]
+	var h := Puppet.body(p, "head")
 	k.ball(h, 0.2, Vector3(0.04, 1.84, 0), Kit.SKIN)
 	k.blob(h, [[0.0, 0.05, 0.08, 0.0, 0.0], [0.14, 0.17, 0.2, 0.0, 0.0], [0.3, 0.19, 0.21, -0.02, 0.0], [0.38, 0.12, 0.14, -0.03, 0.0]],
 		Vector3(0.1, 1.5, 0), Kit.CREAM, 0.5, Vector3(0, 0, -0.25), 9, 0.0, Kit.ROCK)
@@ -404,19 +286,16 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 			k.box(h, Vector3(0.03, 0.2, 0.03), at + Vector3(0, 0.1, 0), Kit.GOLD, 0.4, Vector3(sin(a) * 0.25, 0, -cos(a) * 0.25))
 	k.glow(h, Vector3(0.1, 2.2, 0.2), 0.9, Kit.TEAL, 0.25)
 
-	# Braccio sinistro lungo il fianco, guanto di ferro.
-	var off_arm := k.group(u, Vector3(0, 1.48, -0.4))
-	k.tube(off_arm, PackedVector3Array([Vector3.ZERO, Vector3(-0.02, -0.28, -0.06), Vector3(0.08, -0.52, -0.04)]),
-		[0.12, 0.11, 0.1], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
-	k.ball(off_arm, 0.125, Vector3(0.1, -0.6, -0.04), Kit.IRON, 0.4)
-
-	# Braccio destro: tiene lo scettro piantato a terra, come un bastone.
-	var arm := k.group(u, Vector3(0.02, 1.48, 0.4))
-	k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.36, 0.02)]), [0.125, 0.11], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
-	var forearm := k.group(arm, Vector3(0, -0.36, 0.02))
-	k.tube(forearm, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.32, 0)]), [0.11, 0.1], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
-	k.ball(forearm, 0.125, Vector3(0, -0.36, 0), Kit.IRON, 0.4)
-	var weapon := k.group(forearm, Vector3(0, -0.36, 0))
+	# Braccia grosse, guanti di ferro.
+	for side: String in ["l", "r"]:
+		var upper := Puppet.limb(p, "upperarm." + side, "lowerarm." + side)
+		k.tube(upper, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.36, 0)]), [0.125, 0.11], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
+		var fore := Puppet.limb(p, "lowerarm." + side, "wrist." + side)
+		k.tube(fore, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.32, 0)]), [0.11, 0.1], Vector3.ZERO, Kit.LEATHER, 0.5, 7)
+		k.ball(fore, 0.112, Vector3.ZERO, Kit.LEATHER, 0.5)
+		k.ball(fore, 0.125, Vector3(0, -0.36, 0), Kit.IRON, 0.4)
+	# Lo scettro, nel pugno destro.
+	var weapon := Puppet.grip(p, "r")
 	k.lathe(weapon, [Vector2(0.05, -0.86), Vector2(0.035, -0.4), Vector2(0.035, 0.6), Vector2(0.07, 0.72)], Vector3.ZERO,
 		Kit.IRON, 0.5, Vector3.ZERO, 6)
 	for y: float in [0.16, 0.24]:
@@ -424,10 +303,17 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 	k.extrude(weapon, Kit.gear_outline(0.22, 8, 0.06), 0.07, Vector3(0, 0.94, 0), Kit.GOLD, 0.6, Kit.Z_AXIS)
 	k.crystal(weapon, 0.09, 0.3, Vector3(0, 0.94, 0), Kit.Z_AXIS)
 	k.glow(weapon, Vector3(0, 0.94, 0.17), 0.9, Kit.TEAL, 0.35)
-	var rig := {"upper": upper_pivot[0], "head": head_pivot[0], "forearm": forearm, "weapon": weapon, "off_arm": off_arm,
-		"hip": hip, "tempo": 0.7, "breath": 0.022, "sway": 0.018, "weapon_sway": 0.015,
-		"rest": Vector3(0.3, 0.85, -1.15), "strike": Vector3(1.5, 0.3, -3.0)}
-	return {"root": root, "arm": arm, "rig": rig}
+
+	# Da fermo sta piantato sullo scettro come su un bastone: braccio un po'
+	# avanti, gomito piegato, scettro dritto con la punta a terra.
+	var down := Basis(Vector3.RIGHT, PI / 2.0)
+	var wrist := Basis(Vector3.BACK, PI / 2.0) * down
+	Puppet.hold(p, "Idle", {"upperarm.r": Basis(Vector3.BACK, 0.3) * down, "lowerarm.r": Basis(Vector3.BACK, 1.15) * down,
+		"wrist.r": wrist, "hand.r": wrist})
+	# Respira piano. Il colpo è lo stesso di Junkiddo, appena più lento.
+	Puppet.idle(p, "Idle", 0.7)
+	return {"root": root, "puppet": p,
+		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0]}}
 
 
 # --- ATSniffer42b ----------------------------------------------------------

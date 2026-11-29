@@ -58,18 +58,15 @@ Stile dell'interfaccia, deciso con Davide a partire da un video di riferimento: 
 
 Altri punti aperti:
 
-- **I modelli**: deciso con Davide — restano costruiti a codice, con le proporzioni di ora; nessun pacchetto a pagamento per il momento. I personaggi si appendono a uno scheletro con animazioni registrate (libere, CC0) per farli muovere meglio.
-  - FATTO come prova — Junkiddo sullo scheletro (`scripts/puppet.gd`): stessi pezzi, ma ora sposta il peso, colpisce con tutto il corpo e accusa i colpi. Prima e dopo in `anteprima/proposte-modelli/scheletro.png` e `film-scheletro.mp4`. Da guardare insieme e confermare.
-  - Da fare, se la prova convince: Junking; poi togliere la versione di prima di Junkiddo (`junkiddo_perni`), tenuta solo per il confronto.
+- **I modelli**: deciso con Davide — restano costruiti a codice, con le proporzioni di ora; nessun pacchetto a pagamento. I personaggi sono appesi a uno scheletro con animazioni registrate (libere, CC0) per farli muovere meglio.
+  - FATTO — Junkiddo e Junking sullo scheletro (`scripts/puppet.gd`): stessi pezzi, ma ora spostano il peso, colpiscono con tutto il corpo e accusano i colpi. Prima e dopo in `anteprima/proposte-modelli/` (`scheletro*.png`, `film-scheletro*.mp4`).
   - Da fare: usare le altre animazioni già pronte (camminata, caduta, esultanza) nei momenti del gioco: oggi lo scontro usa solo fermo, colpo e colpo subito.
-  - Da fare: la scheda Pose dell'officina non regola ancora un personaggio su scheletro.
-  - Da decidere: il mostro e la trivella restano mossi da perni? Creature e pezzi non hanno ancora un modello.
-  - I generatori automatici di modelli restano un'opzione (va dichiarato su Steam); servono un abbonamento e una chiave di Davide.
-  - Prova fatta: un personaggio importato da file (con scheletro e animazioni registrate) regge la resa a pixel accanto a quelli a codice, e i pezzi a codice si possono appendere alle sue ossa. Tavole in `anteprima/proposte-modelli/`, scena in `proposte/modelli.gd`.
+  - Da fare: la scheda Pose dell'officina non sceglie né regola le animazioni dei personaggi (stanno in `scripts/models_atc.gd`).
+  - Da decidere: il mostro. Le strade: lasciarlo com'è, provarlo sullo stesso scheletro dei personaggi, cercargli uno scheletro da creatura, o scrivergli movimenti suoi.
 - **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
   - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
   - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
-- **Animazioni dei personaggi**: rotazioni fatte a codice, tranne Junkiddo che ora usa lo scheletro (vedi "I modelli").
+- **Animazioni**: i personaggi usano lo scheletro (vedi "I modelli"); mezzi e nemici rotazioni fatte a codice.
 - **Animazioni dell'interfaccia**: FATTO in prima versione, in stile fluido (scelta di Davide: la fluidità è la prerogativa principale del gioco). Il codice comune sta in `scripts/motion.gd`.
 - **Dimensione dei personaggi a schermo** e primi piani sui colpi.
 - **Leggibilità**: in galleria la scena è affollata.

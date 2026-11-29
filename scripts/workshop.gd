@@ -58,9 +58,6 @@ const ANIMS := {
 	"mostro": [["breath", "RESPIRO", 0.0, 4.0, 1.0], ["tendrils", "TENTACOLI", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 2.6],
 		["swipe", "ARTIGLIATA", 0.0, 3.0, 1.3]],
 }
-const POSE_ROWS := [["tempo", "RITMO", 0.2, 3.0], ["breath", "RESPIRO", 0.0, 0.08], ["sway", "DONDOLIO", 0.0, 0.2],
-	["weapon_sway", "ARMA", 0.0, 0.3]]
-const JOINTS := ["SPALLA", "GOMITO", "POLSO"]
 const SEGMENTS := ["Rettilineo", "Curva", "Galleria", "Ponte"]
 
 ## La squadra scelta nel menu: decide chi sta in scena accanto al modello.
@@ -979,21 +976,6 @@ func _build_colors_tab() -> void:
 
 func _build_pose_tab() -> void:
 	var data := _md()
-	var d := _shown()
-	if d.has("rig"):
-		var orig: Dictionary = d["rig_orig"]
-		_title("POSA")
-		for row: Array in POSE_ROWS:
-			var key := str(row[0])
-			_slider(str(row[1]), float(row[2]), float(row[3]), 0.001, float(orig[key]),
-				func() -> float: return float((data.get("pose", {}) as Dictionary).get(key, orig[key])),
-				func(v: float) -> void: _set_pose(key, v, orig[key]), 3)
-		for group: Array in [["rest", "BRACCIO A RIPOSO"], ["strike", "BRACCIO NEL COLPO"]]:
-			var key := str(group[0])
-			_title(str(group[1]), UI.CREAM)
-			_vec_sliders(JOINTS, -220, 220, 1, orig[key],
-				func() -> Vector3: return Data.vec((data.get("pose", {}) as Dictionary).get(key), orig[key]),
-				func(v: Vector3) -> void: _set_pose(key, v, orig[key]), true)
 	_title("MOVIMENTO")
 	for row: Array in ANIMS[_kind()]:
 		var key := str(row[0])
@@ -1013,26 +995,10 @@ func _build_pose_tab() -> void:
 	elif Roster.VEHICLES.has(model_id):
 		test = ["PROVA IN CORSA", func() -> void: stage.speed_visual = 0.0 if stage.speed_visual > 0.0 else 6.0]
 	_buttons([test, ["AZZERA", func() -> void:
-		data.erase("pose")
 		data.erase("anim")
 		_touch_model()
 		_rebuild()]])
 
-
-func _set_pose(key: String, value: Variant, start: Variant) -> void:
-	var data := _md()
-	if not data.has("pose"):
-		data["pose"] = {}
-	if value is Vector3:
-		_put_vec(data["pose"], key, value, start)
-	else:
-		_put(data["pose"], key, value, float(start))
-	if (data["pose"] as Dictionary).is_empty():
-		data.erase("pose")
-	_touch_model()
-
-
-# === Banco delle scenografie =================================================
 
 func _sd() -> Dictionary:
 	return Data.load_set(set_name)

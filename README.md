@@ -48,8 +48,9 @@ trivella e mostro:
   aggiungono scatole, cilindri e sfere, attaccati al gruppo del pezzo scelto
   (un pezzo aggiunto alla testa si muove con la testa).
 - *Colori*: un colore si cambia in tutto il modello in una volta.
-- *Pose*: ritmo, respiro, dondolio, angoli del braccio a riposo e nel colpo
-  per i personaggi; sobbalzi, affondi e simili per mezzi e nemici.
+- *Pose*: passo e saltello per i personaggi; sobbalzi, affondi e simili per
+  mezzi e nemici. Le animazioni dei personaggi vengono dallo scheletro e si
+  scelgono in `scripts/models_atc.gd`, non da qui.
 
 **Banco delle scenografie** — ogni scenografia parte da una delle due scene
 (sui binari o a piedi) e ci aggiunge:
@@ -104,9 +105,6 @@ Limiti da sapere:
   sbagliato e vanno rifatti. Scala, colori e pose non ne risentono.
 - Sui binari gli oggetti scorrono col terreno e si ripetono ogni 24 metri;
   le luci invece restano ferme rispetto all'inquadratura.
-- Un personaggio appeso a uno scheletro (per ora Junkiddo) si ritocca come
-  gli altri in Insieme, Pezzi e Colori, ma la scheda Pose non ha ancora i
-  suoi comandi.
 - La cornice degli ingombri ricalca a mano le misure dell'interfaccia dello
   scontro: se quella cambia, la cornice va aggiornata in `scripts/workshop.gd`.
 - Un nodo senza scenografia assegnata usa la scena di partenza, con la
@@ -278,6 +276,6 @@ provvisorio e serve solo a far girare il prototipo:
 - tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
   nomi e dagli stili di gioco;
-- Junkiddo è appeso a uno scheletro con animazioni registrate (prova da
-  confermare), Junking e i nemici sono ancora mossi da perni; quali
-  animazioni usa Junkiddo, e a che velocità, sta in `scripts/models_atc.gd`.
+- Junkiddo e Junking sono appesi a uno scheletro con animazioni registrate;
+  mezzi e nemici sono mossi da perni. Quali animazioni usa ciascun
+  personaggio, e a che velocità, sta in `scripts/models_atc.gd`.

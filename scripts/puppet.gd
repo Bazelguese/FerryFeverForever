@@ -31,10 +31,6 @@ const LOOPS := ["Idle", "Unarmed_Idle", "2H_Melee_Idle", "Walking_A", "Walking_B
 static var _libraries := {}
 
 
-static func available() -> bool:
-	return ResourceLoader.exists(SOURCE)
-
-
 ## Costruisce lo scheletro con le misure date, dentro "parent".
 static func build(parent: Node3D, shape: Dictionary) -> Dictionary:
 	var scene: Node3D = (load(SOURCE) as PackedScene).instantiate()
