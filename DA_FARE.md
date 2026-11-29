@@ -62,11 +62,12 @@ Altri punti aperti:
   - FATTO — Junkiddo e Junking sullo scheletro (`scripts/puppet.gd`): stessi pezzi, ma ora spostano il peso, colpiscono con tutto il corpo e accusano i colpi. Prima e dopo in `anteprima/proposte-modelli/` (`scheletro*.png`, `film-scheletro*.mp4`).
   - Da fare: usare le altre animazioni già pronte (camminata, caduta, esultanza) nei momenti del gioco: oggi lo scontro usa solo fermo, colpo e colpo subito.
   - Da fare: la scheda Pose dell'officina non sceglie né regola le animazioni dei personaggi (stanno in `scripts/models_atc.gd`).
-  - Da decidere: il mostro. Le strade: lasciarlo com'è, provarlo sullo stesso scheletro dei personaggi, cercargli uno scheletro da creatura, o scrivergli movimenti suoi.
+  - PROVA, da confermare — Il mostro sullo stesso scheletro dei personaggi: zampe piegate all'indietro e braccia da gorilla si ottengono girando le ossa (`MONSTER_SHAPE` in `scripts/models.gd`). Attacca calando le braccia, accusa i colpi, e quando è battuto cade invece di sprofondare. Coda e viticci come prima. Prima e dopo in `anteprima/proposte-modelli/mostro-prima-dopo.mp4` e `.png`. Se non convince si torna alla versione mossa da perni.
+  - Da decidere: la trivella resta mossa da perni?
 - **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
   - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
   - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
-- **Animazioni**: i personaggi usano lo scheletro (vedi "I modelli"); mezzi e nemici rotazioni fatte a codice.
+- **Animazioni**: i personaggi e, in prova, il mostro usano lo scheletro (vedi "I modelli"); mezzi e trivella rotazioni fatte a codice.
 - **Animazioni dell'interfaccia**: FATTO in prima versione, in stile fluido (scelta di Davide: la fluidità è la prerogativa principale del gioco). Il codice comune sta in `scripts/motion.gd`.
 - **Dimensione dei personaggi a schermo** e primi piani sui colpi.
 - **Leggibilità**: in galleria la scena è affollata.

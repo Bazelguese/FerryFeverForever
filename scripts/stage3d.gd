@@ -259,7 +259,6 @@ var _enemy_shield: Node3D
 var _glyphs: Array = []
 var _swing := 0.0
 var _lunge := 0.0
-var _swipe := 0.0
 ## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
 var _enemy_recoil := 0.0
 var _player_recoil := 0.0
@@ -535,7 +534,6 @@ func reset() -> void:
 	player_dead = false
 	_death = 0.0
 	_lunge = 0.0
-	_swipe = 0.0
 	_smoke.emitting = true
 	_drill["root"].position = Vector3(enemy_x, 0, 0)
 	_drill["root"].rotation = Vector3.ZERO
@@ -675,11 +673,6 @@ func play_lunge() -> void:
 	tween.tween_property(self, "_lunge", -0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "_lunge", 1.0, 0.08)
 	tween.tween_property(self, "_lunge", 0.0, 0.34).set_trans(Tween.TRANS_QUAD)
-	var swipe := create_tween()
-	swipe.tween_interval(0.12)
-	swipe.tween_property(self, "_swipe", 1.0, 0.08)
-	swipe.tween_property(self, "_swipe", -0.6, 0.12)
-	swipe.tween_property(self, "_swipe", 0.0, 0.3)
 
 
 func _pull(direction: Vector3) -> void:
@@ -794,10 +787,11 @@ func _process_foot(delta: float) -> void:
 	root.visible = not lineup
 	var breath := sin(time * 1.6) * Data.anim("mostro", "breath", 1.0)
 	var wave := Data.anim("mostro", "tendrils", 1.0)
+	Models.pose_monster(_monster, _lunge, _enemy_recoil, time, enemy_dead)
 	if enemy_dead:
-		root.position = foot_enemy + Vector3(0, -_death * 1.4, 0)
-		root.rotation = Vector3(0, PI, -_death * 0.9)
-		root.scale = Vector3.ONE * MONSTER_SCALE * (1.0 - _death * 0.25)
+		# Cade da sé (l'animazione dello scheletro); qui affonda solo un poco.
+		root.position = foot_enemy + Vector3(0, -_death * 0.25, 0)
+		root.rotation = Vector3(0, PI, 0)
 	else:
 		root.position = foot_enemy + Vector3(-_lunge * Data.anim("mostro", "lunge", 2.6) + _enemy_recoil * 0.55, _lunge * 0.3, _lunge * 0.4)
 		root.rotation = Vector3(0, PI, _enemy_recoil * 0.12)
@@ -805,9 +799,6 @@ func _process_foot(delta: float) -> void:
 		_monster["head"].position.y = 1.86 + breath * 0.04
 		_monster["head"].rotation.z = sin(time * 0.9) * 0.08 - _lunge * 0.3
 		_monster["jaw"].rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 - _lunge * 0.7
-		var arms: Array = _monster["arms"]
-		arms[0].rotation.z = sin(time * 1.3) * 0.05
-		arms[1].rotation.z = sin(time * 1.3 + 1.0) * 0.05 + _swipe * Data.anim("mostro", "swipe", 1.3)
 		var tendrils: Array = _monster["tendrils"]
 		for t in tendrils.size():
 			var chain: Array = tendrils[t]
