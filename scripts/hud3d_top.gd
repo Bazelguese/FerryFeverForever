@@ -18,6 +18,8 @@ const TOP := Vector2i(480, 132)
 const BEAM_Z := -5.55
 const BEAM_DEPTH := 3.0
 const END_LEAN := 0.25
+## Turno e reliquie stanno in alto: guardano in giù, verso chi gioca.
+const END_TILT := 0.8
 ## Il percorso: da dove parte e quanto sono larghi i moduli.
 const ROUTE_LEFT := -16.5
 const NOW_W := 10.9
@@ -86,22 +88,23 @@ func _build() -> void:
 	_build_turn()
 	_build_route()
 	_build_lanes()
-	_relic_box = k.group(self, Vector3(20.3, 0.0, BEAM_Z), Vector3(0, 0, END_LEAN))
+	_relic_box = k.group(self, Vector3(20.3, 0.0, BEAM_Z), Vector3(END_TILT, 0, END_LEAN))
 	k.box(_relic_box, Vector3(6.8, 1.2, BEAM_DEPTH), Vector3.ZERO, Kit.STEEL_DARK, 0.8)
 	k.box(_relic_box, Vector3(6.3, 0.12, BEAM_DEPTH - 0.5), Vector3(0, 0.62, 0), Kit.IRON, 0.6)
 	# La targa è un tasto: cornice spenta, accesa col puntatore sopra o
 	# quando le reliquie sono fuori.
 	_relic_frames = [
-		k.box(_relic_box, Vector3(5.5, 0.1, 1.8), Vector3(0, 0.66, 0.0), Kit.GOLD, 0.5),
-		k.box(_relic_box, Vector3(5.5, 0.1, 1.8), Vector3(0, 0.66, 0.0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
+		k.box(_relic_box, Vector3(6.4, 0.1, 1.9), Vector3(0, 0.66, 0.0), Kit.GOLD, 0.5),
+		k.box(_relic_box, Vector3(6.4, 0.1, 1.9), Vector3(0, 0.66, 0.0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
 	]
-	_tag(_relic_box, Vector3(0, 0.68, 0.0), 5.0, "RELIQUIE")
+	k.box(_relic_box, Vector3(6.0, 0.1, 1.5), Vector3(0, 0.73, 0.0), Color("0e0c14"), 0.0)
+	_label(_relic_box, Vector3(0, 0.8, 0.02), "RELIQUIE", Color("ffd35a"), 11, MONO_FONT, true)
 	for corner: float in [-1.0, 1.0]:
 		k.cyl(_relic_box, 0.2, 0.16, Vector3(corner * 2.9, 0.72, -1.0), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
 
 
 func _build_turn() -> void:
-	_turn_box = k.group(self, Vector3(-20.2, 0.0, BEAM_Z), Vector3(0, 0, -END_LEAN))
+	_turn_box = k.group(self, Vector3(-20.2, 0.0, BEAM_Z), Vector3(END_TILT, 0, -END_LEAN))
 	k.box(_turn_box, Vector3(6.6, 1.2, BEAM_DEPTH), Vector3.ZERO, Kit.STEEL_DARK, 0.8)
 	k.box(_turn_box, Vector3(6.1, 0.12, BEAM_DEPTH - 0.5), Vector3(0, 0.62, 0), Kit.IRON, 0.6)
 	_turn_lcd = _lcd_screen(_turn_box, Vector3(0.3, 0.68, 0.2), Vector2(5.3, 1.5))
@@ -252,7 +255,7 @@ func relic_rect(index: int) -> Rect2:
 func relic_box_rect() -> Rect2:
 	var rect := Rect2()
 	var first := true
-	for sx: float in [-2.75, 2.75]:
+	for sx: float in [-3.2, 3.2]:
 		for sz: float in [-0.9, 0.9]:
 			var p := camera.unproject_position(_relic_box.to_global(Vector3(sx, 0.7, sz)))
 			if first:
