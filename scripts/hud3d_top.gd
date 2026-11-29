@@ -18,7 +18,7 @@ const TOP := Vector2i(480, 132)
 const BEAM_Z := -5.55
 const BEAM_DEPTH := 3.0
 const END_LEAN := 0.25
-## Turno e reliquie stanno in alto: guardano in giù, verso chi gioca.
+## La plafoniera sta in alto: i suoi pezzi guardano in giù, verso chi gioca.
 const END_TILT := 0.8
 ## Il percorso: da dove parte e quanto sono larghi i moduli.
 const ROUTE_LEFT := -16.5
@@ -49,6 +49,7 @@ var _turn_box: Node3D
 var _turn_lcd: Label3D
 var _beat: Array = []
 var _route: Node3D
+var _rail: Node3D
 var _modules: Array = []
 var _sleepers: Array = []
 var _cart: Node3D
@@ -72,9 +73,9 @@ func _place_camera() -> void:
 	camera.position = target + Vector3(0, 1.0, 0.42).normalized() * DISTANCE
 	camera.look_at(target, Vector3(0, 0, -1))
 	_camera_home = camera.position
-	# Le scritte stanno tutte sulla trave, in cima all'immagine, dove si
-	# guarda più di sbieco che al centro.
-	label_stretch = 1.19
+	# Le scritte stanno su pezzi inclinati verso chi guarda: quasi di fronte,
+	# quindi vanno allungate appena.
+	label_stretch = 1.03
 
 
 ## Uno schermo a cristalli liquidi incassato, con la sua scritta.
@@ -117,7 +118,7 @@ func _build_turn() -> void:
 
 
 func _build_route() -> void:
-	_route = k.group(self, Vector3(0, 0, BEAM_Z))
+	_route = k.group(self, Vector3(0, 0, BEAM_Z), Vector3(END_TILT, 0, 0))
 	var width := NOW_W + NEXT * NEXT_W + 0.4
 	var middle := ROUTE_LEFT + width / 2.0 - 0.2
 	k.box(_route, Vector3(width, 1.2, BEAM_DEPTH), Vector3(middle, 0, 0), Kit.STEEL_DARK, 0.8)
@@ -153,13 +154,15 @@ func _build_route() -> void:
 		_modules.append(module)
 		x += w
 	# Il binario sotto i tratti: le traversine scorrono, il carrello sobbalza.
+	# Non è inclinato come la trave: le corre sotto.
+	_rail = k.group(self, Vector3(0, 0, BEAM_Z))
 	var ledge := Vector3(middle, -0.75, BEAM_DEPTH / 2.0 + 0.45)
-	k.box(_route, Vector3(width, 0.5, 0.9), ledge, Kit.RUST_DARK, 0.7)
+	k.box(_rail, Vector3(width, 0.5, 0.9), ledge, Kit.RUST_DARK, 0.7)
 	for side: float in [-0.25, 0.25]:
-		k.box(_route, Vector3(width - 0.4, 0.1, 0.1), ledge + Vector3(0, 0.3, side), Kit.GOLD, 0.4)
+		k.box(_rail, Vector3(width - 0.4, 0.1, 0.1), ledge + Vector3(0, 0.3, side), Kit.GOLD, 0.4)
 	for i in int(width / 1.1):
-		_sleepers.append(k.box(_route, Vector3(0.22, 0.06, 0.75), ledge + Vector3(0, 0.27, 0), Color("5c5568"), 0.3))
-	_cart = k.group(_route, ledge + Vector3(ROUTE_LEFT + NOW_W / 2.0 - middle, 0.4, 0))
+		_sleepers.append(k.box(_rail, Vector3(0.22, 0.06, 0.75), ledge + Vector3(0, 0.27, 0), Color("5c5568"), 0.3))
+	_cart = k.group(_rail, ledge + Vector3(ROUTE_LEFT + NOW_W / 2.0 - middle, 0.4, 0))
 	k.box(_cart, Vector3(1.3, 0.45, 0.6), Vector3(0, 0.25, 0), Kit.LAMP, 0.1, Vector3.ZERO, 0.6)
 	for side: float in [-0.4, 0.4]:
 		k.box(_cart, Vector3(0.3, 0.2, 0.7), Vector3(side, 0.0, 0), Kit.CREAM, 0.2)
@@ -286,6 +289,7 @@ func _animate(delta: float) -> void:
 	_beat[1].visible = beat
 	# Percorso.
 	_route.visible = running
+	_rail.visible = running
 	_lanes.visible = running
 	if running:
 		_animate_route(delta, boot)
