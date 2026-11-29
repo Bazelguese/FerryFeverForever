@@ -459,91 +459,47 @@ func _draw_units() -> void:
 			_draw_enemy(i)
 
 
-## Sopra un nemico: cosa farà (mossa da pilota e azione), nome, vita, stati.
-## In un gruppo la barra è più corta e il nome si accorcia.
+## Sopra un nemico sta solo l'essenziale: la linguetta con cosa farà, la
+## barra della vita, e gli stati come icone. Passandoci sopra col puntatore
+## esce la scheda con nome, vita e stati scritti per esteso.
 func _draw_enemy(i: int) -> void:
-	var e: Dictionary = combat.enemies[i]
+	var info := _enemy_info(i)
 	var group := combat.enemies.size() > 1
-	var anchor: Vector2 = enemy_anchors[i]
-	var marks: Array = []
-	if int(e["block"]) > 0:
-		marks.append(["SCUDO %d" % e["block"], UI.SKY])
-	if int(e["strength"]) > 0:
-		marks.append(["FORZA +%d" % e["strength"], UI.RED])
-	if combat.use_speed:
-		marks.append(["VEL %d" % e["speed"], UI.DIM])
-		if combat.enemy_overspeed_damage(i) > 0:
-			marks.append(["TROPPO VELOCE -%d" % combat.enemy_overspeed_damage(i), UI.RED])
-	if int(e["fragile"]) > 0:
-		marks.append(["FRAGILE %d" % e["fragile"], UI.RED])
-	if int(e["burn"]) > 0:
-		marks.append(["BRUCIA %d" % e["burn"], UI.RED])
-	if int(e["fiacco"]) > 0:
-		marks.append(["FIACCO %d" % e["fiacco"], UI.SKY])
 	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake[i]), 0.0)
-	_bump_now = _enemy_bump[i]
-	_break_now = _enemy_break[i]
-	var title := str(e["name"]).to_upper()
-	if group:
-		# Nel gruppo basta il nome corto: "CARRELLO", "LARVA".
-		title = title.get_slice(" ", 0)
-	var lit := targeting and hover_target == i
-	_life(anchor + jolt, title, enemy_hp_visual[i], _enemy_ghost[i], int(e["max_hp"]), int(e["hp"]), marks,
-		GROUP_BAR_W if group else BAR_W, UI.BONE if lit else UI.DIM)
-	if combat.finished:
-		return
-	# L'intenzione sta sopra il nome: una riga, col numero in evidenza.
-	var intent: Dictionary = combat.current_intent(i)
-	var parts: Array = []
-	match str(intent["type"]):
-		"attack":
-			var amount := str(combat.enemy_attack_damage(i, intent))
-			if int(intent.get("hits", 1)) > 1:
-				amount += " x %d" % intent["hits"]
-			parts = [["ATTACCO ", UI.BONE], [amount, UI.RED]]
-			if combat.intent_target_name(i) != "":
-				parts.append([" SU " + combat.intent_target_name(i).to_upper(), UI.AMBER])
-		"block":
-			parts = [["DIFESA ", UI.BONE], [str(intent["amount"]), UI.SKY]]
-		"buff":
-			parts = [["FORZA ", UI.BONE], ["+%d" % intent["amount"], UI.RED]]
-			if intent.get("all", false):
-				parts.append([" A TUTTI", UI.BONE])
-		"debuff":
-			parts = [[str(intent["status"]).to_upper() + " ", UI.BONE], [str(intent["amount"]), UI.RED], [" A TE", UI.BONE]]
-	# Sopra l'azione, la mossa da pilota: accelera, frena o cambia binario.
-	var drive: Dictionary = combat.current_drive(i)
-	if not drive.is_empty():
-		var move := "CAMBIA BINARIO"
-		if drive["type"] == "speed":
-			move = "ACCELERA +%d" % drive["amount"] if int(drive["amount"]) >= 0 else "FRENA %d" % drive["amount"]
-		elif drive["type"] == "jump":
-			move = "SALTA AVANTI %d" % drive["amount"] if int(drive["amount"]) >= 0 else "SALTA INDIETRO %d" % -int(drive["amount"])
-		elif drive["type"] == "switch" and combat.is_wide(i):
-			move = ""
-		if move != "":
-			move = ("" if group else "PILOTA: ") + move
-		var move_w := UI.width(UI.small(), move, UI.SMALL)
-		_small(roundf(clampf(anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
-			anchor.y - 34.0, move, UI.AMBER)
-	var w := 0.0
-	var key := ""
-	for part: Array in parts:
-		w += UI.mono_width(part[0])
-		key += part[0]
-	if key != _intent_key[i]:
-		_intent_key[i] = key
-		_intent_time[i] = 0.0
-	# Si scrive lettera per lettera ogni volta che cambia.
-	var budget := int(_intent_time[i] * 34.0) + 1
-	var x := roundf(clampf(anchor.x, w / 2.0 + 4.0, UI.SCREEN.x - w / 2.0 - 4.0) - w / 2.0)
-	for part: Array in parts:
-		var piece: String = part[0]
-		if budget <= 0:
-			break
-		_mono(x, anchor.y - 15.0 + roundf(sin(time * 3.0 + i)), piece.substr(0, budget), part[1])
-		x += UI.mono_width(piece)
-		budget -= piece.length()
+	var anchor: Vector2 = enemy_anchors[i] + jolt
+	var lit := hover_target == i or peek_enemy == i
+	var w := 44.0 if group else 64.0
+	var left := _plate_left(i, w + 4.0) + 2.0 + jolt.x
+	var y := maxf(64.0, roundf(anchor.y))
+	_bar(Rect2(left, y, w, 3.0), i, info["max"])
+	var x := left
+	for mark: Array in info["marks"]:
+		draw_rect(Rect2(x - 1.0, y + 5.0, 9, 9), Color(UI.BLACK, 0.85))
+		_icon(x, y + 6.0, mark[0], mark[2])
+		x += 10.0
+	if _enemy_break[i] > 0.0:
+		# Scudo rotto: l'icona cade e le schegge schizzano ai lati.
+		var gone: float = 1.0 - _enemy_break[i]
+		var fade := Color(UI.BONE if _enemy_break[i] > 0.8 else UI.SKY, minf(1.0, _enemy_break[i] * 2.0))
+		_icon(x, y + 6.0 + roundf(gone * gone * 14.0), "shield", fade)
+		for shard in 6:
+			var side := (shard - 2.5) * 4.0
+			var at := Vector2(x + 3.0 + side * (1.0 + gone * 2.2), y + 9.0 - sin(gone * PI) * (5.0 + shard % 3 * 3.0) + gone * gone * 16.0)
+			draw_rect(Rect2(at.round(), Vector2(2, 2)), fade)
+	var tab := _intent_tab(left + w / 2.0, y - 3.0, info, i)
+	# Tutta questa zona, col puntatore sopra, apre la scheda.
+	var zone := Rect2(left - 2.0, y - 2.0, w + 4.0, 18.0)
+	if tab.size.x > 0.0:
+		zone = zone.merge(tab)
+	while enemy_info_rects.size() <= i:
+		enemy_info_rects.append(Rect2())
+	enemy_info_rects[i] = zone
+	if lit:
+		var plate_w := 92.0
+		var px := left + w + 6.0
+		if px + plate_w > UI.SCREEN.x - 4.0:
+			px = left - plate_w - 6.0
+		_enemy_plate(Vector2(maxf(36.0, px), y - 10.0), plate_w, info, i, true, true)
 
 
 ## Scelta del bersaglio: angoli attorno a ogni nemico che si può scegliere,
@@ -828,3 +784,207 @@ func _draw_energy(with_dial: bool) -> void:
 				var reach := 3.0 + roundf((1.0 - spent) * 6.0)
 				var tint := Color(UI.BONE if spent > 0.66 else UI.AMBER, spent)
 				UI.frame_box(self, Rect2(center - Vector2(reach, reach), Vector2(reach * 2 + 1, reach * 2 + 1)), tint, Color(0, 0, 0, 0))
+
+
+# --- Schede dei nemici --------------------------------------------------------
+
+## Nemico da mostrare come se avesse il puntatore sopra (serve agli scatti).
+var peek_enemy := -1
+## Dove stanno, sullo schermo, linguetta e barra di ogni nemico: col puntatore
+## lì sopra (o sul nemico stesso) si apre la sua scheda.
+var enemy_info_rects: Array[Rect2] = []
+
+## Disegni a pixel, 7 per 7.
+const ICONS := {
+	"attack": [".....xx", "....xxx", "...xxx.", "x.xxx..", ".xxx...", ".xx....", "x..x..."],
+	"shield": [".xxxxx.", "xxxxxxx", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."],
+	"up": ["...x...", "..xxx..", ".xxxxx.", "...x...", "..xxx..", ".xxxxx.", "......."],
+	"down": [".......", ".xxxxx.", "..xxx..", "...x...", ".xxxxx.", "..xxx..", "...x..."],
+	"warn": ["...x...", "..xxx..", "..x.x..", ".xx.xx.", ".xxxxx.", "xxx.xxx", "xxxxxxx"],
+	"crack": [".xx.xx.", "xxx.xxx", "xx.xxxx", "xxx.xxx", ".xx.xx.", "..x.x..", "......."],
+	"flame": ["...x...", "..xx...", "..xxx.x", ".xxxxxx", ".xx.xxx", ".xx.xx.", "..xxx.."],
+	"weak": ["..xxx..", "..xxx..", "..xxx..", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."],
+	"faster": ["...x...", "..xxx..", ".xxxxx.", "xxxxxxx", "..xxx..", "..xxx..", "..xxx.."],
+	"swap": ["..x....", ".xxxxxx", "..x....", ".......", "....x..", "xxxxxx.", "....x.."],
+}
+
+
+## Tutto quello che c'è da dire di un nemico, già ridotto a icone e numeri.
+## "marks" sono gli stati: [icona, numero, colore, nome per esteso].
+func _enemy_info(i: int) -> Dictionary:
+	var e: Dictionary = combat.enemies[i]
+	var marks: Array = []
+	if int(e["block"]) > 0:
+		marks.append(["shield", str(e["block"]), UI.SKY, "SCUDO"])
+	if int(e["strength"]) > 0:
+		marks.append(["up", "+%d" % e["strength"], UI.RED, "FORZA"])
+	# La velocità non si scrive: si vede dalla pedina sulle corsie.
+	if combat.use_speed and combat.enemy_overspeed_damage(i) > 0:
+		marks.append(["warn", "-%d" % combat.enemy_overspeed_damage(i), UI.RED, "TROPPO VELOCE"])
+	if int(e["fragile"]) > 0:
+		marks.append(["crack", str(e["fragile"]), UI.RED, "FRAGILE"])
+	if int(e["burn"]) > 0:
+		marks.append(["flame", str(e["burn"]), UI.RED, "BRUCIA"])
+	if int(e["fiacco"]) > 0:
+		marks.append(["weak", str(e["fiacco"]), UI.SKY, "FIACCO"])
+	var info := {"marks": marks, "name": str(e["name"]).to_upper(), "hp": int(e["hp"]), "max": int(e["max_hp"]),
+		"intent": [], "note": "", "drive": []}
+	if combat.finished:
+		return info
+	var intent: Dictionary = combat.current_intent(i)
+	match str(intent["type"]):
+		"attack":
+			var amount := str(combat.enemy_attack_damage(i, intent))
+			if int(intent.get("hits", 1)) > 1:
+				amount += "x%d" % intent["hits"]
+			info["intent"] = ["attack", amount, UI.RED]
+			if combat.intent_target_name(i) != "":
+				info["note"] = "SU " + combat.intent_target_name(i).to_upper()
+		"block":
+			info["intent"] = ["shield", str(intent["amount"]), UI.SKY]
+		"buff":
+			info["intent"] = ["up", "+%d" % intent["amount"], UI.RED]
+			if intent.get("all", false):
+				info["note"] = "A TUTTI"
+		"debuff":
+			info["intent"] = ["down", str(intent["amount"]), UI.RED]
+			info["note"] = str(intent["status"]).to_upper() + " A TE"
+	var drive: Dictionary = combat.current_drive(i)
+	if not drive.is_empty():
+		if drive["type"] != "speed":
+			info["drive"] = ["swap", ""]
+		elif int(drive["amount"]) >= 0:
+			info["drive"] = ["faster", "+%d" % drive["amount"]]
+		else:
+			info["drive"] = ["weak", str(drive["amount"])]
+	return info
+
+
+func _icon(x: float, y: float, id: String, color: Color) -> void:
+	UI.pixel_icon(self, ICONS[id], Vector2(roundf(x), roundf(y)), 1.0, {"x": color})
+
+
+## Icona e numero, uno accanto all'altro. Rende dove finisce.
+func _chip(x: float, y: float, id: String, value: String, color: Color) -> float:
+	_icon(x, y, id, color)
+	if value == "":
+		return x + 8.0
+	draw_string(UI.small(), Vector2(roundf(x) + 9.0, roundf(y) + 7.0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, color)
+	return x + 9.0 + UI.width(UI.small(), value, UI.SMALL)
+
+
+func _chip_width(value: String) -> float:
+	return 8.0 if value == "" else 9.0 + UI.width(UI.small(), value, UI.SMALL)
+
+
+## Barra della vita: il pezzo appena perso resta chiaro un momento.
+func _bar(rect: Rect2, i: int, maximum: int) -> void:
+	var struck: bool = _enemy_bump[i] > 0.55
+	draw_rect(rect.grow(1), UI.BONE if struck else UI.BLACK)
+	draw_rect(rect, UI.FAINT)
+	draw_rect(Rect2(rect.position, Vector2(roundf(rect.size.x * clampf(_enemy_ghost[i] / maximum, 0.0, 1.0)), rect.size.y)), UI.BONE)
+	draw_rect(Rect2(rect.position, Vector2(roundf(rect.size.x * clampf(enemy_hp_visual[i] / maximum, 0.0, 1.0)), rect.size.y)), UI.RED)
+
+
+## La linguetta dell'intenzione: cosa farà il nemico (icona e numero, in
+## grande) e, dopo la sbarretta, la sua mossa da pilota. Centrata su "cx",
+## col fondo a "bottom". Rende il rettangolo occupato.
+func _intent_tab(cx: float, bottom: float, info: Dictionary, i: int) -> Rect2:
+	var intent: Array = info["intent"]
+	if intent.is_empty():
+		return Rect2(cx, bottom, 0, 0)
+	var drive: Array = info["drive"]
+	var note: String = info["note"]
+	var w := 5.0 + 9.0 + UI.mono_width(intent[1]) + 4.0
+	if note != "":
+		w += UI.width(UI.small(), note, UI.SMALL) + 4.0
+	if not drive.is_empty():
+		w += 5.0 + _chip_width(drive[1]) + 2.0
+	var rect := Rect2(roundf(clampf(cx - w / 2.0, 36.0, UI.SCREEN.x - w - 4.0)), roundf(bottom) - 15.0, roundf(w), 15.0)
+	# Quando l'intenzione cambia, la linguetta lampeggia.
+	var key := str(intent) + str(drive) + note
+	if key != _intent_key[i]:
+		_intent_key[i] = key
+		_intent_time[i] = 0.0
+	var fresh: bool = _intent_time[i] < 0.25
+	UI.frame_box(self, rect, UI.BONE if fresh else intent[2], Color(UI.BLACK, 0.9))
+	var x := rect.position.x + 5.0
+	_icon(x, rect.position.y + 4.0, intent[0], intent[2])
+	x = UI.mono_text(self, x + 9.0, rect.position.y + 11.0, intent[1], intent[2], UI.MONO, false) + 4.0
+	if note != "":
+		draw_string(UI.small(), Vector2(x, rect.position.y + 11.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, UI.AMBER)
+		x += UI.width(UI.small(), note, UI.SMALL) + 4.0
+	if not drive.is_empty():
+		draw_rect(Rect2(x, rect.position.y + 3.0, 1, 9), UI.FAINT)
+		_chip(x + 4.0, rect.position.y + 4.0, drive[0], drive[1], UI.AMBER)
+	return rect
+
+
+## La scheda di un nemico: nome e vita, barra, stati. Rende il rettangolo
+## occupato. Con "words" gli stati sono scritti per esteso, uno per riga.
+func _enemy_plate(at: Vector2, w: float, info: Dictionary, i: int, lit: bool, words: bool = false) -> Rect2:
+	var marks: Array = info["marks"]
+	var rows := 0
+	if words:
+		rows = marks.size()
+	elif not marks.is_empty():
+		rows = 1
+		var run := 4.0
+		for mark: Array in marks:
+			var cw := _chip_width(mark[1]) + 5.0
+			if run + cw > w - 2.0 and run > 4.0:
+				rows += 1
+				run = 4.0
+			run += cw
+	var rect := Rect2(roundf(at.x), roundf(at.y), w, 19.0 + rows * 9.0 + (1.0 if rows > 0 else 0.0))
+	UI.frame_box(self, rect, UI.BONE if lit else UI.FAINT, Color(UI.BLACK, 0.9))
+	var small := UI.small()
+	var hp := "%d/%d" % [info["hp"], info["max"]]
+	var hp_w := UI.width(small, hp, UI.SMALL)
+	var struck: bool = _enemy_bump[i] > 0.55
+	draw_string(small, Vector2(rect.end.x - 4.0 - hp_w, rect.position.y + 9.0 - roundf(_enemy_bump[i] * 2.0)), hp,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, UI.RED if struck else UI.BONE)
+	# Il nome si accorcia finché sta accanto alla vita.
+	var title: String = info["name"]
+	while title.length() > 3 and UI.width(small, title, UI.SMALL) > w - hp_w - 12.0:
+		title = title.substr(0, title.length() - 1)
+	draw_string(small, Vector2(rect.position.x + 4.0, rect.position.y + 9.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL,
+		UI.BONE if lit else UI.DIM)
+	_bar(Rect2(rect.position.x + 4.0, rect.position.y + 12.0, w - 8.0, 3.0), i, info["max"])
+	var x := rect.position.x + 4.0
+	var y := rect.position.y + 19.0
+	for mark: Array in marks:
+		if words:
+			var end := _chip(x, y, mark[0], mark[1], mark[2])
+			draw_string(small, Vector2(end + 4.0, y + 7.0), mark[3], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, UI.DIM)
+			y += 9.0
+			continue
+		var cw := _chip_width(mark[1]) + 5.0
+		if x + cw > rect.end.x - 2.0 and x > rect.position.x + 4.0:
+			x = rect.position.x + 4.0
+			y += 9.0
+		_chip(x, y, mark[0], mark[1], mark[2])
+		x += cw
+	return rect
+
+
+## Dove mettere, in orizzontale, i cartellini larghi "w" perché non si
+## accavallino: ognuno sta sopra il suo nemico finché c'è posto.
+func _plate_left(i: int, w: float) -> float:
+	var order: Array = []
+	for k in combat.alive_enemies():
+		if k < enemy_anchors.size():
+			order.append(k)
+	order.sort_custom(func(a: int, b: int) -> bool: return enemy_anchors[a].x < enemy_anchors[b].x)
+	var lefts := {}
+	var floor_x := 36.0
+	for k: int in order:
+		lefts[k] = maxf(floor_x, roundf(enemy_anchors[k].x - w / 2.0))
+		floor_x = lefts[k] + w + 2.0
+	# Se l'ultimo esce a destra, si stringono tutti verso sinistra.
+	var ceiling := UI.SCREEN.x - 4.0
+	for n in range(order.size() - 1, -1, -1):
+		var k: int = order[n]
+		lefts[k] = minf(lefts[k], ceiling - w)
+		ceiling = lefts[k] - 2.0
+	return lefts.get(i, 36.0)

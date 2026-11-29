@@ -12,6 +12,8 @@ extends Control
 const Main := preload("res://scripts/main.gd")
 const Game := preload("res://scripts/game.gd")
 
+const UI_SIZE := Vector2(480, 270)
+
 var frames := 0
 var args: PackedStringArray
 var main: Control
@@ -40,6 +42,9 @@ func _process(_delta: float) -> void:
 	frames += 1
 	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
 		main.card_views[int(args[4])]._on_hover(true)
+	if frames > 150 and "sopra" in args and not main.hud.enemy_rects.is_empty():
+		# Come se il puntatore fosse sopra un nemico.
+		main.hud.peek_enemy = 1
 	if frames == 150 and "reliquie" in args:
 		main.relic_toggle.pressed.emit()
 	if frames == 150 and "bersaglio" in args:
