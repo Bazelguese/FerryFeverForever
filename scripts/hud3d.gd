@@ -290,11 +290,12 @@ func _build_left() -> void:
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Color("6a6478"), 0.3, 0.0, 1.0),
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Kit.LAMP, 0.0, 1.0, 1.0),
 		])
-	# La targa dell'energia: più grande delle altre, col bordo acceso.
-	var plate := Vector3(0.95, 0.14, 1.4)
-	k.box(_left, Vector3(5.5, 0.1, 1.5), plate + Vector3(0, 0.04, 0), Kit.LAMP, 0.0, Vector3.ZERO, 0.8)
-	k.box(_left, Vector3(5.2, 0.12, 1.2), plate + Vector3(0, 0.06, 0), Color("0e0c14"), 0.0)
-	_label(_left, plate + Vector3(0, 0.14, 0.02), "ENERGIA", Color("ffd35a"), 11, MONO_FONT, true)
+	# La targa dell'energia: un piccolo rialzo che sporge oltre il bordo del
+	# cruscotto, sopra le tre lampadine.
+	var plate := Vector3(SIDE_X + 0.3, 0.0, -4.75)
+	k.box(_left, Vector3(5.9, 0.9, 1.7), plate + Vector3(0, 0.3, 0), Kit.RUST, 0.8)
+	k.box(_left, Vector3(5.5, 0.1, 1.3), plate + Vector3(0, 0.78, 0), Color("0e0c14"), 0.0)
+	_label(_left, plate + Vector3(0, 0.85, 0.02), "ENERGIA", Color("ffd35a"), 11, MONO_FONT, true)
 	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
 	var at := Vector3(-1.3, 0.2, 3.0)
 	k.box(_left, Vector3(8.8, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
@@ -358,7 +359,7 @@ func _process(delta: float) -> void:
 	camera.position = _camera_home + Vector3(
 			roundf(sin(time * 47.0) * shake * 0.7) / PX,
 			0.0,
-			roundf(sin(time * 61.0 + 1.3) * shake) / PX)
+			roundf(sin(time * 61.0 + 1.3) * shake) / (PX * 0.922))
 	# Tachimetro.
 	var needle := boot_sweep if boot else (clampf(speed, 0.0, TICKS) if running else 0.0)
 	var shown := int(roundf(needle))

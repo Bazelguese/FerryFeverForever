@@ -694,9 +694,10 @@ func _rebuild_hand(deal: bool) -> void:
 		view.chosen.connect(_on_card_chosen)
 		view.hover_changed.connect(_on_card_hover)
 		var offset := i - (count - 1) / 2.0
-		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP + roundf(offset * offset * 1.5))
+		# In fila sul ripiano, dritte: a inclinarle ci pensa la prospettiva.
+		var target := Vector2(roundf(HAND_CENTER_X + offset * spacing - CardView.SIZE.x / 2.0), HAND_TOP)
 		view.rest_position = target
-		view.rest_rotation = offset * 0.03
+		view.rest_rotation = 0.0
 		if deal:
 			# Ogni carta arriva dal mazzo, una dopo l'altra.
 			view.position = _deck_pos()
