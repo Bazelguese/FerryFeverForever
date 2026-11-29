@@ -533,8 +533,14 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 			k.tube(body, arc(Vector3(0.74, 0.1, z * 1.15 + c), Vector3(1.12, 0.02, z * 1.15 + c * 1.3), Vector3(0.04, 0.16, 0), 5),
 				taper(0.07, 0.008, 6), Vector3.ZERO, Kit.BONE, 0.0, 5)
 
+	# Tutto ciò che sta sopra le zampe gira attorno al bacino: così può
+	# impennarsi restando piantato a terra. I pezzi si aggiungono a "u" con le
+	# coordinate di sempre.
+	var hip := Vector3(-0.1, 1.5, 0)
+	var upper := k.group(body, hip)
+	var u := k.group(upper, -hip)
 	# Torso: bacino stretto, petto enorme, gobba che sale dietro.
-	var torso := k.group(body, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
+	var torso := k.group(u, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
 	k.blob(torso, [[-1.05, 0.34, 0.4, 0.0, 0.0], [-0.7, 0.62, 0.7, 0.0, 0.0], [-0.2, 0.9, 1.0, -0.04, 0.0], [0.3, 0.98, 1.08, -0.12, 0.0],
 		[0.75, 0.8, 0.9, -0.26, 0.0], [1.05, 0.48, 0.56, -0.34, 0.0], [1.2, 0.16, 0.2, -0.36, 0.0]], Vector3.ZERO, Kit.FLESH, 0.6,
 		Vector3.ZERO, 14, 0.0, Kit.FLESH_DARK)
@@ -565,10 +571,11 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.blob(torso, [[0.0, 0.2, 0.26, 0.0, 0.0], [0.14, 0.3, 0.34, 0.03, 0.0], [0.26, 0.14, 0.2, 0.0, 0.03]], Vector3(r[0], r[1], r[2]),
 			Kit.ROCK_LIGHT, 0.4, Vector3(0.6, r[0] * 3.0, 1.3), 6, 0.0, Kit.ROCK, false)
 	k.light(torso, Vector3(-0.9, 1.4, 0), Kit.TEAL, 2.5, 3.5)
-	# Coda che striscia a terra.
-	k.tube(body, PackedVector3Array([Vector3(-0.5, 1.3, 0), Vector3(-1.1, 0.8, 0.1), Vector3(-1.6, 0.3, 0.3), Vector3(-2.1, 0.14, 0.2),
-		Vector3(-2.6, 0.1, -0.1), Vector3(-2.9, 0.16, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
-	k.crystal(body, 0.1, 0.5, Vector3(-2.96, 0.3, -0.46), Vector3(0.6, 0, 0.9))
+	# Coda che striscia a terra: gira attorno alla sua radice.
+	var tail := k.group(body, Vector3(-0.5, 1.3, 0))
+	k.tube(tail, PackedVector3Array([Vector3.ZERO, Vector3(-0.6, -0.5, 0.1), Vector3(-1.1, -1.0, 0.3), Vector3(-1.6, -1.16, 0.2),
+		Vector3(-2.1, -1.2, -0.1), Vector3(-2.4, -1.14, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
+	k.crystal(tail, 0.1, 0.5, Vector3(-2.46, -1.0, -0.46), Vector3(0.6, 0, 0.9))
 	# Viticci che ondeggiano, con la punta che brilla.
 	var tendrils: Array = []
 	for t: Array in [[-0.9, -0.1, 0.5], [-0.95, 0.4, -0.4], [-0.8, -0.5, -0.1]]:
@@ -583,11 +590,11 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.ball(node, 0.07, Vector3.ZERO, Kit.TEAL, 0.0, 1.0)
 		tendrils.append(chain)
 	# Collo.
-	k.tube(body, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
+	k.tube(u, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
 		Kit.FLESH_DARK, 0.5, 9, 0.0, Kit.ROCK)
 
 	# Testa: teschio allungato, orbite, occhi a grappolo, zanne, mascella.
-	var head := k.group(body, Vector3(1.05, 1.86, 0))
+	var head := k.group(u, Vector3(1.05, 1.86, 0))
 	var forward := Vector3(0, 0, -PI / 2.0)
 	k.blob(head, [[-0.4, 0.26, 0.3, 0.0, 0.0], [-0.1, 0.4, 0.42, 0.04, 0.0], [0.25, 0.36, 0.38, 0.03, 0.0], [0.55, 0.24, 0.28, -0.03, 0.0],
 		[0.8, 0.17, 0.2, -0.06, 0.0], [0.9, 0.08, 0.1, -0.07, 0.0]], Vector3.ZERO, Kit.BONE, 0.45, forward, 12, 0.0, Kit.FLESH_DARK)
@@ -622,7 +629,7 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 	# Braccia da gorilla: spalla grossa, avambraccio più largo, mano con artigli.
 	var arms: Array[Node3D] = []
 	for z: float in [-1.0, 1.0]:
-		var arm := k.group(body, Vector3(0.5, 2.3, z * 0.96))
+		var arm := k.group(u, Vector3(0.5, 2.3, z * 0.96))
 		k.ball(arm, 0.4, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
 		k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0.1, -0.5, z * 0.06), Vector3(0.24, -0.96, z * 0.08), Vector3(0.5, -1.4, z * 0.04),
 			Vector3(0.74, -1.8, 0)]), [0.34, 0.27, 0.24, 0.34, 0.3], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
@@ -640,9 +647,77 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 				k.ring(arm, 0.08, 0.025, Vector3(0.4, -1.56 - i * 0.12, 0.4), Kit.IRON,
 					Vector3(PI / 2.0, 0, 0) if i % 2 == 0 else Vector3(PI / 2.0, PI / 2.0, 0), 0.0, 0.5)
 		arms.append(arm)
-	return {"root": root, "body": body, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
-		"tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,
+	return {"root": root, "body": body, "upper": upper, "hip": hip, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
+		"tail": tail, "tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,
 		"chest_glow": chest_glow}
+
+
+## Quanto è avanti la caduta ("death", da 0 a 1) nel momento in cui il mostro
+## tocca terra: la scena lo usa per far tremare tutto in quell'istante.
+const MONSTER_LANDS := 0.56
+
+## Muove il mostro. Sta su quattro appoggi, con le mani a terra: i suoi
+## movimenti sono scritti qui apposta, non vengono da uno scheletro umano.
+##   time     il tempo della scena
+##   breath   quanto respira, "wave" quanto ondeggiano i viticci (dall'officina)
+##   rear     quanto è impennato per caricare il colpo (0-1)
+##   lunge    l'affondo della scena: sotto zero mentre arretra, 1 all'impatto
+##   recoil   il contraccolpo di un colpo subito
+##   death    quanto è avanti la caduta dopo essere stato battuto (0-1)
+##   raise    quanto alza le braccia quando si impenna (dall'officina)
+static func pose_monster(d: Dictionary, time: float, breath: float, wave: float, rear: float, lunge: float, recoil: float,
+		death: float, raise: float) -> void:
+	var body: Node3D = d["body"]
+	var upper: Node3D = d["upper"]
+	var head: Node3D = d["head"]
+	var jaw: Node3D = d["jaw"]
+	var tail: Node3D = d["tail"]
+	var arms: Array = d["arms"]
+	# Battuto: un ultimo sussulto con la testa in alto, poi si rovescia su un
+	# fianco come un albero abbattuto, rimbalza appena e resta lì, molle.
+	var alive := 1.0 - smoothstep(0.0, 0.18, death)
+	var gasp := smoothstep(0.0, 0.14, death) * (1.0 - smoothstep(0.26, 0.46, death))
+	var fall := clampf((death - 0.2) / (MONSTER_LANDS - 0.2), 0.0, 1.0)
+	var after := maxf(0.0, death - MONSTER_LANDS)
+	var roll := fall * fall * 1.42 - sin(after * 26.0) * 0.07 * exp(-after * 9.0)
+	var limp := smoothstep(0.45, 0.9, death)
+	body.rotation.x = roll
+	body.position = Vector3(0, sin(roll) * 0.8, -sin(roll) * 1.2)
+
+	# Da vivo: respira, sposta il peso da un lato all'altro, ogni tanto ringhia.
+	var air := sin(time * 1.6) * breath * alive
+	var sway := sin(time * 0.8) * alive
+	var beat := fmod(time, 7.0)
+	var snarl := (sin(beat / 0.7 * PI) if beat < 0.7 else 0.0) * alive * (1.0 - clampf(absf(lunge) * 4.0 + rear, 0.0, 1.0))
+	var slam := maxf(lunge, 0.0)
+	rear = maxf(rear, gasp * 0.8)
+	(d["torso"] as Node3D).scale = Vector3(1.0 + air * 0.025, 1.0 + air * 0.035, 1.0 + air * 0.025)
+	# Il busto: si impenna per caricare, si schiaccia nell'impatto, sobbalza
+	# all'indietro se colpito.
+	upper.position = (d["hip"] as Vector3) + Vector3(snarl * 0.1, air * 0.02, sway * 0.04)
+	upper.rotation = Vector3(sway * 0.035, 0, rear * 0.34 - slam * 0.16 + recoil * 0.2 - snarl * 0.05)
+	# Le braccia: piantate a terra da fermo (restano dritte mentre il busto
+	# dondola), in alto tutte e due quando si impenna, giù di schianto.
+	for i in arms.size():
+		var arm: Node3D = arms[i]
+		arm.rotation = Vector3(-sway * 0.035 + limp * (0.5 if i == 1 else -0.2), 0,
+			sin(time * 1.3 + i) * 0.04 * alive + rear * raise - slam * 0.22 + recoil * 0.3 + limp * 0.45)
+	# Testa e mascella.
+	head.position.y = 1.86 + air * 0.04
+	head.rotation = Vector3(limp * 0.35, 0,
+		sin(time * 0.9) * 0.08 * alive - lunge * 0.3 + rear * 0.3 + recoil * 0.45 - snarl * 0.18 - limp * 0.3)
+	jaw.rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 * alive - maxf(lunge, 0.0) * 0.7 - rear * 0.55 - recoil * 0.35 \
+		- snarl * 0.55 - limp * 0.4
+	# La coda spazza il terreno, e frusta quando viene colpito.
+	tail.rotation = Vector3(0, sin(time * 0.9 + 1.0) * 0.12 * alive + sin(time * 31.0) * recoil * 0.22 - rear * 0.2, -rear * 0.1)
+	# I viticci ondeggiano; da battuto si afflosciano.
+	var tendrils: Array = d["tendrils"]
+	for t in tendrils.size():
+		var chain: Array = tendrils[t]
+		for i in chain.size():
+			if i > 0:
+				chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3 * wave * alive - limp * 0.3
+				chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25 * wave * alive
 
 
 # --- Oggetti di scena ------------------------------------------------------

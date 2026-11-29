@@ -63,7 +63,9 @@ Altri punti aperti:
   - Da fare: usare le altre animazioni già pronte (camminata, caduta, esultanza) nei momenti del gioco: oggi lo scontro usa solo fermo, colpo e colpo subito.
   - Da fare: la scheda Pose dell'officina non sceglie né regola le animazioni dei personaggi (stanno in `scripts/models_atc.gd`).
   - PROVATO E SCARTATO — Il mostro sullo stesso scheletro dei personaggi: non si muove da mostro. Le animazioni sono di una persona in piedi su due gambe: le zampe fanno passi e saltelli da uomo, le braccia si alzano libere invece di reggere il peso a terra. Resta mosso da perni. L'unica cosa che veniva meglio era la caduta quando è battuto. Prima e dopo in `anteprima/proposte-modelli/mostro-prima-dopo.mp4` e `.png`; il codice della prova è nel commit 27c478e.
-  - Da decidere: come migliorare il mostro. Le strade rimaste: movimenti scritti apposta per lui, oppure uno scheletro da creatura.
+  - FATTO, da guardare insieme — Il mostro ha movimenti scritti apposta (`pose_monster` in `scripts/models.gd`), restando su quattro appoggi: si impenna con tutte e due le braccia e le cala nell'affondo, sobbalza quando è colpito, sposta il peso e ogni tanto ringhia, la coda spazza il terreno. Battuto, non sprofonda più: si rovescia su un fianco e resta a terra. Prima e dopo in `anteprima/proposte-modelli/mostro-movimenti.mp4` e `.png`.
+  - Da fare: la caduta del mostro non ha un suono suo.
+  - Da decidere: la trivella merita lo stesso lavoro?
 - **Officina**: FATTO in prima versione. Dal menu si regolano i modelli (insieme, pezzi, colori, pose) e si compongono le scenografie degli scontri, salvate in `dati/` e richiamate dai nodi della mappa.
   - Da fare: nemico, intenzioni e tratti di binario non si scelgono ancora per scenografia.
   - Da fare: i modelli nuovi si fanno ancora a codice; l'officina ritocca quelli esistenti e aggiunge pezzi semplici.
