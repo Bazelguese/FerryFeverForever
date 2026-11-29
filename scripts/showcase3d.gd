@@ -135,11 +135,16 @@ func _process(delta: float) -> void:
 	var root: Node3D = _model["root"]
 	root.position.y = _drop * _drop * 1.2
 	if _is_vehicle:
-		var body: Node3D = _model["body"]
-		body.position.y = sin(time * 11.0) * 0.008
 		for wheel: Node3D in _model["wheels"]:
 			wheel.rotate_object_local(Vector3.UP, -delta * 2.0)
-		ModelsAtc.animate_vehicle(_model, time, delta)
+		# Ogni tanto prova un colpo e poi si mette in guardia, così si vede
+		# come si muove.
+		var turn := fmod(time, 9.0)
+		var blow := 0.0
+		if turn > 5.0 and turn < 5.5:
+			blow = sin((turn - 5.0) / 0.5 * PI) * 1.9
+		ModelsAtc.drive(_model, {"time": time, "delta": delta, "bob": 0.7, "swing": blow,
+			"guard": smoothstep(6.4, 6.8, turn) * (1.0 - smoothstep(8.0, 8.4, turn))})
 	else:
 		# Ogni tanto prova un colpo, così si vede come si muove.
 		var beat := fmod(time, 7.0)

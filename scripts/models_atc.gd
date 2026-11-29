@@ -9,7 +9,7 @@ extends RefCounted
 ## "moves"}: "moves" dice quali animazioni usa per colpire ed essere colpito,
 ## ciascuna come [nome, velocità, secondo da cui parte].
 ## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
-## "seat" è dove sta in piedi il personaggio (dentro "body").
+## "seat" è dove sta in piedi il personaggio (dentro "body"). Lo muove drive().
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
@@ -76,20 +76,81 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 	Puppet.tick(p, time)
 
 
-## Muove le parti di un mezzo che hanno vita propria (parabola, muso, motore).
-static func animate_vehicle(d: Dictionary, time: float, delta: float) -> void:
-	for spinner: Array in d.get("spinners", []):
-		spinner[0].rotate_y(delta * float(spinner[1]))
+## Muove un mezzo del giocatore. "s" dice cosa sta succedendo; quello che
+## manca vale zero:
+##   time, delta   il tempo della scena e quanto ne è passato (obbligatori)
+##   rolling       vero se sta correndo: le ruote girano
+##   speed         la velocità della corsa
+##   bob, sway     quanto sobbalza e quanto rolla (dall'officina; 1 se mancano)
+##   swing         il colpo della scena: sotto zero mentre carica, verso 2 quando affonda
+##   recoil        il contraccolpo di un colpo subito
+##   guard         quanto è in guardia, cioè ha scudo (0-1)
+##   turbo, fault  quanto Turbo e quanto Guasto ha addosso
+##   down          quanto è avanti la resa dopo una sconfitta (0-1)
+## Ognuno dei due mezzi ha il suo carattere: l'ATSniffer42b annusa e si chiude
+## a riccio, il TurboDiesel69 impenna e sputa fiamme.
+static func drive(d: Dictionary, s: Dictionary) -> void:
+	var time: float = s["time"]
+	var delta: float = s["delta"]
+	var speed := float(s.get("speed", 0.0))
+	var swing := float(s.get("swing", 0.0))
+	var wind := maxf(-swing, 0.0)
+	var strike := clampf(swing, 0.0, 2.0) / 2.0
+	var recoil := float(s.get("recoil", 0.0))
+	var guard := float(s.get("guard", 0.0))
+	var turbo := minf(float(s.get("turbo", 0.0)), 3.0) / 3.0
+	var down := float(s.get("down", 0.0))
+	# Sconfitto: uno scossone, poi si accascia da un lato e si spegne.
+	var alive := 1.0 - smoothstep(0.0, 0.35, down)
+	var jolt := smoothstep(0.0, 0.08, down) * (1.0 - smoothstep(0.2, 0.5, down))
+	var sag := smoothstep(0.15, 0.8, down)
+	# Guasto: ogni tanto perde un colpo, e per un attimo tutto cala.
+	var miss := 1.0 if float(s.get("fault", 0.0)) > 0.0 and fmod(time * 3.1, 1.0) < 0.22 else 0.0
+
+	if bool(s.get("rolling", false)):
+		for wheel: Node3D in d["wheels"]:
+			wheel.rotate_object_local(Vector3.UP, -(4.0 + speed * 2.5) * delta * alive)
+	# La cassa sulle sospensioni: sobbalza e rolla con la corsa, si siede
+	# indietro per caricare, picchia col muso nel colpo, sbanda se colpita,
+	# si abbassa quando è in guardia.
+	var body: Node3D = d["body"]
+	var bob := float(s.get("bob", 1.0))
+	var sway := float(s.get("sway", 1.0))
+	body.position = Vector3(sin(time * 55.0) * 0.02 * jolt,
+		sin(time * (9.0 + speed * 2.0)) * (0.012 + speed * 0.004) * bob * alive - guard * 0.05 - sag * 0.07 - miss * 0.012, 0)
+	body.rotation = Vector3(sin(time * 2.1) * 0.008 * (1.0 + speed * 0.4) * sway * alive + recoil * 0.06 + sag * 0.11, 0,
+		sin(time * 3.3) * 0.01 * (1.0 + speed * 0.4) * sway * alive + wind * 0.05 - strike * 0.06 + recoil * 0.05 - sag * 0.04)
+
+	var power := alive * (1.0 - miss * 0.7)
 	if d.has("snout"):
-		# Annusa: il muso oscilla e ogni tanto si alza di scatto.
-		var sniff := maxf(0.0, sin(time * 0.9)) * sin(time * 9.0) * 0.03
-		d["snout"].rotation.y = sin(time * 1.3) * 0.07
-		d["snout"].rotation.z = float(d["snout_rest"]) + sin(time * 0.8) * 0.04 + sniff
+		# ATSniffer42b. Annusa: il muso oscilla e ogni tanto si alza di scatto.
+		# Per colpire lo alza e lo cala; in guardia lo ripiega sotto di sé e
+		# abbassa la parabola, come un riccio; colpito, lo sbatte di lato.
+		var calm := alive * (1.0 - guard)
+		var sniff := maxf(0.0, sin(time * 0.9)) * sin(time * 9.0) * 0.03 * calm
+		var snout: Node3D = d["snout"]
+		snout.rotation.y = sin(time * 1.3) * 0.07 * calm + sin(time * 38.0) * recoil * 0.25
+		snout.rotation.z = float(d["snout_rest"]) + sin(time * 0.8) * 0.04 * calm + sniff + wind * 0.45 - strike * 0.4 \
+			+ recoil * 0.3 - guard * 0.75 - sag * 0.85
+		(d["dish"] as Node3D).rotate_y(delta * 1.4 * (1.0 + turbo * 1.5) * calm)
+		(d["mast"] as Node3D).rotation.z = -guard * 1.2 - sag * 0.9 + sin(time * 33.0) * recoil * 0.2
 	if d.has("engine"):
-		# Motore al minimo: trema, e le fiamme degli scarichi pulsano.
-		d["engine"].position = Vector3(sin(time * 41.0) * 0.004, sin(time * 37.0) * 0.007, 0)
+		# TurboDiesel69. Il motore trema e le fiamme degli scarichi seguono i
+		# giri: più velocità e più Turbo, più fuoco; nel colpo una vampata;
+		# colpito, tossisce e sbanda di coda. Con la spinta alza il muso.
+		var rpm := maxf(1.0 + speed * 0.12 + turbo * 1.2 + strike * 1.5 - recoil * 0.8, 0.2) * power
+		(d["engine"] as Node3D).position = Vector3(sin(time * 41.0) * 0.004, sin(time * 37.0) * 0.007, 0) * (0.6 + rpm * 0.5)
 		for flame: Node3D in d.get("flames", []):
-			flame.scale = Vector3.ONE * (1.0 + sin(time * 23.0 + flame.position.x * 9.0) * 0.35)
+			var flicker := 1.0 + sin(time * 23.0 + flame.position.x * 9.0) * 0.35
+			flame.scale = Vector3(0.9 + rpm * 0.5, 0.5 + rpm * 2.2, 0.9 + rpm * 0.5) * flicker * minf(rpm, 1.0)
+		body.rotation.z += (minf(speed, 10.0) * 0.006 + turbo * 0.09 + wind * 0.12) * alive
+		body.rotation.y = sin(time * 17.0) * recoil * 0.1
+		power *= clampf(0.5 + rpm * 0.4, 0.0, 1.5)
+	# Luci e aloni si abbassano con i colpi persi e si spengono alla resa.
+	for glow: Array in d.get("glows", []):
+		((glow[0] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", float(glow[1]) * power)
+	for lamp: Array in d.get("lamps", []):
+		(lamp[0] as OmniLight3D).light_energy = float(lamp[1]) * power
 
 
 # --- Junkiddo --------------------------------------------------------------
@@ -369,7 +430,7 @@ static func atsniffer42b(k: Kit, parent: Node3D) -> Dictionary:
 	for z: float in [-1.0, 1.0]:
 		k.tube(snout, PackedVector3Array([Vector3(0, 1.2, z * 0.26), Vector3(0.1, 1.4, z * 0.4), Vector3(0.24, 1.5, z * 0.52)]),
 			0.012, Vector3.ZERO, Kit.IRON, 0.0, 4)
-	k.glow(b, Vector3(2.35, 1.1, 0.25), 0.8, Kit.TEAL, 0.35)
+	var glows: Array = [[k.glow(b, Vector3(2.35, 1.1, 0.25), 0.8, Kit.TEAL, 0.35), 0.35]]
 	# Paraurti: una barra grossa sotto il muso, con i ganci.
 	k.box(b, Vector3(0.16, 0.24, 1.5), Vector3(1.22, 0.74, 0), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
 	for z: float in [-0.6, 0.6]:
@@ -381,16 +442,31 @@ static func atsniffer42b(k: Kit, parent: Node3D) -> Dictionary:
 		k.lathe(b, [Vector2(0.07, 0.0), Vector2(0.16, 0.07), Vector2(0.17, 0.14)], Vector3(0.02, 1.84, z), Kit.IRON, 0.3, FORWARD, 10)
 		k.lathe(b, [Vector2(0.14, 0.0), Vector2(0.14, 0.02)], Vector3(0.16, 1.84, z), Kit.CREAM, 0.0, FORWARD, 10, 1.0)
 		k.box(b, Vector3(0.05, 0.18, 0.05), Vector3(0.04, 1.72, z), Kit.IRON)
-	k.glow(b, Vector3(0.4, 1.84, 0.3), 1.5, Kit.LAMP, 0.4)
-	k.light(b, Vector3(0.6, 1.9, 0.5), Kit.LAMP, 4.0, 5.0)
-	# Antenna a parabola: è con quella che fiuta.
-	k.cyl(b, 0.025, 0.7, Vector3(-1.15, 2.0, -0.3), Kit.IRON, 0.3)
-	var dish := k.group(b, Vector3(-1.15, 2.36, -0.3))
+	glows.append([k.glow(b, Vector3(0.4, 1.84, 0.3), 1.5, Kit.LAMP, 0.4), 0.4])
+	var lamps: Array = [[k.light(b, Vector3(0.6, 1.9, 0.5), Kit.LAMP, 4.0, 5.0), 4.0]]
+	# L'altro fianco: la matricola anche qui, gli attrezzi da scavo legati
+	# allo scafo, una tanica di scorta.
+	k.box(b, Vector3(0.46, 0.2, 0.03), Vector3(0.5, 1.2, -0.69), Kit.CREAM, 0.4)
+	for mark: Array in [[0.64, 0.16], [0.54, 0.1], [0.42, 0.16], [0.34, 0.08]]:
+		k.box(b, Vector3(0.05, mark[1], 0.03), Vector3(mark[0], 1.2, -0.7), Kit.NAVY)
+	k.cyl(b, 0.028, 1.0, Vector3(-0.42, 1.32, -0.73), Kit.WOOD, 0.3, Kit.X_AXIS, -1.0, 6)
+	k.box(b, Vector3(0.24, 0.22, 0.03), Vector3(0.17, 1.32, -0.73), Kit.STEEL, 0.5)
+	k.cyl(b, 0.028, 0.9, Vector3(-0.38, 1.1, -0.73), Kit.WOOD, 0.3, Kit.X_AXIS, -1.0, 6)
+	k.box(b, Vector3(0.05, 0.34, 0.05), Vector3(0.06, 1.1, -0.73), Kit.STEEL, 0.5, Vector3(0, 0, 0.25))
+	for x: float in [-0.7, -0.15]:
+		k.box(b, Vector3(0.06, 0.4, 0.06), Vector3(x, 1.21, -0.72), Kit.IRON, 0.3)
+	k.box(b, Vector3(0.28, 0.36, 0.12), Vector3(-1.05, 1.22, -0.73), Kit.CORAL, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	k.cyl(b, 0.04, 0.06, Vector3(-0.98, 1.43, -0.73), Kit.IRON, 0.2)
+	k.box(b, Vector3(0.3, 0.04, 0.14), Vector3(-1.05, 1.22, -0.73), Kit.IRON, 0.3)
+	# Antenna a parabola: è con quella che fiuta. Sta su un'asta che si piega.
+	var mast := k.group(b, Vector3(-1.15, 1.66, -0.3))
+	k.cyl(mast, 0.025, 0.7, Vector3(0, 0.34, 0), Kit.IRON, 0.3)
+	var dish := k.group(mast, Vector3(0, 0.7, 0))
 	k.lathe(dish, [Vector2(0.02, 0.0), Vector2(0.2, 0.05), Vector2(0.26, 0.14)], Vector3.ZERO, Kit.STEEL, 0.5,
 		Vector3(0, 0, -1.0), 10)
 	k.ball(dish, 0.04, Vector3(0.17, 0.11, 0), Kit.TEAL, 0.0, 1.0)
 	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 0.86, 0.0),
-		"spinners": [[dish, 1.4]], "snout": snout, "snout_rest": snout.rotation.z}
+		"dish": dish, "mast": mast, "snout": snout, "snout_rest": snout.rotation.z, "glows": glows, "lamps": lamps}
 
 
 # --- TurboDiesel69 ---------------------------------------------------------
@@ -420,6 +496,7 @@ static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
 	# Motore scoperto: blocco, testate, compressore e presa d'aria.
 	var body := b
 	var flames: Array = []
+	var glows: Array = []
 	b = k.group(body)
 	k.box(b, Vector3(0.8, 0.34, 0.5), Vector3(0.62, 1.2, 0), Kit.IRON, 0.5)
 	for z: float in [-1.0, 1.0]:
@@ -446,8 +523,8 @@ static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
 			k.tube(b, PackedVector3Array([Vector3(x, 1.3, z * 0.3), Vector3(x - 0.02, 1.34, z * 0.52), Vector3(x - 0.1, 1.5, z * 0.66),
 				Vector3(x - 0.22, top, z * 0.7)]), [0.05, 0.055, 0.06, 0.07], Vector3.ZERO, Kit.STEEL, 0.7, 6)
 			flames.append(k.ball(b, 0.05, Vector3(x - 0.23, top + 0.02, z * 0.7), Kit.LAMP, 0.0, 1.0))
-		k.glow(b, Vector3(0.4, 2.1, z * 0.7), 1.1, Kit.LAMP, 0.4)
-	k.light(b, Vector3(0.4, 2.2, 0.7), Kit.LAMP, 3.5, 4.0)
+		glows.append([k.glow(b, Vector3(0.4, 2.1, z * 0.7), 1.1, Kit.LAMP, 0.4), 0.4])
+	var lamps: Array = [[k.light(b, Vector3(0.4, 2.2, 0.7), Kit.LAMP, 3.5, 4.0), 3.5]]
 	var engine := b
 	b = body
 	# Rostro davanti: un cuneo d'acciaio.
@@ -468,4 +545,5 @@ static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
 		Kit.Z_AXIS, 10, 0.0, Kit.RUST)
 	for z: float in [-0.26, 0.26]:
 		k.ring(b, 0.21, 0.025, Vector3(-1.3, 1.1, z), Kit.IRON, Kit.Z_AXIS)
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0), "engine": engine, "flames": flames}
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0), "engine": engine, "flames": flames,
+		"glows": glows, "lamps": lamps}

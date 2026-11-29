@@ -220,6 +220,9 @@ var time := 0.0
 var speed_visual := 0.0
 var segment := "Rettilineo"
 var player_block := 0
+## Quanto Turbo e quanto Guasto ha addosso il giocatore: il mezzo li fa vedere.
+var player_turbo := 0
+var player_fault := 0
 var enemy_block := 0
 var enemy_attacking := true
 var enemy_dead := false
@@ -272,6 +275,10 @@ var _rear := 0.0
 ## Di quanto è rimasta indietro la trivella battuta, e dov'era il terreno al
 ## fotogramma prima (per sapere quanto è scorso).
 var _wreck := 0.0
+## Quanto il mezzo del giocatore è in guardia (ha scudo), e quanto è avanti
+## la sua resa dopo una sconfitta: tutti e due da 0 a 1.
+var _guard := 0.0
+var _down := 0.0
 var _scroll_before := 0.0
 ## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
 var _enemy_recoil := 0.0
@@ -562,6 +569,7 @@ func reset() -> void:
 	_lunge = 0.0
 	_rear = 0.0
 	_wreck = 0.0
+	_down = 0.0
 	_smoke.emitting = true
 	_drill["root"].position = Vector3(enemy_x, 0, 0)
 	_drill["root"].rotation = Vector3.ZERO
@@ -746,6 +754,8 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("flash_color", Kit.CORAL)
 	for m: ShaderMaterial in _enemy_mats:
 		m.set_shader_parameter("flash", _enemy_flash * 0.75)
+	_guard = lerpf(_guard, 1.0 if player_block > 0 else 0.0, minf(1.0, delta * 6.0))
+	_down = minf(1.0, _down + delta * 0.8) if player_dead else 0.0
 	if enemy_dead:
 		var before := _death
 		_death = minf(1.0, _death + delta * 0.7)
@@ -782,17 +792,10 @@ func _process_rail(delta: float) -> void:
 	_cart["root"].rotation.z = _player_recoil * 0.1 - clampf(_swing, 0.0, 2.0) * 0.02
 	_cart_light.position = Vector3(_player_at.x + 0.5, 3.2, _player_at.y + 2.4)
 
-	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
-	var body: Node3D = _cart["body"]
-	var bob := Data.anim(vehicle, "bob", 1.0)
-	var sway := Data.anim(vehicle, "sway", 1.0)
-	body.position.y = sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004) * bob
-	body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4) * sway
-	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4) * sway
-	for wheel: Node3D in _cart["wheels"]:
-		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
+	ModelsAtc.drive(_cart, {"time": time, "delta": delta, "rolling": true, "speed": speed_visual,
+		"bob": Data.anim(vehicle, "bob", 1.0), "sway": Data.anim(vehicle, "sway", 1.0), "swing": _swing,
+		"recoil": _player_recoil, "guard": _guard, "turbo": player_turbo, "fault": player_fault, "down": _down})
 	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil)
-	ModelsAtc.animate_vehicle(_cart, time, delta)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
@@ -828,7 +831,7 @@ func _process_foot(delta: float) -> void:
 		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
 	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
 	ModelsAtc.pose(_walker, _swing, time, _player_recoil)
-	ModelsAtc.animate_vehicle(_parked, time, delta)
+	ModelsAtc.drive(_parked, {"time": time, "delta": delta})
 	for variant in _walkers:
 		if variant.has("skeleton"):
 			Models.synty_pose(variant, _swing if variant == _walker else 0.0)

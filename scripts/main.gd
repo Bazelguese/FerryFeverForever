@@ -368,6 +368,8 @@ func _refresh() -> void:
 	stage.player_lane = combat.player_lane
 	stage.enemy_lane = combat.enemy_lane
 	stage.player_block = combat.player_block
+	stage.player_turbo = combat.turbo
+	stage.player_fault = combat.guasto
 	stage.enemy_block = combat.enemy_block
 	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
 	end_turn_button.disabled = combat.finished

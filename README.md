@@ -304,4 +304,5 @@ provvisorio e serve solo a far girare il prototipo:
 - Junkiddo e Junking sono appesi a uno scheletro con animazioni registrate:
   quali usa ciascuno, e a che velocità, sta in `scripts/models_atc.gd`.
   Mostro e trivella hanno movimenti scritti apposta in `scripts/models.gd`
-  (`pose_monster`, `pose_drill`); i mezzi del giocatore sono mossi da perni.
+  (`pose_monster`, `pose_drill`), i due mezzi del giocatore in
+  `scripts/models_atc.gd` (`drive`).
