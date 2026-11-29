@@ -410,12 +410,12 @@ func _build_team() -> void:
 	_walker = _walkers[clampi(player_variant, 0, _walkers.size() - 1)]
 
 
-## Il personaggio a bordo sta sul sedile del mezzo. Se il mezzo è stato
+## Il personaggio a bordo sta seduto sul sedile del mezzo. Se il mezzo è stato
 ## ingrandito o rimpicciolito in officina, il personaggio resta della sua taglia.
 func _seat_worker() -> void:
 	var worker: Node3D = _cart_worker["root"]
-	worker.position = _cart["seat"]
 	worker.scale = Vector3.ONE / maxf(0.05, float(_cart.get("tweak_scale", 1.0)))
+	ModelsAtc.board(_cart_worker, _cart)
 
 
 ## Mette al loro posto mezzo in corsa e mezzo fermo.

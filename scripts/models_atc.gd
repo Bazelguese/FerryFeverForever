@@ -13,7 +13,9 @@ extends RefCounted
 ## ("cheer"), una serie di animazioni scritte allo stesso modo; e poi per
 ## stare fermo ("idle") e camminare ("walk").
 ## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
-## "seat" è dove sta in piedi il personaggio (dentro "body"). Lo muove drive().
+## "seat" è dove sta il bacino del pilota seduto (dentro "body"). Lo muove
+## drive(). A bordo il pilota sta seduto: board() lo fa sedere e lo mette al
+## suo posto, con i piedi più o meno in basso secondo la statura.
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
@@ -46,9 +48,64 @@ static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
 			d = turbodiesel69(k, parent)
 		_:
 			d = Models.cart(k, parent)
-			d["seat"] = Vector3(0.42, 1.0, 0.05)
+			d["seat"] = Vector3(0.1, 1.68, 0.05)
 	Tweaks.apply(k, d, id)
 	return d
+
+
+# --- A bordo ---------------------------------------------------------------
+
+## Quanto sta in basso, rispetto al bacino, il personaggio che non è un
+## burattino (il lavoratore generico): in piedi.
+const STANDING_HIPS := 0.68
+
+
+## Fa sedere un personaggio sul mezzo "ride" e lo mette al suo posto: il
+## bacino su "seat", i piedi dove arrivano. Il personaggio resta della scala
+## che ha il suo nodo (vedi stage3d._seat_worker).
+static func board(d: Dictionary, ride: Dictionary) -> void:
+	sit(d)
+	var root: Node3D = d["root"]
+	var hips := float(d.get("sat", STANDING_HIPS))
+	root.position = (ride["seat"] as Vector3) - Vector3(0, hips * root.scale.y, 0)
+
+
+## Da qui in poi il personaggio sta seduto: le sue animazioni diventano le
+## varianti sedute (busto e braccia come prima, bacino e gambe da seduto).
+static func sit(d: Dictionary) -> void:
+	if not d.has("puppet") or d.has("seated_moves"):
+		return
+	var p: Dictionary = d["puppet"]
+	var moves: Dictionary = d["moves"]
+	var seated := {}
+	for key: String in ["strike", "hit_seated" if moves.has("hit_seated") else "hit"]:
+		var move: Array = (moves[key] as Array).duplicate()
+		move[0] = Puppet.seated(p, move[0])
+		seated["strike" if key == "strike" else "hit"] = move
+	var cheer: Array = []
+	for clip: Array in moves["cheer"]:
+		var move := clip.duplicate()
+		move[0] = Puppet.seated(p, move[0])
+		cheer.append(move)
+	seated["cheer"] = cheer
+	seated["slump"] = [_slumped_in_seat(p), 1.0, 0.0]
+	var idle: Array = moves["idle"]
+	Puppet.idle(p, Puppet.seated(p, idle[0]), idle[1], true)
+	d["seated_moves"] = seated
+	d["sat"] = float(p["seated_hips"]) * float(d["scale"])
+
+
+## Battuto ma ancora seduto: piegato in avanti, la testa giù, le braccia a
+## penzoloni.
+static func _slumped_in_seat(p: Dictionary) -> String:
+	var tip := Vector3(0, 0, -1)
+	var turns := {"spine": Basis(tip, 0.3), "chest": Basis(tip, 0.65), "head": Basis(tip, 1.05)}
+	for side: String in ["l", "r"]:
+		var hang := Basis(Vector3.RIGHT, PI / 2.0 if side == "r" else -PI / 2.0)
+		turns["upperarm." + side] = Basis(-tip, 0.25) * hang
+		turns["lowerarm." + side] = Basis(-tip, 0.45) * hang
+	Puppet.make_pose(p, "Accasciato", turns)
+	return Puppet.seated(p, "Accasciato")
 
 
 # --- Pose -------------------------------------------------------------------
@@ -71,8 +128,12 @@ static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, 
 ## quando viene colpito e quando è battuto, e lo scheletro fa il resto.
 static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float, down: float, ride: Dictionary) -> void:
 	var p: Dictionary = d["puppet"]
-	var moves: Dictionary = d["moves"]
 	var seated := not ride.is_empty()
+	var moves: Dictionary = d["seated_moves"] if seated and d.has("seated_moves") else d["moves"]
+	if seated and d.has("sat") and ride.has("rim"):
+		# Il bordo è misurato dal bacino; qui serve dai piedi del personaggio.
+		ride = ride.duplicate()
+		ride["rim"] = (ride["rim"] as Vector3) + Vector3(0, float(d["sat"]), 0)
 	# Sul mezzo aspetta lo scossone prima di accasciarsi.
 	var fallen := down > (0.12 if seated else 0.02)
 	if fallen and not bool(d.get("fallen", false)):
@@ -169,7 +230,8 @@ static func walk_pace(d: Dictionary) -> float:
 ## non salta: nel salto l'arma scende e attraverserebbe il mezzo.
 static func cheer(d: Dictionary, seated: bool = false) -> void:
 	if d.has("puppet") and not bool(d.get("fallen", false)):
-		var clips: Array = (d["moves"]["cheer"] as Array).duplicate()
+		var moves: Dictionary = d["seated_moves"] if seated and d.has("seated_moves") else d["moves"]
+		var clips: Array = (moves["cheer"] as Array).duplicate()
 		if seated and clips.size() > 1:
 			clips.pop_front()
 		var first: Array = clips.pop_front()
@@ -185,7 +247,12 @@ const RIM_LEAN := 1.05
 ## del mezzo: la testa gli resterebbe più in basso del bordo.
 static func _hidden_if_slumped(d: Dictionary, ride: Dictionary) -> bool:
 	var shape: Dictionary = d["shape"]
-	return ((shape["head"] as Vector3).y - (shape["hips"] as Vector3).y) * float(d["scale"]) < (ride["rim"] as Vector3).y
+	var torso := ((shape["head"] as Vector3).y - (shape["hips"] as Vector3).y) * float(d["scale"])
+	if d.has("sat"):
+		# Seduto, piegato in avanti: la testa scende a metà busto, sopra il
+		# bacino. Se resta appena sopra il bordo non si vede lo stesso.
+		return float(d["sat"]) + torso * 0.55 < (ride["rim"] as Vector3).y + 0.2
+	return torso < (ride["rim"] as Vector3).y
 
 
 ## La posa di chi, battuto, resta piegato sul bordo del mezzo: petto sul
@@ -649,9 +716,12 @@ static func atsniffer42b(k: Kit, parent: Node3D) -> Dictionary:
 	k.lathe(dish, [Vector2(0.02, 0.0), Vector2(0.2, 0.05), Vector2(0.26, 0.14)], Vector3.ZERO, Kit.STEEL, 0.5,
 		Vector3(0, 0, -1.0), 10)
 	k.ball(dish, 0.04, Vector3(0.17, 0.11, 0), Kit.TEAL, 0.0, 1.0)
-	# "rim": il bordo davanti della torretta, misurato dal posto del pilota;
-	# "rim_wall": quanto sporge la torretta dal tetto.
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 0.86, 0.0), "rim": Vector3(0.46, 1.08, 0), "rim_wall": 0.28,
+	# Lo schienale del pilota, che sporge appena dalla torretta.
+	k.box(b, Vector3(0.08, 0.44, 0.56), Vector3(-0.84, 1.96, 0), Kit.LEATHER, 0.5, Vector3(0, 0, 0.15), 0.0, Kit.RUST_DARK)
+	# "seat": il bacino del pilota seduto, appena sotto il bordo; "rim": il
+	# bordo davanti della torretta, misurato da lì; "rim_wall": quanto sporge
+	# la torretta dal tetto.
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 1.84, 0.0), "rim": Vector3(0.46, 0.1, 0), "rim_wall": 0.28,
 		"dish": dish, "mast": mast, "snout": snout, "snout_rest": snout.rotation.z, "glows": glows, "lamps": lamps}
 
 
@@ -731,8 +801,11 @@ static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
 		Kit.Z_AXIS, 10, 0.0, Kit.RUST)
 	for z: float in [-0.26, 0.26]:
 		k.ring(b, 0.21, 0.025, Vector3(-1.3, 1.1, z), Kit.IRON, Kit.Z_AXIS)
-	# "rim": il bordo della vasca dal lato che si vede negli scontri, misurato
-	# dal posto del pilota; "rim_wall": quanto è alta la fiancata lì sotto.
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0), "rim": Vector3(0, 0.84, 0.46), "rim_wall": 0.8,
+	# Lo schienale del pilota.
+	k.box(b, Vector3(0.08, 0.44, 0.62), Vector3(-0.94, 1.58, 0), Kit.LEATHER, 0.5, Vector3(0, 0, 0.15), 0.0, Kit.RUST_DARK)
+	# "seat": il bacino del pilota seduto, appena sotto il bordo; "rim": il
+	# bordo della vasca dal lato che si vede negli scontri, misurato da lì;
+	# "rim_wall": quanto è alta la fiancata lì sotto.
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 1.46, 0.0), "rim": Vector3(0, 0.1, 0.46), "rim_wall": 0.8,
 		"engine": engine, "flames": flames,
 		"glows": glows, "lamps": lamps}
