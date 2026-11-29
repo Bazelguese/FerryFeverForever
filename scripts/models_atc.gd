@@ -99,16 +99,14 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 			# Finita un'animazione di una serie (l'esultanza), parte la seguente.
 			var next: Array = (d["then"] as Array).pop_front()
 			Puppet.act(p, next[0], next[1], next[2], 0.12)
-	if d.has("cape"):
-		# Piegato sul bordo, il mantello ricade dietro invece di restare ritto.
-		var cape: Node3D = d["cape"]
-		var passed := clampf(time - float(d.get("time_before", time)), 0.0, 0.1)
-		cape.rotation.z = move_toward(cape.rotation.z, RIM_LEAN - 0.25 if leaning else 0.0, passed * 3.0)
+	var passed := clampf(time - float(d.get("time_before", time)), 0.0, 0.1)
 	d["fallen"] = fallen
 	d["swing_before"] = absf(swing)
 	d["recoil_before"] = recoil
 	d["time_before"] = time
 	Puppet.tick(p, time)
+	if d.has("cape"):
+		_hang_cape(d, passed)
 	var slide := float(d.get("slide", 0.0)) / float(d.get("scale", 1.0))
 	if not fallen and not seated and absf(slide) > 0.002:
 		# Il passo nel colpo: caricando resta piantato il piede davanti,
@@ -116,6 +114,28 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 		var front := Vector3(-slide if slide < 0.0 else 0.0, 0, 0)
 		var back := Vector3(-slide * 0.6 if slide > 0.0 else 0.0, 0, 0)
 		Puppet.plant(p, {"l": front, "r": back}, float(d.get("tilt", 0.0)))
+
+
+## Il mantello pende dalle spalle come stoffa, invece di girare tutto insieme
+## col petto: segue il busto quando si volta e quando si piega in avanti (gli
+## resta steso sulla schiena, e dalla vita in giù ricade), ma se il busto si
+## piega all'indietro o di lato resta appeso dritto. Oltre una certa piega
+## (una caduta) torna a seguire il corpo, per non finire dove non deve.
+## "cape" è {"top": il gruppo appeso alle spalle, "low": la metà di sotto}.
+static func _hang_cape(d: Dictionary, passed: float) -> void:
+	var cape: Dictionary = d["cape"]
+	var chest := Puppet.turned(d["puppet"], "chest")
+	# Di quanto è voltato (y), piegato avanti o indietro (z: sotto zero è in
+	# avanti) e di lato (x).
+	var bend := chest.get_euler(EULER_ORDER_YZX)
+	var back := bend.z * smoothstep(0.5, 1.0, bend.z) if bend.z > 0.0 else bend.z
+	var side := bend.x * smoothstep(0.5, 1.0, absf(bend.x))
+	var want := Basis(Vector3.UP, bend.y) * Basis(Vector3.BACK, back) * Basis(Vector3.RIGHT, side)
+	var top: Node3D = cape["top"]
+	var follow := minf(1.0, passed * 14.0) if passed > 0.0 else 1.0
+	top.quaternion = top.quaternion.slerp((chest.inverse() * want).get_rotation_quaternion(), follow)
+	var low: Node3D = cape["low"]
+	low.rotation.z = lerpf(low.rotation.z, maxf(-back, 0.0) * 0.76, follow)
 
 
 ## Dice a un personaggio a piedi di quanto la scena lo ha spostato in avanti
@@ -186,7 +206,7 @@ static func _lean_on_rim(d: Dictionary, ride: Dictionary) -> void:
 			# La destra impugna: la mano resta piatta e più in alto di quanto
 			# l'arma le sta sotto, così l'arma si stende sul tetto senza entrarci.
 			var under := ((rest["handslot.r"] as Transform3D).origin - (rest["wrist.r"] as Transform3D).origin).length()
-			room = above - under - 0.05
+			room = above - under - 0.1
 			fore = PI / 2.0
 		var upper := maxf(0.3, acos(clampf(room / float(shape["upper_arm"]), 0.0, 1.0)))
 		turns["upperarm." + side] = Basis(Vector3.BACK, upper) * hang
@@ -438,19 +458,21 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 		Vector3.ZERO, Kit.LEATHER, 0.5)
 	k.lathe(u, [Vector2(0.2, 0.0), Vector2(0.3, 0.05), Vector2(0.3, 0.13), Vector2(0.18, 0.18)], Vector3(-0.02, 1.52, 0),
 		Kit.BONE, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
-	# Mantello: una falda dietro e brandelli che pendono. La metà di sotto è
-	# snodata all'altezza della vita ("cape"): quando lui si piega in avanti
-	# può ricadere invece di restare ritta.
-	k.loft(u, [[Kit.rrect(0.1, 0.78, 0.04, 2), 0.9], [Kit.rrect(0.14, 0.66, 0.05, 2), 1.56]],
-		Vector3(-0.3, 0, 0), cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
-	var cape_hinge := Vector3(-0.3 - 0.9 * sin(0.08), 0.9 * cos(0.08), 0)
-	var cape_low := k.group(u, cape_hinge)
+	# Mantello: una falda dietro e brandelli che pendono. È appeso in alto,
+	# dietro il collo ("top"), e snodato all'altezza della vita ("low"): così
+	# può pendere come stoffa (vedi _hang_cape) invece di girare col petto.
+	var cape_at := Vector3(-0.3, 0, 0)
+	var cape_up := Vector3(-sin(0.08), cos(0.08), 0)
+	var cape_top := k.group(u, cape_at + cape_up * 1.56)
+	k.loft(cape_top, [[Kit.rrect(0.1, 0.78, 0.04, 2), 0.9], [Kit.rrect(0.14, 0.66, 0.05, 2), 1.56]],
+		-cape_up * 1.56, cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
+	var cape_low := k.group(cape_top, -cape_up * 0.66)
 	k.loft(cape_low, [[Kit.rrect(0.1, 0.62, 0.04, 2), 0.36], [Kit.rrect(0.1, 0.78, 0.04, 2), 0.9]],
-		Vector3(-0.3, 0, 0) - cape_hinge, cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
+		-cape_up * 0.9, cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
 	for i in 5:
 		var z := -0.3 + i * 0.15
 		k.tube(cape_low, PackedVector3Array([Vector3(-0.33, 0.5, z), Vector3(-0.38, 0.3, z + 0.02), Vector3(-0.36, 0.1 + (i % 2) * 0.1, z)]),
-			[0.07, 0.06, 0.02], -cape_hinge, cape, 0.5, 4, 0.0, Kit.RUST_DARK)
+			[0.07, 0.06, 0.02], -cape_at - cape_up * 0.9, cape, 0.5, 4, 0.0, Kit.RUST_DARK)
 	# Spallacci: uno pneumatico a sinistra, un cofano d'auto a destra.
 	k.ring(u, 0.24, 0.1, Vector3(0.0, 1.56, -0.4), Kit.RUBBER, Vector3(0.5, 0, 0), 0.0, 0.3)
 	k.lathe(u, [Vector2(0.1, -0.04), Vector2(0.13, 0.0), Vector2(0.1, 0.04)], Vector3(0.0, 1.56, -0.4), Kit.STEEL, 0.5, Vector3(0.5, 0, 0), 8)
@@ -503,7 +525,7 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 		"wrist.r": wrist, "hand.r": wrist})
 	# Respira piano. Il colpo è lo stesso di Junkiddo, appena più lento.
 	Puppet.idle(p, "Idle", 0.7)
-	return {"root": root, "puppet": p, "shape": JUNKING_SHAPE, "scale": 1.1, "cape": cape_low,
+	return {"root": root, "puppet": p, "shape": JUNKING_SHAPE, "scale": 1.1, "cape": {"top": cape_top, "low": cape_low},
 		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0],
 			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0],
 			"idle": ["Idle", 0.7], "walk": ["Walking_A", 1.25, 1.4],

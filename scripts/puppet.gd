@@ -52,8 +52,11 @@ static func build(parent: Node3D, shape: Dictionary) -> Dictionary:
 	for side: String in ["l", "r"]:
 		var mirror := Vector3(1, 1, 1.0 if side == "r" else -1.0)
 		at["upperarm." + side] = TO_SKELETON * ((shape["shoulder"] as Vector3) * mirror)
+		# La mano di questi personaggi è un pugno in fondo all'avambraccio:
+		# il punto in cui si impugna sta lì dentro, non un palmo più in là
+		# come nello scheletro originale.
 		_chain(at, before, ["upperarm." + side, "lowerarm." + side, "wrist." + side, "hand." + side, "handslot." + side],
-			[float(shape["upper_arm"]), float(shape["forearm"])])
+			[float(shape["upper_arm"]), float(shape["forearm"])], 0.0)
 		at["upperleg." + side] = TO_SKELETON * ((shape["hip_joint"] as Vector3) * mirror)
 		_chain(at, before, ["upperleg." + side, "lowerleg." + side, "foot." + side, "toes." + side],
 			[float(shape["thigh"]), float(shape["shin"])])
@@ -84,14 +87,17 @@ static func build(parent: Node3D, shape: Dictionary) -> Dictionary:
 
 
 ## Le giunture di un arto: le prime due lunghezze sono date, il resto segue
-## la stessa scala. Le direzioni restano quelle dello scheletro originale.
-static func _chain(at: Dictionary, before: Dictionary, bones: Array, lengths: Array) -> void:
+## la stessa scala, moltiplicata per "rest". Le direzioni restano quelle
+## dello scheletro originale.
+static func _chain(at: Dictionary, before: Dictionary, bones: Array, lengths: Array, rest: float = 1.0) -> void:
 	var scale := 1.0
 	for i in range(1, bones.size()):
 		var step: Vector3 = before[bones[i]].origin - before[bones[i - 1]].origin
 		if i - 1 < lengths.size():
 			scale = float(lengths[i - 1]) / step.length()
-		at[bones[i]] = (at[bones[i - 1]] as Vector3) + step * scale
+			at[bones[i]] = (at[bones[i - 1]] as Vector3) + step * scale
+		else:
+			at[bones[i]] = (at[bones[i - 1]] as Vector3) + step * scale * rest
 
 
 # --- Dove appendere i pezzi --------------------------------------------------
@@ -382,6 +388,15 @@ static func plant(p: Dictionary, shifts: Dictionary, tilt: float = 0.0) -> void:
 		skeleton.set_bone_pose_rotation(bones[0], (body.basis.orthonormalized().inverse() * top_basis).get_rotation_quaternion())
 		skeleton.set_bone_pose_rotation(bones[1], (top_basis.inverse() * knee_basis).get_rotation_quaternion())
 		skeleton.set_bone_pose_rotation(bones[2], (knee_basis.inverse() * (leg["flat"] as Basis).orthonormalized()).get_rotation_quaternion())
+
+
+## Di quanto è girato adesso un osso rispetto a quando sta a braccia aperte,
+## nello spazio del personaggio (come i "turns" di hold, ma letto).
+static func turned(p: Dictionary, bone: String) -> Basis:
+	var skeleton: Skeleton3D = p["skeleton"]
+	var now := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).basis.orthonormalized()
+	var rest := (p["rest"][bone] as Transform3D).basis.orthonormalized()
+	return TO_SKELETON.inverse() * (now * rest.inverse()) * TO_SKELETON
 
 
 ## Dove si trova una giuntura adesso, nello spazio del gruppo che contiene lo
