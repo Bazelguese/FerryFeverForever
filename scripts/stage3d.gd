@@ -760,7 +760,10 @@ func kill_enemy(index: int) -> void:
 
 ## Il giocatore esulta: una vittoria, una buona scelta in un luogo.
 func play_cheer() -> void:
-	ModelsAtc.cheer(_cart_worker if scenario == "rail" else _walker)
+	if scenario == "rail":
+		ModelsAtc.cheer(_cart_worker, true)
+	else:
+		ModelsAtc.cheer(_walker)
 
 
 ## Il personaggio a piedi arriva al suo posto camminando dal mezzo fermo.
