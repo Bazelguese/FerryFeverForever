@@ -25,7 +25,10 @@ const FACE_Y := 2.3
 
 ## Da dove lo si guarda e che punto si inquadra: chi estende questo
 ## oggetto (vedi hud3d_board.gd) li cambia prima di entrare in scena.
-var view_dir := Vector3(0.5, 1.0, 0.36)
+## Regola: ogni oggetto dell'interfaccia è rivolto verso il centro dello
+## schermo, cioè verso chi gioca. Questo sta in basso a sinistra, quindi lo
+## si guarda da sinistra e da sotto: la sua faccia pende a destra e in alto.
+var view_dir := Vector3(-0.5, 1.0, 0.36)
 var view_target := Vector3(0.0, 1.0, 1.25)
 var view_distance := DISTANCE
 var k := Kit.new()

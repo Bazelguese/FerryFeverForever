@@ -23,7 +23,9 @@ var _key_light: OmniLight3D
 
 
 func _init() -> void:
-	view_dir = Vector3(-0.22, 1.0, 0.5)
+	# In basso a destra: lo si guarda da destra e da sotto, così la faccia
+	# pende a sinistra e in alto, verso il centro dello schermo.
+	view_dir = Vector3(0.4, 1.0, 0.42)
 	view_target = Vector3(0.0, 0.5, 0.0)
 	view_distance = 29.0
 

@@ -780,7 +780,7 @@ func _draw_dial() -> void:
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	var at := Vector2(38, 208)
 	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 90.0))
-	_gauge_shadow.position = at + Vector2(-20, -18) + Vector2(0, roundf(arrive * 90.0))
+	_gauge_shadow.position = at + Vector2(-34, -18) + Vector2(0, roundf(arrive * 90.0))
 	_draw_board()
 	_gauge.speed = _needle if running else 0.0
 	_gauge.limit = limit
@@ -814,7 +814,7 @@ func _draw_board() -> void:
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	var slide := Vector2(0, roundf(arrive * 90.0)) + board_shift
 	_board_view.position = BOARD_AT + slide
-	_board_shadow.position = BOARD_AT + Vector2(8, 16) + slide
+	_board_shadow.position = BOARD_AT + Vector2(2, 16) + slide
 	board.counts = [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in 3:
 		var rect := board_pile_rect(i)
