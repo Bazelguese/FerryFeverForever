@@ -4,13 +4,17 @@ extends Node3D
 ## con tre lampadine per l'energia. Va dentro un SubViewport suo; l'immagine
 ## viene poi ritagliata e appoggiata sopra la scena (vedi hud_view.gd).
 ##
-## È visto un po' dall'alto, così del quadrante si vede anche il fianco.
+## È un elemento dell'interfaccia, non della scena: per questo è girato verso
+## chi guarda, quasi di fronte, e ripreso con una prospettiva sua (la scena
+## invece è vista dall'alto e senza prospettiva). Il quadrante resta tondo, e
+## la profondità si legge dai fianchi che convergono.
 
 const Kit := preload("res://scripts/kit.gd")
 
 ## Pixel resi e unità di mondo inquadrate in altezza: 10 pixel per unità.
-const SIZE := Vector2i(100, 104)
-const UNITS := 10.4
+const SIZE := Vector2i(92, 100)
+const FOV := 26.0
+const DISTANCE := 24.0
 ## Fondo di un colore che nessun pezzo usa: viene tolto dopo.
 const KEY := Color(1, 0, 1)
 const TICKS := 10
@@ -18,7 +22,6 @@ const START := 225.0
 const SWEEP := 270.0
 ## Altezza del quadrante sopra la base.
 const FACE_Y := 2.3
-const PITCH := 0.84
 
 var k := Kit.new()
 var camera: Camera3D
@@ -42,8 +45,8 @@ var _speed_seen := 0.0
 
 func _ready() -> void:
 	camera = Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = UNITS
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = FOV
 	camera.far = 80.0
 	add_child(camera)
 	var env := Environment.new()
@@ -53,15 +56,17 @@ func _ready() -> void:
 	env.ambient_light_color = Color("8a7a9a")
 	env.ambient_light_energy = 1.0
 	camera.environment = env
-	var dir := Vector3(-0.2, sin(PITCH), cos(PITCH)).normalized()
-	camera.position = Vector3(0.1, 0.9, 1.3) + dir * 30.0
-	camera.look_at(Vector3(0.1, 0.9, 1.3))
+	# Quasi a piombo sul quadrante, appena spostata in basso e a destra: i
+	# fianchi della cassa e della base si vedono da quel lato.
+	var dir := Vector3(0.2, 1.0, 0.34).normalized()
+	camera.position = Vector3(0.0, 1.0, 1.25) + dir * DISTANCE
+	camera.look_at(Vector3(0.0, 1.0, 1.25), Vector3(0, 0, -1))
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 1.35
 	sun.light_color = Color("ffe2b8")
 	sun.shadow_enabled = true
 	add_child(sun)
-	sun.look_at_from_position(Vector3(-6, 9, 5), Vector3.ZERO)
+	sun.look_at_from_position(Vector3(-5, 9, -3), Vector3.ZERO)
 	_add_outline_pass()
 	_build()
 

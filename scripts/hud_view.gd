@@ -696,6 +696,7 @@ func _build_dial() -> void:
 ## che lo mostra. L'immagine sta dietro alle scritte di questa schermata.
 var _gauge: Hud3D
 var _gauge_view: TextureRect
+var _gauge_shadow: Control
 
 
 func _build_gauge() -> void:
@@ -706,6 +707,18 @@ func _build_gauge() -> void:
 	add_child(viewport)
 	_gauge = Hud3D.new()
 	viewport.add_child(_gauge)
+	# Ombra sullo schermo, sotto lo strumento: lo stacca dalla scena.
+	_gauge_shadow = Control.new()
+	_gauge_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gauge_shadow.show_behind_parent = true
+	_gauge_shadow.draw.connect(func() -> void:
+		for y in 74:
+			for x in 58:
+				# Rettangolo dagli angoli smussati, a scacchiera fitta.
+				var corner := minf(minf(x, 57 - x), 6.0) + minf(minf(y, 73 - y), 6.0)
+				if corner >= 6.0 and (x + y) % 2 == 0:
+					_gauge_shadow.draw_rect(Rect2(x, y, 1, 1), Color(UI.BLACK, 0.85)))
+	add_child(_gauge_shadow)
 	_gauge_view = TextureRect.new()
 	_gauge_view.texture = viewport.get_texture()
 	_gauge_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -728,6 +741,7 @@ func _draw_dial() -> void:
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	var at := Vector2(38, 208)
 	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 90.0))
+	_gauge_shadow.position = at + Vector2(-20, -18) + Vector2(0, roundf(arrive * 90.0))
 	_gauge.speed = _needle if running else 0.0
 	_gauge.limit = limit
 	_gauge.energy = combat.energy
