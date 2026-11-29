@@ -102,6 +102,26 @@ func setup(id: String, scenario_name: String, can_play: bool = true, shown_cost:
 
 ## Di quanto si alza sotto il puntatore: abbastanza da uscire per intero dal
 ## bordo basso dello schermo, linguetta compresa.
+## Inclinazione in prospettiva delle carte in mano (vedi card_tilt.gdshader):
+## appoggiata sul ripiano a riposo, dritta quando la si alza o la si muove.
+var tilt := 0.0
+var _tilt_material: ShaderMaterial
+
+
+func _process(delta: float) -> void:
+	if not in_hand:
+		return
+	if _tilt_material == null:
+		_tilt_material = ShaderMaterial.new()
+		_tilt_material.shader = preload("res://shaders/card_tilt.gdshader")
+		_tilt_material.set_shader_parameter("size", SIZE)
+		material = _tilt_material
+	var flat := hovered or selected or dragging or moving or dropped
+	tilt = move_toward(tilt, 0.0 if flat else 1.0, delta * 7.0)
+	_tilt_material.set_shader_parameter("tilt", tilt * tilt * (3.0 - 2.0 * tilt))
+	_tilt_material.set_shader_parameter("off", position.x + SIZE.x / 2.0 - UI.SCREEN.x / 2.0)
+
+
 func lift() -> float:
 	return maxf(10.0, rest_position.y + SIZE.y + 11.0 - UI.SCREEN.y)
 
@@ -216,6 +236,9 @@ func _draw() -> void:
 	draw_rect(Rect2(w - 16, h - 1, 11, 9), UI.BLACK if light else UI.BONE)
 	UI.pixel_icon(self, FACE_ICONS["rail" if light else "foot"], Vector2(w - 14, h), 1.0, {"o": UI.BONE if light else UI.BLACK})
 
+	if in_hand:
+		# Ombra sul ripiano: la carta è un oggetto appoggiato lì.
+		draw_rect(Rect2(1, 2, w + 3, h + 1), Color(0, 0, 0, 0.45))
 	draw_rect(Rect2(-1, -1, w + 2, h + 2), UI.BLACK)
 	draw_rect(Rect2(0, 0, w, h), UI.BONE if lit else (UI.BLACK if light else UI.DIM))
 	draw_rect(Rect2(1, 1, w - 2, h - 2), paper)
