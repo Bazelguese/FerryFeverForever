@@ -22,6 +22,8 @@ entrambe le sue facce.
 
 ![La rimessa, uno dei quattro luoghi](anteprima/luogo-rimessa.png)
 
+![I quattro luoghi: infermeria, banco da lavoro, deposito, rimessa](anteprima/luoghi.png)
+
 Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
 arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
