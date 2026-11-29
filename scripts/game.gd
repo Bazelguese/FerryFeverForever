@@ -8,6 +8,7 @@ const Config := preload("res://scripts/config.gd")
 const Roster := preload("res://scripts/roster.gd")
 const SelectMenu := preload("res://scripts/select_menu.gd")
 const Workshop := preload("res://scripts/workshop.gd")
+const WebBridge := preload("res://scripts/web_bridge.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Run := preload("res://scripts/run.gd")
@@ -33,6 +34,8 @@ var menu: SelectMenu
 ## torna in officina invece che sulla mappa.
 var workshop: Workshop
 var testing := false
+## Acceso solo quando il gioco gira dentro la pagina web dell'officina.
+var web_bridge: WebBridge
 
 
 func _ready() -> void:
@@ -58,6 +61,10 @@ func _ready() -> void:
 	data.generate(randi())
 	map.set_data(data)
 	new_run()
+	if WebBridge.wanted():
+		web_bridge = WebBridge.new()
+		web_bridge.game = self
+		add_child(web_bridge)
 
 
 ## Ogni discesa comincia dalla scelta della squadra.
@@ -114,6 +121,47 @@ func _close_workshop() -> void:
 	Sound.enabled = true
 	Sound.ambience("menu")
 	await _fade_to(0.0)
+
+
+## Per la pagina web: l'officina si apre subito, senza menu e senza pannello.
+func open_workshop_for_web() -> Workshop:
+	Sound.ambience("")
+	Sound.enabled = false
+	menu.visible = false
+	workshop = Workshop.new()
+	workshop.character = character
+	workshop.vehicle = vehicle
+	workshop.web_mode = true
+	add_child(workshop)
+	move_child(workshop, fade.get_index())
+	return workshop
+
+
+## Per la pagina web: uno scontro di prova con i modelli come sono adesso.
+func test_fight(scenario: String) -> void:
+	if testing or workshop == null:
+		return
+	testing = true
+	character = workshop.character
+	vehicle = workshop.vehicle
+	run = Run.new()
+	run.start(character, vehicle)
+	player_max_hp = Roster.max_hp(character, vehicle)
+	player_hp = player_max_hp
+	workshop.visible = false
+	Sound.enabled = true
+	_start_combat(scenario)
+
+
+## Per la pagina web: interrompe lo scontro di prova e torna in officina.
+func stop_test() -> void:
+	if testing and combat != null and not _stopping:
+		_stopping = true
+		await _on_combat_finished(false, 0)
+		_stopping = false
+
+
+var _stopping := false
 
 
 ## Prova di uno scontro dall'officina, con la scenografia appena salvata.
@@ -219,6 +267,8 @@ func _start_combat(scenario: String, scene_set: String = "", encounter: String =
 
 func _on_combat_finished(victory: bool, hp: int) -> void:
 	await _fade_to(1.0)
+	if combat == null:
+		return  # già chiuso: una prova interrotta mentre finiva da sola
 	combat.queue_free()
 	combat = null
 	# La mappa torna visibile anche dopo una prova dall'officina: lì resta

@@ -145,6 +145,29 @@ Limiti da sapere:
   da esportare (filtro `dati/*`), e lì l'officina salva nella cartella utente
   invece che nel progetto.
 
+### L'officina sul web
+
+Per ritoccare l'aspetto di personaggi e mezzi c'è anche una pagina web: a
+sinistra il gioco vero, che gira nel browser, a destra comandi normali
+(cursori con il numero da digitare, elenco dei pezzi con ricerca, tavolozza).
+Fa le stesse cose del banco dei modelli: insieme, pezzi, colori, movimento,
+annulla e ripeti, e una prova in uno scontro vero.
+
+La pagina tiene i ritocchi nel suo archivio e li salva da sola mentre si
+lavora. "Invia a Claude" ne mette da parte una copia datata con una nota: da
+lì vengono portati nei file `dati/modelli/<modello>.json` del progetto.
+
+- `web/officina.html`: la pagina.
+- `scripts/web_bridge.gd`: il ponte fra il gioco e la pagina. Si accende solo
+  dentro la pagina; il gioco normale non ne risente.
+- `web/costruisci.sh`: esporta il gioco per il browser e assembla tutto in
+  `web/out/` (serve Godot 4.7 con i modelli di esportazione Web).
+
+La pagina vale per i quattro modelli della squadra (Junkiddo, Junking,
+ATSniffer42b, TurboDiesel69). Mostra il gioco com'era quando è stata
+assemblata: dopo modifiche al codice dei modelli va assemblata e pubblicata di
+nuovo.
+
 Due tipi di scontro:
 
 - **Sui binari**: carrello contro un mezzo nemico (trivella, carro esattore,
