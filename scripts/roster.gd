@@ -2,7 +2,10 @@ extends RefCounted
 ## Corporazioni, personaggi e mezzi (DESIGN.md §4).
 ##
 ## Nomi, stili, carte e oggetti di partenza sono decisioni di Davide.
-## I punti vita sono SEGNAPOSTO.
+## Le statistiche dei mezzi (velocità di partenza, stazza, urto) sono di
+## Davide come idea; i valori, come i punti vita, sono SEGNAPOSTO.
+
+const Config := preload("res://scripts/config.gd")
 
 const CORPORATIONS := {
 	"atc": {
@@ -45,6 +48,10 @@ const VEHICLES := {
 		"hp": 40,
 		## Velocità di partenza: la casella da cui comincia ogni scontro in corsa.
 		"start_speed": 4,
+		## Stazza: quante caselle occupa e chi sposta chi negli scontri di fianco.
+		"size": 1,
+		## Urto: il danno che infligge quando è lui a colpire in uno scontro.
+		"impact": 10,
 		"cards": ["frenata", "frenata", "spinta_frenetica", "spinta_frenetica", "slancio_in_curva", "carica_euforica"],
 		"object": {
 			"rail": "Ogni volta che perdi velocità, ottieni il doppio in scudo.",
@@ -56,6 +63,8 @@ const VEHICLES := {
 		"style": "Trasforma la velocità in danni.",
 		"hp": 30,
 		"start_speed": 2,
+		"size": 1,
+		"impact": 6,
 		"cards": ["sgasata_nera", "sgasata_nera", "schianto_in_derapata", "schianto_in_derapata",
 			"accelerata_appariscente", "inchiodata_emergenza"],
 		"object": {
@@ -98,3 +107,13 @@ static func max_hp(character: String, vehicle: String) -> int:
 ## Velocità con cui il mezzo comincia uno scontro in corsa.
 static func start_speed(vehicle: String) -> int:
 	return int(VEHICLES[vehicle].get("start_speed", 0))
+
+
+## Stazza del mezzo: caselle occupate e peso negli scontri di fianco.
+static func size(vehicle: String) -> int:
+	return int(VEHICLES[vehicle].get("size", 1))
+
+
+## Urto del mezzo: danno inflitto quando è lui a colpire in uno scontro.
+static func impact(vehicle: String) -> int:
+	return int(VEHICLES[vehicle].get("impact", Config.COLLISION_DAMAGE))

@@ -247,7 +247,8 @@ Prove da riga di comando:
 - Carte da Pilota (personaggio) e da Veicolo (mezzo): in corsa le prime
   spostano il mezzo e cambiano binario, le seconde usano la velocità.
 - Scontri tra mezzi: quando una casella occupata sta per essere occupata da un
-  altro mezzo, chi viene colpito subisce 8 danni e chi colpisce 6. Di fianco,
+  altro mezzo, chi viene colpito subisce l'Urto di chi colpisce (ATSniffer42b
+  10, TurboDiesel69 6, nemici 8) e chi colpisce ne subisce 0,75. Di fianco,
   il più grosso sposta l'altro; chi finisce contro il muro prende danno e
   perde 1 velocità.
 - Una carta che toglie velocità non si può giocare senza abbastanza velocità.
@@ -261,7 +262,7 @@ Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
 provvisorio e serve solo a far girare il prototipo:
 
 - costi in energia, danni, scudo, vita;
-- danno dello scontro (8, e 6 a chi colpisce) e del muro (6);
+- Urto e Stazza dei mezzi, urto dei nemici (8) e danno del muro (6);
 - nomi ed effetti di cinque carte di Junking (tutte tranne Manovra esperta);
 - il bonus dell'oggetto di Junking (+2 bruciatura);
 - i binari sono due;

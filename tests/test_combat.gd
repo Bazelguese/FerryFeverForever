@@ -33,6 +33,7 @@ func _init() -> void:
 	test_big_enemy()
 	test_enemy_drive()
 	test_collisions()
+	test_vehicle_stats()
 	test_turbo_and_guasto()
 	test_junking()
 	test_zero_speed()
@@ -61,6 +62,9 @@ func new_combat(scenario: String = "rail", character: String = "junkiddo", vehic
 	# nemico grosso che guida ha le sue prove (test_big_enemy, test_enemy_drive).
 	combat.enemy_size = 1
 	combat.enemy_drive = []
+	# E con lo stesso urto per tutti: quello dei mezzi ha la sua prova (test_vehicle_stats).
+	combat.player_impact = Config.COLLISION_DAMAGE
+	combat.enemy_impact = Config.COLLISION_DAMAGE
 	return combat
 
 
@@ -488,7 +492,7 @@ func test_big_enemy() -> void:
 	c.speed = 3
 	var hp := c.enemy_hp
 	c._advance(true, 1)
-	check(c.enemy_hp == hp - Config.COLLISION_DAMAGE, "scontrarsi con la coda fa danno")
+	check(c.enemy_hp == hp - c.player_impact, "scontrarsi con la coda fa danno")
 	check(c.speed == 4 and c.enemy_speed == 6, "il nemico grosso viene spinto avanti tutto intero")
 	# In fondo ci arriva prima: la coda tocca il bordo quando il muso è a 1.
 	c = Combat.new()
@@ -598,6 +602,42 @@ func test_collisions() -> void:
 	lane = c.player_lane
 	check(play_only(c, "vandalismo"), "Vandalismo in corsa giocabile")
 	check(c.speed == 2 and c.player_lane != lane, "Vandalismo in corsa: -1 velocità e cambio binario")
+
+
+func test_vehicle_stats() -> void:
+	for vehicle: String in Roster.VEHICLES:
+		var c := Combat.new()
+		c.start(0, "rail", "junkiddo", vehicle)
+		check(c.player_impact == Roster.impact(vehicle) and c.player_size == Roster.size(vehicle), "il mezzo porta urto e stazza: " + vehicle)
+		c.enemy_drive = []
+		c.enemy_lane = c.player_lane
+		c.speed = 3
+		c.enemy_speed = 5
+		c.enemy_block = 0
+		var mine := c.player_hp
+		var theirs := c.enemy_hp
+		c._advance(true, 1)
+		var impact := Roster.impact(vehicle)
+		check(c.enemy_hp == theirs - impact, "lo scontro fa il danno dell'urto del mezzo: " + vehicle)
+		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è 0,75 del suo urto: " + vehicle)
+	check(Roster.impact("atsniffer42b") > Roster.impact("turbodiesel69"), "l'ATSniffer42b colpisce più forte del TurboDiesel69")
+	# Il nemico colpisce col suo urto, non col tuo.
+	var c := Combat.new()
+	c.start(0, "rail", "junkiddo", "atsniffer42b")
+	c.enemy_lane = c.player_lane
+	c.speed = 6
+	c.enemy_speed = 5
+	var hp := c.player_hp
+	c._advance(false, 1)
+	check(c.player_hp == hp - c.enemy_impact, "il nemico colpisce col suo urto")
+	# Stazza: un mezzo più grosso del nemico lo sposta di lato.
+	c = new_combat("rail", "junkiddo", "atsniffer42b")
+	c.player_size = 2
+	c.speed = 4
+	c.enemy_speed = 4
+	var lane := c.enemy_lane
+	c._switch(true, lane)
+	check(c.player_lane == lane, "più grosso: prende il posto dell'altro")
 
 
 func test_turbo_and_guasto() -> void:
