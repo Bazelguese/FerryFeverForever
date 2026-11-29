@@ -78,6 +78,7 @@ var fx_layer: Control
 var end_turn_button: PlateButton
 var pile_buttons: Array[PlateButton] = []
 var relic_buttons: Array[PlateButton] = []
+var relic_toggle: PlateButton
 var pile_view: PileView
 var overlay: Control
 var overlay_title: PixelLabel
@@ -359,6 +360,7 @@ func _process(delta: float) -> void:
 			if pile_buttons[i]._hover:
 				hud.board.pile_hover = i
 		hud.top.relic_hover = -1
+		hud.top.relic_box_hover = is_instance_valid(relic_toggle) and relic_toggle._hover
 		for i in relic_buttons.size():
 			if is_instance_valid(relic_buttons[i]) and relic_buttons[i]._hover:
 				hud.top.relic_hover = i
@@ -616,8 +618,21 @@ func _rebuild_objects() -> void:
 		button.modulate.a = 0.0
 		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
+		button.visible = false
 		object_layer.add_child(button)
 		relic_buttons.append(button)
+	# La targa RELIQUIE fa da tasto: le tira fuori e le ritira.
+	hud.top.relics_open = false
+	relic_toggle = LineButton.create("", UI.SMALL)
+	var box := hud.top.relic_box_rect()
+	relic_toggle.position = box.position
+	relic_toggle.size = box.size
+	relic_toggle.modulate.a = 0.0
+	relic_toggle.pressed.connect(func() -> void:
+		hud.top.relics_open = not hud.top.relics_open
+		for relic in relic_buttons:
+			relic.visible = hud.top.relics_open)
+	object_layer.add_child(relic_toggle)
 
 
 ## I tre mucchi: mazzo, scarti, consumate. Il numero è quante carte ci sono;

@@ -73,7 +73,7 @@ var key_off := false
 var card_slots: Array = []
 var card_hover := -1
 ## Vero per la copia che disegna solo i pezzi davanti alle carte (bordo del
-## ripiano e pinze): la sua immagine va sopra la mano.
+## ripiano e spie): la sua immagine va sopra la mano.
 var front_only := false
 
 var _left: Node3D
@@ -104,10 +104,7 @@ var _lcd_seen := ""
 var _lcd_blank := 0.0
 var _slot_lamps: Array = []
 var _front: Node3D
-var _clips: Array = []
-var _clip_open: Array = []
-var _slots_seen := 0
-var _clip_kick := 0.0
+
 var _key_glow: OmniLight3D
 var _counter_blink := [0.0, 0.0, 0.0]
 var _speed_seen := 0.0
@@ -235,7 +232,7 @@ func _build() -> void:
 	k.box(self, Vector3(23.6, 0.7, 0.6), tray + Vector3(0, 0.75, -4.5), Kit.RUST, 0.8)
 	for i in 9:
 		k.cyl(self, 0.16, 0.14, tray + Vector3(-10.0 + i * 2.5, 1.14, -4.5), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
-	# Il bordo davanti e le pinze che tengono le carte: stanno in un gruppo
+	# Il bordo davanti, con le spie delle carte: sta in un gruppo
 	# a parte, che viene ridisegnato sopra la mano (vedi hud_view.gd).
 	_front = k.group(self, tray)
 	k.box(_front, Vector3(23.6, 1.1, 2.4), Vector3(0, 0.25, 4.0), Kit.RUST, 0.8)
@@ -246,13 +243,6 @@ func _build() -> void:
 			k.box(_front, Vector3(1.4, 0.2, 0.5), Vector3(0, 0.86, 3.6), Kit.CREAM, 0.0, Vector3.ZERO, 1.0),
 			k.box(self, Vector3(1.2, 0.14, 0.3), tray + Vector3(0, 1.14, -4.5), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
 		])
-		# La pinza: due ganasce che salgono sopra il fondo della carta.
-		var clip := k.group(_front, Vector3(0, 0.8, 3.1))
-		for side: float in [-1.0, 1.0]:
-			k.box(clip, Vector3(0.7, 0.5, 0.7), Vector3(side * 1.7, 0.25, -0.2), Kit.STEEL, 0.5)
-			k.box(clip, Vector3(0.9, 0.6, 0.35), Vector3(side * 1.7, 0.3, -0.6), Kit.GOLD, 0.4)
-		_clips.append(clip)
-		_clip_open.append(0.0)
 	# Le guide in cui si infilano le carte.
 	for i in 10:
 		k.box(self, Vector3(0.14, 0.1, 6.4), tray + Vector3(-10.35 + i * 2.3, 0.6, 0.4), Kit.IRON, 0.5)
@@ -269,7 +259,7 @@ func _build() -> void:
 	_build_left()
 	_build_right()
 	_alarm = k.light(_left, GAUGE + Vector3(0, FACE_Y + 2.4, 0.6), Kit.CORAL, 0.0, 9.0)
-	# La copia che fa da strato davanti tiene solo bordo e pinze.
+	# La copia che fa da strato davanti tiene solo il bordo.
 	if front_only:
 		for child in get_children():
 			if child is Node3D and child != _front and child != camera and not child is Light3D:
@@ -377,8 +367,9 @@ func _animate(delta: float) -> void:
 	_kick = maxf(0.0, _kick - delta * 4.0)
 	_jolt = maxf(0.0, _jolt - delta * 2.5)
 	# Il motore: tutto vibra un poco, di più andando forte o fuori limite.
-	var rumble := 0.35 + (clampf(speed, 0.0, TICKS) * 0.11 if running else 0.0) + (0.8 if overspeed > 0 else 0.0)
-	_shake_camera(rumble + _jolt * 4.0)
+	# Fermo di norma, perché deve restare leggibile: trema solo fuori limite
+	# e quando si viene colpiti.
+	_shake_camera((0.9 if overspeed > 0 else 0.0) + _jolt * 2.5)
 	# Tachimetro.
 	var needle := boot_sweep if boot else (clampf(speed, 0.0, TICKS) if running else 0.0)
 	var shown := int(roundf(needle))
@@ -459,29 +450,19 @@ func _animate(delta: float) -> void:
 	_key.position.y = lerpf(_key.position.y, 0.35 + want, minf(1.0, delta * 30.0))
 	_key_label.modulate = Color("6a6478") if key_off else Color("14111c")
 	_key_glow.light_energy = 0.0 if key_off else (1.2 + 0.9 * sin(time * 2.4) + (1.5 if key_hover else 0.0))
-	# Spie e pinze delle carte. Una pinza si apre quando la sua carta viene
-	# alzata, e tutte scattano quando la mano cambia.
-	if card_slots.size() != _slots_seen:
-		_slots_seen = card_slots.size()
-		_clip_kick = 1.0
-	_clip_kick = maxf(0.0, _clip_kick - delta * 5.0)
+	# Spie delle carte: una sotto ognuna, più grande per quella alzata.
 	for i in _slot_lamps.size():
 		var lamp: Array = _slot_lamps[i]
 		var here := i < card_slots.size() and not boot
 		var hot := here and i == card_hover
 		if here:
 			var x := (float(card_slots[i]) - SIZE.x / 2.0) / PX
-			lamp[0].position.x = x
-			lamp[1].position.x = x
-			lamp[2].position.x = x
-			_clips[i].position.x = x
+			for v in 3:
+				lamp[v].position.x = x
 		var wave := fmod(time * 1.6 - i * 0.18, 2.4) < 1.9
 		lamp[0].visible = here and not hot and wave
 		lamp[1].visible = hot
 		lamp[2].visible = here and (hot or wave)
-		_clip_open[i] = lerpf(_clip_open[i], 1.0 if hot else 0.0, minf(1.0, delta * 14.0))
-		_clips[i].visible = here
-		_clips[i].scale = Vector3(1.0 + _clip_open[i] * 0.25, 1.0, 1.0 - _clip_open[i] * 0.5 + sin(_clip_kick * PI) * 0.6)
 
 
 ## Rettangolo sullo schermo del cruscotto (in pixel della sua immagine) di

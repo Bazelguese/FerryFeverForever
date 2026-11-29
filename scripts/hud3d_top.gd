@@ -39,6 +39,9 @@ var player_token := [0, 0, 1]
 var foe_tokens: Array = []
 var scroll := 0.0
 var relic_hover := -1
+## Le reliquie stanno ritirate: escono premendo la targa RELIQUIE.
+var relics_open := false
+var relic_box_hover := false
 
 var _turn_box: Node3D
 var _turn_lcd: Label3D
@@ -54,6 +57,8 @@ var _player_piece: MeshInstance3D
 var _foe_pieces: Array = []
 var _relic_box: Node3D
 var _relics: Array = []
+var _relic_frames: Array = []
+var _open := 0.0
 var _turn_seen := -1
 var _flip := 0.0
 var _piece_at: Array = []
@@ -84,7 +89,13 @@ func _build() -> void:
 	_relic_box = k.group(self, Vector3(20.3, 0.0, BEAM_Z), Vector3(0, 0, END_LEAN))
 	k.box(_relic_box, Vector3(6.8, 1.2, BEAM_DEPTH), Vector3.ZERO, Kit.STEEL_DARK, 0.8)
 	k.box(_relic_box, Vector3(6.3, 0.12, BEAM_DEPTH - 0.5), Vector3(0, 0.62, 0), Kit.IRON, 0.6)
-	_tag(_relic_box, Vector3(0, 0.68, -0.2), 5.0, "RELIQUIE")
+	# La targa è un tasto: cornice spenta, accesa col puntatore sopra o
+	# quando le reliquie sono fuori.
+	_relic_frames = [
+		k.box(_relic_box, Vector3(5.5, 0.1, 1.8), Vector3(0, 0.66, 0.0), Kit.GOLD, 0.5),
+		k.box(_relic_box, Vector3(5.5, 0.1, 1.8), Vector3(0, 0.66, 0.0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
+	]
+	_tag(_relic_box, Vector3(0, 0.68, 0.0), 5.0, "RELIQUIE")
 	for corner: float in [-1.0, 1.0]:
 		k.cyl(_relic_box, 0.2, 0.16, Vector3(corner * 2.9, 0.72, -1.0), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
 
@@ -210,7 +221,7 @@ func set_relics(icons: Array) -> void:
 		sprite.rotation = Vector3(-PI / 2.0, 0, 0)
 		sprite.position = plate + Vector3(0, 0.17, 0)
 		swing.add_child(sprite)
-		_relics.append({"swing": swing, "lit": lit, "plate": plate})
+		_relics.append({"swing": swing, "lit": lit, "plate": plate, "home": swing.position})
 
 
 ## Rettangolo sullo schermo (in pixel dell'immagine) della targhetta di una
@@ -219,7 +230,9 @@ func relic_rect(index: int) -> Rect2:
 	var relic: Dictionary = _relics[index]
 	var swing: Node3D = relic["swing"]
 	var turned := swing.rotation
+	var placed := swing.position
 	swing.rotation = Vector3.ZERO
+	swing.position = relic["home"]
 	var rect := Rect2()
 	var first := true
 	for sx: float in [-1.1, 1.1]:
@@ -231,14 +244,31 @@ func relic_rect(index: int) -> Rect2:
 			else:
 				rect = rect.expand(p)
 	swing.rotation = turned
+	swing.position = placed
+	return Rect2(rect.position.floor(), rect.size.ceil())
+
+
+## Rettangolo sullo schermo della targa RELIQUIE, che fa da tasto.
+func relic_box_rect() -> Rect2:
+	var rect := Rect2()
+	var first := true
+	for sx: float in [-2.75, 2.75]:
+		for sz: float in [-0.9, 0.9]:
+			var p := camera.unproject_position(_relic_box.to_global(Vector3(sx, 0.7, sz)))
+			if first:
+				rect = Rect2(p, Vector2.ZERO)
+				first = false
+			else:
+				rect = rect.expand(p)
 	return Rect2(rect.position.floor(), rect.size.ceil())
 
 
 func _animate(delta: float) -> void:
 	var boot := time < BOOT
 	_jolt = maxf(0.0, _jolt - delta * 2.5)
-	var rumble := 0.35 + (clampf(speed, 0.0, TICKS) * 0.11 if running else 0.0) + (0.8 if overspeed > 0 else 0.0)
-	_shake_camera(rumble + _jolt * 4.0)
+	# Fermo di norma, perché deve restare leggibile: trema solo fuori limite
+	# e quando si viene colpiti.
+	_shake_camera((0.9 if overspeed > 0 else 0.0) + _jolt * 2.5)
 	if turn != _turn_seen:
 		if _turn_seen >= 0:
 			_flip = 1.0
@@ -257,12 +287,18 @@ func _animate(delta: float) -> void:
 	if running:
 		_animate_route(delta, boot)
 		_animate_lanes(delta)
-	# Reliquie: dondolano, di più con gli scossoni.
+	# Reliquie: escono da sotto la trave quando si preme la targa, e allora
+	# dondolano piano.
+	_open = move_toward(_open, 1.0 if relics_open else 0.0, delta * 5.0)
+	var out := _open * _open * (3.0 - 2.0 * _open)
+	_relic_frames[0].visible = not (relics_open or relic_box_hover)
+	_relic_frames[1].visible = relics_open or relic_box_hover
 	for i in _relics.size():
 		var relic: Dictionary = _relics[i]
 		var swing: Node3D = relic["swing"]
-		swing.rotation.y = sin(time * 1.7 + i * 2.1) * (0.06 + (clampf(speed, 0.0, TICKS) * 0.008 if running else 0.0)) \
-				+ sin(time * 19.0 + i) * _jolt * 0.35
+		swing.visible = _open > 0.02
+		swing.position = relic["home"] - Vector3(0, 0.6, 2.8) * (1.0 - out)
+		swing.rotation.y = sin(time * 1.7 + i * 2.1) * 0.04 + sin(time * 19.0 + i) * _jolt * 0.3
 		relic["lit"].visible = relic_hover == i
 
 

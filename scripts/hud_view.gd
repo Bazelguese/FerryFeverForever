@@ -664,7 +664,7 @@ func build_objects() -> void:
 	_top_view.show_behind_parent = true
 	_top_view.material = cut
 	add_child(_top_view)
-	# I pezzi davanti alle carte (bordo del ripiano, pinze) sono resi una
+	# I pezzi davanti alle carte (il bordo del ripiano) sono resi una
 	# seconda volta da soli: quell'immagine la mette in scena main.gd, sopra
 	# la mano, così le carte stanno infilate nel cruscotto.
 	var front_viewport := SubViewport.new()
