@@ -293,7 +293,11 @@ Ancora da decidere:
 Sono i primi nodi della mappa che non sono scontri. Non usano il secondo mazzo: si entra, si sceglie, si riparte. I quattro tipi sono di Davide.
 
 - Sulla mappa sono **quattro nodi distinti**, ognuno con la sua icona: si vedono prima di sceglierli, quindi si pianifica il percorso.
-- Ogni luogo ha **una scena sua**, con il personaggio e il mezzo dentro.
+- Ogni luogo ha **una scena sua**, con il personaggio e il mezzo dentro. Le scene devono essere piene di oggetti e avere ognuna una forma diversa (richiesta di Davide), mescolando tre stili in modo coerente: rottami arrangiati, rovine della vecchia compagnia, bancarelle abusive.
+  - **Infermeria**: una tenda da campo abusiva, con teli a strisce, lanternine e una croce al neon.
+  - **Banco da lavoro**: una fucina di rottami, con fornace, tubi, ingranaggi e parete degli attrezzi.
+  - **Deposito**: il caveau della vecchia compagnia, con la porta blindata tonda, il colonnato e i cristalli.
+  - **Rimessa**: un'officina in lamiera, con saracinesca, paranco col motore appeso e frecce al neon.
 - In ogni luogo si fa **una cosa sola**, oppure si riparte senza fare niente.
 
 | Luogo | Cosa si fa | Segnaposto |
