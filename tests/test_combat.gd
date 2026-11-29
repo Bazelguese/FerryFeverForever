@@ -8,6 +8,9 @@ const CardDB := preload("res://scripts/card_db.gd")
 const Roster := preload("res://scripts/roster.gd")
 const Run := preload("res://scripts/run.gd")
 const MapData := preload("res://scripts/map_data.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
+const SetProps := preload("res://scripts/set_props.gd")
+const WorkshopData := preload("res://scripts/workshop_data.gd")
 
 var failures := 0
 var checks := 0
@@ -38,6 +41,7 @@ func _init() -> void:
 	test_vehicle_stats()
 	test_upgraded_cards()
 	test_run()
+	test_site_sets()
 	test_turbo_and_guasto()
 	test_junking()
 	test_zero_speed()
@@ -720,6 +724,32 @@ func test_run() -> void:
 			seen[node["type"]] = true
 	for type: String in ["rest", "forge", "relic", "garage"]:
 		check(seen.has(type), "la mappa contiene il luogo: " + type)
+
+
+func test_site_sets() -> void:
+	for site: String in SiteSets.SITES:
+		check(MapData.TYPES.has(site), "il luogo è un tipo di nodo della mappa: " + site)
+		check(WorkshopData.USES.has(site) and WorkshopData.USES[site] == [site], "l'officina sa quale nodo usa il luogo: " + site)
+		var data := SiteSets.default_set(site)
+		check(data["base"] == site and (data["uso"] as Array).has(site), "la scena di partenza è del suo luogo: " + site)
+		check((data["shots"] as Array).size() == 1 and data.has("actors") and data.has("light"), "ha inquadratura, attori e luce: " + site)
+		var props: Array = data["props"]
+		var chunks := SiteSets.chunk_types(site)
+		check(props.size() == chunks.size() + 1, "tutti i pezzi del luogo più il binario del mezzo: " + site)
+		for i in chunks.size():
+			var type := str(chunks[i])
+			check(SiteSets.is_chunk(type) and SiteSets.parse(type) == [site, i], "il pezzo si riconosce dal nome: " + type)
+			check(props[i]["type"] == type, "i pezzi sono oggetti di scena: " + type)
+			check(WorkshopData.vec(props[i]["pos"], Vector3.INF) == SiteSets.pivot(site, i), "ogni pezzo parte dal suo perno: " + type)
+			check(SetProps.type_name(type) != type, "ogni pezzo ha un nome da mostrare: " + type)
+		check(props[-1]["type"] == "binario", "il mezzo è parcheggiato su un binario: " + site)
+		# Nell'officina si possono aggiungere i pezzi del luogo e gli oggetti di tutti.
+		var order := SetProps.order_for(site)
+		check(order.size() == chunks.size() + SetProps.ORDER.size() and order[0] == chunks[0], "elenco degli oggetti da aggiungere: " + site)
+	check(SetProps.order_for("rail") == SetProps.ORDER, "negli scontri l'elenco è quello di sempre")
+	check(SiteSets.parse("luogo_rest_99").is_empty() and SiteSets.parse("luogo_niente_0").is_empty(), "un pezzo che non esiste non rompe niente")
+	check(SetProps.new_spec("luogo_forge_3", Vector3(1, 0, 2))["pos"][1] == 3.5, "un pezzo nuovo nasce alla sua altezza")
+	check(not SiteSets.is_site("rail") and not SiteSets.is_site("foot"), "gli scontri non sono luoghi")
 
 
 func test_turbo_and_guasto() -> void:

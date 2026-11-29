@@ -1,7 +1,10 @@
 extends Control
 ## Un luogo della mappa: infermeria (cura), banco da lavoro (potenziare una
-## carta), deposito (reliquia), rimessa (potenziare il mezzo). A sinistra la
+## carta), deposito (reliquia), rimessa (potenziare il mezzo). Dietro c'è la
 ## scena 3D con personaggio e mezzo, a destra le scelte. Griglia a 480x270.
+##
+## La scena è una scenografia dell'officina (site_sets.gd): quella assegnata
+## al nodo, oppure quella di partenza del luogo.
 
 const Run := preload("res://scripts/run.gd")
 const Roster := preload("res://scripts/roster.gd")
@@ -10,7 +13,9 @@ const CardView := preload("res://scripts/card_view.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const PlateButton := preload("res://scripts/plate_button.gd")
 const LineButton := preload("res://scripts/line_button.gd")
-const Site3D := preload("res://scripts/site3d.gd")
+const Stage3D := preload("res://scripts/stage3d.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
+const WorkshopData := preload("res://scripts/workshop_data.gd")
 const MapData := preload("res://scripts/map_data.gd")
 const POST := preload("res://shaders/pixel_post.gdshader")
 const Palette := preload("res://scripts/palette.gd")
@@ -20,8 +25,8 @@ const Sound := preload("res://scripts/sound.gd")
 ## Si lascia il luogo e si torna alla mappa.
 signal finished
 
-const WINDOW := Rect2(6, 26, 300, 214)
-const PANEL := Rect2(310, 26, 164, 214)
+const BAR_H := 24.0
+const PANEL := Rect2(316, 24, 164, 246)
 const PICKER := Rect2(4, 36, 472, 198)
 
 ## Cosa si legge entrando in ciascun luogo.
@@ -34,6 +39,8 @@ const INTRO := {
 
 var run: Run
 var site := "rest"
+## La scenografia dell'officina da usare; "" per quella di partenza del luogo.
+var scene_set := ""
 ## Vero dopo aver fatto la scelta: resta solo da ripartire.
 var done := false
 var result := ""
@@ -41,7 +48,9 @@ var picking := false
 var face := "rail"
 
 var _viewport: SubViewport
-var _scene: Site3D
+var stage: Stage3D
+var _screen: Sprite2D
+var _flash: ColorRect
 var _dynamic: Control
 var _picker_layer: Control
 var _info: InfoBox
@@ -52,29 +61,41 @@ var _notes: Array = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var inner := WINDOW.grow(-1.0)
 	_viewport = SubViewport.new()
-	_viewport.size = Vector2i(inner.size)
+	_viewport.size = Stage3D.RENDER_SIZE
 	_viewport.own_world_3d = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
-	_scene = Site3D.new()
-	_scene.site = site
-	_scene.character = run.character
-	_scene.vehicle = run.vehicle
-	_scene.pixel_height = inner.size.y
-	_viewport.add_child(_scene)
-	var screen := TextureRect.new()
-	screen.texture = _viewport.get_texture()
-	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	screen.position = inner.position
-	screen.size = inner.size
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage = Stage3D.new()
+	stage.process_priority = -10
+	_viewport.add_child(stage)
+	_screen = Sprite2D.new()
+	_screen.texture = _viewport.get_texture()
+	_screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_screen.centered = false
+	_screen.position = -Stage3D.MARGIN
 	var post := ShaderMaterial.new()
 	post.shader = POST
 	Palette.apply(post)
-	screen.material = post
-	add_child(screen)
+	_screen.material = post
+	_screen.show_behind_parent = true
+	add_child(_screen)
+	var data: Dictionary = WorkshopData.load_set(scene_set) if scene_set != "" else {}
+	if str(data.get("base", "")) != site:
+		data = SiteSets.default_set(site)
+	stage.set_team(run.character, run.vehicle)
+	stage.set_scenario(site)
+	stage.apply_set(data)
+	# Con una sola inquadratura la scena sta ferma; con più d'una fa il suo giro.
+	stage.still = (data.get("shots", []) as Array).size() < 2
+	stage.view_shift = Vector2(-PANEL.size.x / 2.0, BAR_H / 2.0)
+	stage.restart_tour()
+	# Il lampo quando si sceglie qualcosa.
+	_flash = ColorRect.new()
+	_flash.color = Color(UI.BONE, 0.0)
+	_flash.size = Vector2(PANEL.position.x, UI.SCREEN.y)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flash)
 	_dynamic = _layer()
 	_picker_layer = _layer()
 	_picker_layer.draw.connect(_draw_picker)
@@ -84,6 +105,11 @@ func _ready() -> void:
 	_info.z_index = 20
 	add_child(_info)
 	rebuild()
+
+
+func _process(_delta: float) -> void:
+	_screen.position = -Stage3D.MARGIN + stage.pixel_offset
+	(_screen.material as ShaderMaterial).set_shader_parameter("cell", stage.snap_cell)
 
 
 func _layer() -> Control:
@@ -123,7 +149,7 @@ func rebuild() -> void:
 					var now := run.vehicle_stat(kind)
 					_note("%s: %d > %d" % [upgrade["label"], now, now + int(upgrade["amount"])], y)
 					y += 42.0
-	var leave := _button("RIPARTI", Rect2(400, 244, 74, 22), _dynamic)
+	var leave := _button("RIPARTI", Rect2(PANEL.end.x - 80.0, PANEL.end.y - 28.0, 74, 22), _dynamic)
 	leave.sound = "confirm"
 	leave.pressed.connect(func() -> void: finished.emit())
 	if picking:
@@ -157,7 +183,8 @@ func _finish(text: String) -> void:
 	done = true
 	result = text
 	picking = false
-	_scene.cheer()
+	_flash.color.a = 0.5
+	create_tween().tween_property(_flash, "color:a", 0.0, 0.5)
 	Sound.play("notice")
 	rebuild()
 
@@ -240,15 +267,16 @@ func _build_picker() -> void:
 
 func _draw() -> void:
 	var small := UI.small()
-	draw_rect(Rect2(Vector2.ZERO, UI.SCREEN), UI.BLACK)
+	# La scena sta dietro: sopra, la fascia in alto e il pannello delle scelte.
+	draw_rect(Rect2(0, 0, UI.SCREEN.x, BAR_H), UI.BLACK)
 	draw_rect(Rect2(0, 23, UI.SCREEN.x, 1), UI.FAINT)
 	var type: Dictionary = MapData.TYPES[site]
 	UI.pixel_icon(self, type["icon"], Vector2(8, 7), 1.0, {"x": type["color"], "o": Color(type["color"]).lightened(0.3)})
 	UI.mono_text(self, 22, 15, str(type["name"]), UI.BONE, UI.MONO, false)
 	var hp := "VITA %d/%d" % [run.hp, run.max_hp()]
 	UI.mono_text(self, UI.SCREEN.x - 8.0 - UI.mono_width(hp), 15, hp, UI.BONE, UI.MONO, false)
-	draw_rect(WINDOW, UI.DIM)
-	UI.frame_box(self, PANEL, UI.FAINT, UI.BLACK)
+	draw_rect(PANEL, UI.BLACK)
+	draw_rect(Rect2(PANEL.position.x, PANEL.position.y, 1, PANEL.size.y), UI.FAINT)
 	var x := PANEL.position.x + 6.0
 	var w := PANEL.size.x - 12.0
 	var y := _paragraph(str(INTRO[site]), x, PANEL.position.y + 5.0, w, UI.BONE)
@@ -259,8 +287,11 @@ func _draw() -> void:
 		_paragraph(str(entry[0]), x, float(entry[1]), w, entry[2])
 	# In basso: quello che la squadra ha con sé.
 	var carried := run.summary()
-	UI.text(self, small, Rect2(8, 250, 380, 9), carried if carried != "" else "NIENTE DI RACCOLTO, PER ORA.", UI.SMALL, UI.DIM,
-		HORIZONTAL_ALIGNMENT_LEFT)
+	if carried == "":
+		carried = "NIENTE DI RACCOLTO, PER ORA."
+	var tag := Rect2(4, 257, UI.width(small, carried, UI.SMALL) + 8.0, 10)
+	draw_rect(tag, Color(UI.BLACK, 0.8))
+	UI.text(self, small, tag, carried, UI.SMALL, UI.DIM)
 
 
 func _draw_picker() -> void:

@@ -309,6 +309,8 @@ Sono i primi nodi della mappa che non sono scontri. Non usano il secondo mazzo: 
 
 Nomi dei luoghi, nomi delle tre modifiche e tutti i numeri sono **proposte di Claude da confermare**. Una carta potenziata si riconosce dal "+" dopo il nome e non si può potenziare due volte. Se ne hai più copie, il banco ne migliora una sola.
 
+**Si modificano in Officina** (richiesta di Davide). Ogni luogo è una scenografia come quelle degli scontri: si crea da SCENOGRAFIE con i pulsanti +INFERM, +BANCO, +DEPOSI, +RIMESS e nasce già arredata. La scena è fatta di pezzi (la tenda, la brandina, la fornace, la porta blindata...) che si spostano, girano, scalano, copiano e tolgono come gli altri oggetti; si possono aggiungere oggetti e luci, spostare personaggio e mezzo, cambiare inquadratura e cielo. "Prova luogo" apre il luogo vero. Finché non se ne salva una, il gioco usa la scena di partenza.
+
 Ancora da decidere: le reliquie vere; quanto spesso compare ogni luogo; se la Rimessa può toccare anche la Stazza; se i luoghi costano qualcosa.
 
 ---
