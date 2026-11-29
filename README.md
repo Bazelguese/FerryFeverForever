@@ -24,6 +24,18 @@ entrambe le sue facce.
 
 ![I quattro luoghi: infermeria, banco da lavoro, deposito, rimessa](anteprima/luoghi.png)
 
+**Nemici singoli e in gruppo**, in corsa e a piedi (`DESIGN.md` §6.3). Le
+carte che colpiscono un nemico solo si mirano: trascinandole sul nemico, o con
+un clic sulla carta e uno sul nemico.
+
+![Tre carrelli predoni, con una carta in attesa del bersaglio](anteprima/nemici-predoni.png)
+
+![Larve dell'avidità: il bersaglio sotto il puntatore si accende](anteprima/nemici-larve-bersaglio.png)
+
+![Carro esattore e custode di ottone](anteprima/nemici-singoli.png)
+
+![I quattro modelli nuovi nell'officina](anteprima/nemici-modelli.png)
+
 Poi si passa alla **mappa**: lo spaccato del pianeta, con la rete di binari
 che scende strato dopo strato. Si clicca un nodo raggiungibile, il carrello ci
 arriva e parte lo scontro; alla fine si torna sulla mappa con la vita rimasta.
@@ -43,8 +55,9 @@ guardando la scena vera del gioco.
 
 ![Banco delle scenografie](anteprima/officina-scenografie.png)
 
-**Banco dei modelli** — Junkiddo, Junking, ATSniffer42b, TurboDiesel69,
-trivella e mostro:
+**Banco dei modelli** — Junkiddo, Junking, ATSniffer42b, TurboDiesel69 e
+i nemici (trivella, carro esattore, carrello predone, mostro, custode di
+ottone, larva):
 
 - *Insieme*: scala, posizione e rotazione di tutto il modello; per i mezzi,
   dove sta seduto il personaggio.
@@ -122,18 +135,21 @@ Limiti da sapere:
   scontro: se quella cambia, la cornice va aggiornata in `scripts/workshop.gd`.
 - Un nodo senza scenografia assegnata usa la scena di partenza, con la
   telecamera ferma.
-- Una scenografia non cambia nemico, intenzioni, tratti o numeri: quelli
-  restano in `scripts/config.gd`.
+- Una scenografia non cambia nemici, intenzioni, tratti o numeri: quelli
+  restano in `scripts/config.gd`. In una scenografia l'attore "nemico" è il
+  punto attorno a cui si dispone un gruppo a piedi.
 - In un gioco esportato i file `.json` vanno aggiunti a mano tra le risorse
   da esportare (filtro `dati/*`), e lì l'officina salva nella cartella utente
   invece che nel progetto.
 
 Due tipi di scontro:
 
-- **Sui binari**: carrello contro trivella, in corsa, con la velocità e i limiti
-  del tratto.
-- **A piedi**: il lavoratore contro un mostro in una sala in rovina. Niente
-  velocità: mazzo e schermo cambiano di conseguenza.
+- **Sui binari**: carrello contro un mezzo nemico (trivella, carro esattore) o
+  un gruppo di tre carrelli predoni, in corsa, con la velocità e i limiti del
+  tratto.
+- **A piedi**: il lavoratore contro un mostro, il custode di ottone o tre larve,
+  in una sala in rovina. Niente velocità: mazzo e schermo cambiano di
+  conseguenza.
 
 Stile: tutto il gioco è disegnato su una griglia di 480x270 pixel, ingrandita
 quattro volte fino a 1920x1080. Scena 3D, scritte, carte e mappa stanno sulla
@@ -205,7 +221,7 @@ Video con l'audio: `anteprima/suoni.mp4`
 
 | File | Contenuto |
 |---|---|
-| `scripts/config.gd` | Tutti i numeri (energia, velocità, tratti, nemico, oggetti). **Segnaposto, non decisioni.** |
+| `scripts/config.gd` | Tutti i numeri (energia, velocità, tratti, oggetti), i tipi di nemico e gli scontri. **Segnaposto, non decisioni.** |
 | `scripts/roster.gd` | Corporazioni, personaggi, mezzi, oggetti di partenza e mazzi |
 | `scripts/card_db.gd` | Le 16 carte a due facce (in corsa / a piedi) |
 | `scripts/combat.gd` | Regole dello scontro, senza grafica |
@@ -228,6 +244,7 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/model_tweaks.gd` | Applica i ritocchi dell'officina a un modello già costruito |
 | `scripts/set_props.gd` | Catalogo degli oggetti di scena di una scenografia |
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
+| `scripts/models_enemies.gd` | Modelli e animazioni dei nemici nuovi: carro esattore, carrello predone, custode di ottone, larva |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
 | `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio |
 | `modelli/` | Lo scheletro umano con le sue 76 animazioni (KayKit, licenza CC0, inclusa) e lo strumento che lo ricava |
@@ -279,6 +296,13 @@ Prove da riga di comando:
   modifiche al mezzo restano per tutta la discesa.
 - Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
   il limite del tratto.
+- Nemici singoli e in gruppo (`DESIGN.md` §6.3): ognuno con vita, stati e
+  intenzione suoi; agiscono uno dopo l'altro; si vince quando sono a terra
+  tutti. In corsa si scontrano anche tra loro, e chi accelera dal bordo fa
+  arretrare tutti gli altri.
+- Bersaglio: le carte che colpiscono un nemico solo si trascinano sul nemico,
+  oppure si sceglie la carta col clic e poi il nemico. Fragile e Fiacco valgono
+  per tutti.
 
 ## Cosa è segnaposto
 
@@ -296,7 +320,9 @@ provvisorio e serve solo a far girare il prototipo:
 - l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
   fine scontro;
 - la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
-- "a tutti i nemici": per ora il nemico è uno solo;
+- i quattro nemici nuovi (carro esattore, carrelli predoni, custode di
+  ottone, larve dell'avidità): nomi, vita, intenzioni, modelli e quale scontro
+  esce su quale nodo;
 - creature e pezzi sono targhe a schermo, non hanno ancora un modello;
 - tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai

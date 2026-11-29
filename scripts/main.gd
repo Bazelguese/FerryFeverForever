@@ -62,6 +62,8 @@ var bonus_max_hp := 0
 var bonus_impact := 0
 ## Nome della scenografia dell'officina da usare ("" = scena di partenza).
 var scene_set := ""
+## Lo scontro (Config.ENCOUNTERS): "" = quello di partenza del tipo.
+var encounter := ""
 signal combat_finished(victory: bool, player_hp: int)
 
 var stage: Stage3D
@@ -80,6 +82,17 @@ var overlay: Control
 var overlay_title: PixelLabel
 var card_views: Array[CardView] = []
 var _art_views: Array[SubViewport] = []
+## Carta scelta col clic, in attesa che si scelga il nemico (-1: nessuna).
+var _picking := -1
+## Il nemico su cui va la carta che si sta giocando (per l'animazione).
+var _played_target := -1
+## Turno dei nemici: ognuno agisce un po' dopo l'altro. Tutto quello che
+## succede durante l'azione di un nemico aspetta il suo turno (_beat secondi).
+var _enemy_phase := false
+var _acted := 0
+var _beat := 0.0
+## Quanto aspetta un nemico dopo l'altro.
+const ENEMY_BEAT := 0.6
 
 
 func _ready() -> void:
@@ -145,7 +158,7 @@ func _build() -> void:
 	end_turn_button.position = HudView.BOARD.position + Vector2(3, 19)
 	end_turn_button.size = Vector2(82, 19)
 	end_turn_button.sound = "end_turn"
-	end_turn_button.pressed.connect(func() -> void: combat.end_turn())
+	end_turn_button.pressed.connect(_end_turn)
 	add_child(end_turn_button)
 	_build_piles()
 
@@ -289,12 +302,22 @@ func _new_combat() -> void:
 	combat.card_played.connect(_on_card_played)
 	combat.enemy_hit.connect(_on_enemy_hit)
 	combat.enemy_acted.connect(_on_enemy_acted)
+	combat.enemy_died.connect(_on_enemy_died)
 	combat.player_hit.connect(_on_player_hit)
 	combat.ended.connect(_on_ended)
 	combat.noted.connect(_on_noted)
-	hud.combat = combat
+	_picking = -1
+	_enemy_phase = false
+	_acted = 0
+	_beat = 0.0
 	stage.set_team(character, vehicle)
 	stage.set_scenario(scenario)
+	# I modelli dei nemici di questo scontro, uno per nemico.
+	var models: Array = []
+	var plan: Dictionary = Config.ENCOUNTERS[scenario].get(encounter, Config.ENCOUNTERS[scenario][Config.DEFAULT_ENCOUNTER[scenario]])
+	for spec: Dictionary in plan["enemies"]:
+		models.append(Config.ENEMY_TYPES[spec["type"]]["model"])
+	stage.set_enemies(models)
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
 	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
@@ -305,13 +328,10 @@ func _new_combat() -> void:
 	combat.run_deck = run_deck
 	combat.bonus_max_hp = bonus_max_hp
 	combat.bonus_impact = bonus_impact
-	combat.start(bonus_speed, scenario, character, vehicle, start_hp)
+	hud.combat = combat
+	combat.start(bonus_speed, scenario, character, vehicle, start_hp, encounter)
 	# Inizio scontro: il nome di chi hai davanti.
-	hud.announce("CONTRO " + combat.enemy_name.to_upper(), UI.RED, 1.6)
-	hud.player_hp_visual = combat.player_hp
-	hud.enemy_hp_visual = combat.enemy_hp
-	hud._player_ghost = combat.player_hp
-	hud._enemy_ghost = combat.enemy_hp
+	hud.announce("CONTRO " + combat.encounter_name.to_upper(), UI.RED, 1.6)
 
 
 func _process(delta: float) -> void:
@@ -335,7 +355,8 @@ func _process(delta: float) -> void:
 	screen.position = -Stage3D.MARGIN + SCENE_SHIFT + stage.pixel_offset
 	(screen.material as ShaderMaterial).set_shader_parameter("cell", stage.snap_cell)
 	hud.cart_anchor = cart_anchor()
-	hud.enemy_anchor = enemy_anchor()
+	_update_enemy_anchors()
+	_update_targeting()
 
 
 ## Punti sullo schermo sopra il giocatore e sopra il nemico.
@@ -350,11 +371,120 @@ func cart_anchor() -> Vector2:
 	return point
 
 
-func enemy_anchor() -> Vector2:
-	var point := stage.screen_position(stage.enemy_anchor()).round() + SCENE_SHIFT
-	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
-	return Vector2(clampf(point.x, 52.0, 428.0), maxf(point.y, 64.0))
+## Punto sopra un nemico, dove stanno le sue scritte.
+func enemy_anchor(index: int) -> Vector2:
+	if index >= 0 and index < hud.enemy_anchors.size():
+		return hud.enemy_anchors[index]
+	return Vector2(340, 90)
+
+
+## Il primo nemico ancora in piedi: dove vanno gli effetti senza bersaglio.
+func _first_enemy() -> int:
+	var alive := combat.alive_enemies()
+	return alive[0] if not alive.is_empty() else 0
+
+
+## Dove stanno le scritte di ogni nemico, e il riquadro dove lo si sceglie.
+## Le scritte di due nemici vicini non si coprono: quella più in basso
+## scende sotto l'altra.
+func _update_enemy_anchors() -> void:
+	var n := combat.enemies.size()
+	var points: Array[Vector2] = []
+	var rects: Array[Rect2] = []
+	var group := n > 1
+	for i in n:
+		var top := stage.screen_position(stage.enemy_anchor(i)).round() + SCENE_SHIFT
+		# Sopra questo punto c'è l'intenzione, che non deve finire sul pannello del percorso.
+		points.append(Vector2(clampf(top.x, 52.0, 428.0), maxf(top.y, 64.0)))
+		# Il riquadro dove lo si sceglie: l'ingombro del modello a schermo, dai
+		# piedi alla testa, più la barra della vita.
+		var ground := stage.enemy_ground(i)
+		var half := stage.enemy_length(i) / 2.0
+		var box := Rect2(top, Vector2.ZERO)
+		for corner: Vector3 in [Vector3(-half, 0, -0.7), Vector3(half, 0, -0.7), Vector3(-half, 0, 0.7), Vector3(half, 0, 0.7)]:
+			box = box.expand(stage.screen_position(ground + corner).round() + SCENE_SHIFT)
+		rects.append(box.grow(3.0))
+	# Dall'alto in basso: chi si sovrappone a una scritta già messa (o alla tua
+	# vita) scende sotto di lei. Il blocco di un nemico va dalla mossa da
+	# pilota, sopra, alla prima riga di stati, sotto.
+	var bar := HudView.GROUP_BAR_W if group else HudView.BAR_W
+	var mine := cart_anchor()
+	# La tua barra della vita, col numero accanto.
+	var taken: Array[Rect2] = [Rect2(mine.x - HudView.BAR_W / 2.0 - 1.0, mine.y - 1.0, HudView.BAR_W + 32.0, 5.0)]
+	var order: Array = range(n)
+	order.sort_custom(func(a: int, b: int) -> bool: return points[a].y < points[b].y)
+	for i: int in order:
+		if not combat.is_alive(i):
+			continue
+		var block := Rect2(points[i].x - bar / 2.0 - 4.0, points[i].y - 34.0, bar + 40.0, 48.0)
+		for other in taken:
+			if block.intersects(other):
+				block.position.y = other.end.y + 1.0
+		points[i].y = block.position.y + 34.0
+		taken.append(block)
+	for i in n:
+		# Anche la barra della vita, ovunque sia finita, sceglie quel nemico.
+		rects[i] = rects[i].merge(Rect2(points[i] - Vector2(24, 12), Vector2(48, 18)))
+	hud.enemy_anchors = points
+	hud.enemy_rects = rects
+
+
+## Il nemico sotto il puntatore, fra quelli che quella carta può colpire.
+func _enemy_at(where: Vector2, hand_index: int) -> int:
+	var best := -1
+	var best_distance := INF
+	for i in combat.alive_enemies():
+		if hand_index >= 0 and not combat.can_target(hand_index, i):
+			continue
+		if i >= hud.enemy_rects.size() or not hud.enemy_rects[i].has_point(where):
+			continue
+		var distance := hud.enemy_rects[i].get_center().distance_to(where)
+		if distance < best_distance:
+			best = i
+			best_distance = distance
+	return best
+
+
+## Mentre si sceglie un bersaglio (carta scelta col clic, o trascinata) i
+## nemici che si possono colpire si accendono, e quello sotto il puntatore di più.
+func _update_targeting() -> void:
+	var index := _picking
+	if index < 0:
+		for i in card_views.size():
+			if is_instance_valid(card_views[i]) and card_views[i].dragging:
+				index = i
+	if combat.finished or index < 0 or not combat.needs_target(index):
+		hud.targeting = false
+		hud.hover_target = -1
+		return
+	hud.targeting = true
+	var choices: Array[int] = []
+	for i in combat.alive_enemies():
+		if combat.can_target(index, i):
+			choices.append(i)
+	hud.target_choices = choices
+	hud.hover_target = _enemy_at(get_local_mouse_position(), index)
+
+
+## Il turno dei nemici: ognuno agisce un po' dopo l'altro (vedi _beat).
+func _end_turn() -> void:
+	_cancel_pick()
+	_enemy_phase = true
+	_acted = 0
+	_beat = 0.0
+	combat.end_turn()
+	_enemy_phase = false
+	_acted = 0
+	_beat = 0.0
+
+
+## Chiama "action" dopo il turno del nemico che sta agendo, più "extra".
+func _later(extra: float, action: Callable) -> void:
+	var wait := _beat + extra
+	if wait <= 0.0:
+		action.call()
+	else:
+		get_tree().create_timer(wait).timeout.connect(action)
 
 
 # --- Stato → schermo -------------------------------------------------------
@@ -362,16 +492,21 @@ func enemy_anchor() -> Vector2:
 func _refresh() -> void:
 	stage.segment = combat.current_segment()["name"]
 	stage.limit = combat.current_segment()["limit"]
-	stage.enemy_size = combat.enemy_size
 	stage.player_cell = combat.speed
-	stage.enemy_cell = combat.enemy_speed
 	stage.player_lane = combat.player_lane
-	stage.enemy_lane = combat.enemy_lane
 	stage.player_block = combat.player_block
 	stage.player_turbo = combat.turbo
 	stage.player_fault = combat.guasto
-	stage.enemy_block = combat.enemy_block
-	stage.enemy_attacking = combat.current_intent()["type"] == "attack"
+	for i in mini(combat.enemies.size(), stage.foes.size()):
+		var e: Dictionary = combat.enemies[i]
+		var foe: Dictionary = stage.foes[i]
+		foe["size"] = int(e["size"])
+		foe["block"] = int(e["block"])
+		foe["attacking"] = combat.current_intent(i)["type"] == "attack"
+		# Chi è a terra resta dov'era: è la scena a farlo cadere indietro.
+		if combat.is_alive(i):
+			foe["cell"] = int(e["speed"])
+			foe["lane"] = int(e["lane"])
 	end_turn_button.disabled = combat.finished
 	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in pile_buttons.size():
@@ -391,7 +526,9 @@ func _rebuild_summons() -> void:
 	for i in combat.summons.size():
 		var summon: Dictionary = combat.summons[i]
 		var active := combat.can_activate_summon(i)
-		var targeted := combat.intent_target == int(summon["uid"])
+		var targeted := false
+		for e: Dictionary in combat.enemies:
+			targeted = targeted or int(e["target"]) == int(summon["uid"])
 		var text := "%s %d" % [str(summon["name"]).to_upper(), summon["charges"]]
 		if not combat.use_speed:
 			text = "%s %d/%d" % [str(summon["name"]).to_upper(), summon["hp"], summon["max_hp"]]
@@ -522,6 +659,9 @@ func _rebuild_hand(deal: bool) -> void:
 		var card: Dictionary = combat.hand[i]
 		view.in_hand = true
 		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
+		if i == _picking:
+			view.selected = true
+			view.z_index = 10
 		view.chosen.connect(_on_card_chosen)
 		view.hover_changed.connect(_on_card_hover)
 		var offset := i - (count - 1) / 2.0
@@ -568,10 +708,77 @@ func _bump(control: Control) -> void:
 	Motion.fly(control, home, 0.16)
 
 
+## Una carta è stata scelta, col clic o trascinandola sulla scena. Se colpisce
+## un nemico solo e ce n'è più d'uno: trascinata, vale il nemico su cui è stata
+## lasciata (altrimenti torna in mano); col clic resta alzata finché non si
+## clicca il nemico.
 func _on_card_chosen(view: Control) -> void:
 	var index := card_views.find(view)
-	if index >= 0:
-		combat.play_card(index)
+	if index < 0:
+		return
+	if not combat.needs_target(index):
+		_cancel_pick()
+		_play(index, -1)
+		return
+	var card := view as CardView
+	if card.dropped:
+		var target := _enemy_at(get_local_mouse_position(), index)
+		if target >= 0:
+			_cancel_pick()
+			_play(index, target)
+		else:
+			card.cancel_drop()
+			_float_text(get_local_mouse_position() + Vector2(-40, -20), "Lasciala su un nemico", UI.AMBER, false)
+		return
+	if _picking == index:
+		_cancel_pick()
+		return
+	_cancel_pick()
+	_picking = index
+	card.set_selected(true)
+	Sound.play("card_grab")
+
+
+func _play(index: int, target: int) -> void:
+	_played_target = target if target >= 0 else combat.default_target(index)
+	combat.play_card(index, target)
+
+
+## Lascia andare la carta scelta col clic.
+func _cancel_pick() -> void:
+	if _picking >= 0 and _picking < card_views.size() and is_instance_valid(card_views[_picking]):
+		card_views[_picking].set_selected(false)
+	_picking = -1
+
+
+## Con una carta scelta: un clic su un nemico la gioca su di lui, un clic
+## altrove (o il tasto destro) la lascia andare.
+func _gui_input(event: InputEvent) -> void:
+	if _picking < 0 or not (event is InputEventMouseButton) or not event.pressed:
+		return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		var target := _enemy_at(get_local_mouse_position(), _picking)
+		if target >= 0:
+			var index := _picking
+			_cancel_pick()
+			_play(index, target)
+		else:
+			_cancel_pick()
+			Sound.play("card_back")
+		accept_event()
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		_cancel_pick()
+		Sound.play("card_back")
+		accept_event()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _picking >= 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_cancel_pick()
+		Sound.play("card_back")
+	elif _picking >= 0 and event.is_action_pressed("ui_cancel"):
+		_cancel_pick()
+		Sound.play("card_back")
 
 
 # --- Animazioni ------------------------------------------------------------
@@ -592,7 +799,7 @@ func _card_target(face: Dictionary) -> Array:
 		kinds[effect["type"]] = true
 	for kind: String in ["damage", "damage_per_consumed", "block_to_damage", "status", "enemy_speed", "enemy_block_damage"]:
 		if kinds.has(kind) and not (kind == "status" and str(face["effects"][0].get("status", "")) == "forza"):
-			return [enemy_anchor() + Vector2(0, 30), UI.RED]
+			return [enemy_anchor(_played_target if _played_target >= 0 else _first_enemy()) + Vector2(0, 30), UI.RED]
 	if kinds.has("block"):
 		return [cart_anchor() + Vector2(0, 30), UI.SKY]
 	if kinds.has("speed") and combat.use_speed:
@@ -644,17 +851,17 @@ func _on_card_played(id: String, hand_index: int) -> void:
 
 ## Il nemico è stato colpito. L'effetto aspetta l'istante in cui il colpo
 ## va a segno, ed è grande quanto il danno.
-func _on_enemy_hit(amount: int, absorbed: int) -> void:
-	var broke := hud.enemy_block_seen > 0 and combat.enemy_block == 0
-	get_tree().create_timer(Stage3D.SWING_HIT).timeout.connect(func() -> void:
+func _on_enemy_hit(index: int, amount: int, absorbed: int) -> void:
+	var broke := index < hud.enemy_block_seen.size() and hud.enemy_block_seen[index] > 0 and int(combat.enemies[index]["block"]) == 0
+	_later(Stage3D.SWING_HIT, func() -> void:
 		if broke:
-			hud.break_shield(false)
+			hud.break_shield(false, index)
 		var power := _power(amount) if amount > 0 else 0.1
-		stage.play_enemy_hit(power)
-		hud.enemy_shake = 0.35 + power * 0.65
+		stage.play_enemy_hit(index, power)
+		hud.shake_enemy(index, 0.35 + power * 0.65)
 		if power > 0.5:
 			hud.deal_flash = power
-		var where := enemy_anchor() + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
+		var where := enemy_anchor(index) + Vector2(randf_range(-30, 6), 26 + randf_range(-6, 6))
 		if amount > 0:
 			_damage_number(where, amount, Color(1.0, 0.85, 0.3))
 			# Più il colpo è forte, più il suono è grave.
@@ -665,27 +872,46 @@ func _on_enemy_hit(amount: int, absorbed: int) -> void:
 			Sound.play("clang", 1.0, 0.0, 1.0 if amount <= 0 else 0.6))
 
 
-func _on_enemy_acted(intent: Dictionary) -> void:
-	match intent["type"]:
+## Un nemico fa la sua azione. Nel turno dei nemici ognuno aspetta che
+## l'altro abbia finito: da qui in poi, fino alla prossima azione, tutto quello
+## che succede (colpi, numeri, avvisi) arriva con lui.
+func _on_enemy_acted(index: int, intent: Dictionary) -> void:
+	if _enemy_phase:
+		_beat = _acted * ENEMY_BEAT
+		_acted += 1
+	_later(0.0, _show_enemy_action.bind(index, intent))
+
+
+func _show_enemy_action(index: int, intent: Dictionary) -> void:
+	match str(intent["type"]):
 		"attack":
-			stage.play_lunge()
+			stage.play_lunge(index)
 			Sound.play("lunge_rail" if scenario == "rail" else "lunge_foot")
 		"block":
-			hud.pulse(enemy_anchor() + Vector2(0, 30), UI.SKY)
-			_float_text(enemy_anchor() + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
+			hud.pulse(enemy_anchor(index) + Vector2(0, 30), UI.SKY)
+			_float_text(enemy_anchor(index) + Vector2(-14, 16), "+%d scudo" % intent["amount"], Color(0.45, 0.8, 1.0), false)
 			Sound.play("enemy_shield")
-		"speed":
-			# Il nemico accelera: lo stesso suono del giocatore, più grave.
-			Sound.play("speed_up", 0.75)
-		"switch":
-			Sound.play("switch", 0.7)
+		"buff", "debuff":
+			hud.pulse(enemy_anchor(index) + Vector2(0, 30), UI.RED)
+			Sound.play("debuff", 0.8)
+
+
+## Un nemico è a terra: il suo modello cade, e il bersaglio scelto si libera.
+func _on_enemy_died(index: int) -> void:
+	_later(Stage3D.SWING_HIT, func() -> void:
+		stage.kill_enemy(index)
+		if not combat.finished:
+			hud.pulse(enemy_anchor(index) + Vector2(0, 30), UI.AMBER, 1.4)
+			Sound.play("explode", 1.3))
+	if _picking >= 0 and not combat.needs_target(_picking):
+		_cancel_pick()
 
 
 func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 	var broke := kind == "attack" and hud.player_block_seen > 0 and combat.player_block == 0
 	# Un attacco arriva quando il nemico finisce di avventarsi; il resto subito.
 	var wait := Stage3D.LUNGE_HIT if kind == "attack" else 0.01
-	get_tree().create_timer(wait).timeout.connect(func() -> void:
+	_later(wait, func() -> void:
 		if broke:
 			hud.break_shield(true)
 		var where := cart_anchor() + Vector2(0, 18)
@@ -720,26 +946,28 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 			Sound.play("speed_down", 1.0, 0.15))
 
 
-func _on_noted(text: String, side: String) -> void:
-	if side == "enemy":
-		_float_text(enemy_anchor() + Vector2(0, 36), text, UI.CORAL, false)
-		Sound.play("debuff", 1.0, 0.1)
-	else:
-		_float_text(cart_anchor() + Vector2(0, 34), text, UI.SHIELD, false)
-		# Fra gli avvisi del giocatore ce n'è uno brutto: un'evocazione persa.
-		var lost := text.contains("distrutto") or text.contains("para il colpo")
-		Sound.play("summon_lost" if lost else "buff", 1.0, 0.1)
+func _on_noted(text: String, side: String, index: int) -> void:
+	_later(0.0, func() -> void:
+		if side == "enemy":
+			_float_text(enemy_anchor(index) + Vector2(0, 36), text, UI.CORAL, false)
+			Sound.play("debuff", 1.0, 0.1)
+		else:
+			_float_text(cart_anchor() + Vector2(0, 34), text, UI.SHIELD, false)
+			# Fra gli avvisi del giocatore ce n'è uno brutto: un'evocazione persa.
+			var lost := text.contains("distrutto") or text.contains("para il colpo")
+			Sound.play("summon_lost" if lost else "buff", 1.0, 0.1))
 
 
 func _on_ended(victory: bool) -> void:
-	stage.enemy_dead = victory
+	_cancel_pick()
 	stage.player_dead = not victory
+	var last := _played_target if _played_target >= 0 else _first_enemy()
 	# L'ultimo colpo: fermo immagine lungo, lampo e onda grande.
-	get_tree().create_timer(Stage3D.SWING_HIT if victory else Stage3D.LUNGE_HIT).timeout.connect(func() -> void:
+	_later(Stage3D.SWING_HIT if victory else Stage3D.LUNGE_HIT, func() -> void:
 		stage.play_finisher()
 		if victory:
 			hud.deal_flash = 1.0
-			hud.pulse(enemy_anchor() + Vector2(0, 30), UI.AMBER, 2.0)
+			hud.pulse(enemy_anchor(last) + Vector2(0, 30), UI.AMBER, 2.0)
 		else:
 			hud.hit_flash = 1.6
 			hud.pulse(cart_anchor() + Vector2(0, 30), UI.RED, 2.0))

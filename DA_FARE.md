@@ -18,7 +18,9 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 
 - **La prima corporazione**: chi è, che lavoratori e che carretti ha.
 - **Il terzo elemento passivo** (tipo reliquia iniziale): esiste o no.
-- **Nemici**: trivella e mostro sono invenzioni da confermare o sostituire, più tutti gli altri.
+- **Nemici**: IN PROVA (`DESIGN.md` §6.3). Ci sono nemici singoli e in gruppo in entrambi gli scontri: trivella, carro esattore, carrelli predoni (in corsa); creatura, custode di ottone, larve dell'avidità (a piedi). Si sceglie il bersaglio trascinando la carta o con due clic.
+  - Da confermare: i quattro nemici nuovi sono proposte di Claude, come trivella e mostro.
+  - Da fare: gruppi misti, il fondo dello strato vero, quanto spesso compaiono i gruppi.
 - **Le carte vere**: quelle attuali sono segnaposto, comprese le tre aggiunte per lo scontro a piedi.
 - **Le proposte in sospeso** del documento: avidità come risorsa, aggancio lavoratore-carretto, convogli automatici, servitù per debito.
 

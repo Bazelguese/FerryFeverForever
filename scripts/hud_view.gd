@@ -4,7 +4,7 @@ extends Control
 ## Regola: la scena si deve vedere. Niente fasce piene; ogni informazione è
 ## piccola e sta dove serve:
 ##   - in alto: il turno e, in corsa, il pannello del percorso;
-##   - sopra il nemico: cosa sta per fare, nome, vita e stati;
+##   - sopra ogni nemico: cosa sta per fare, nome, vita e stati;
 ##   - sopra il tuo mezzo: vita e stati;
 ##   - angolo in basso a sinistra: tachimetro ed energia;
 ##   - angolo in basso a destra: oggetti, mazzo, fine turno;
@@ -17,6 +17,8 @@ const Motion := preload("res://scripts/motion.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
+## Barra della vita dei nemici in gruppo: più corta, perché stanno vicini.
+const GROUP_BAR_W := 40.0
 ## Il blocco in basso a destra (vedi _draw_corner_right).
 const BOARD := Rect2(390, 229, 88, 40)
 ## Tachimetro: centro, raggi dell'arco, e l'angolo (in gradi) da cui parte.
@@ -31,22 +33,30 @@ var combat: Combat
 var time := 0.0
 var speed_visual := 0.0
 var player_hp_visual := 0.0
-var enemy_hp_visual := 0.0
 var cart_anchor := Vector2(120, 100)
-var enemy_anchor := Vector2(340, 90)
+## Per ogni nemico (stesso indice di combat.enemies): dove stanno le sue
+## scritte, e il riquadro dove lo si sceglie come bersaglio.
+var enemy_anchors: Array[Vector2] = []
+var enemy_rects: Array[Rect2] = []
+## Scelta del bersaglio: i nemici che si possono scegliere (gli altri restano
+## spenti) e quello sotto il puntatore, oppure -1.
+var targeting := false
+var target_choices: Array[int] = []
+var hover_target := -1
 ## Colpo subito: i bordi dello schermo lampeggiano di rosso (1 → 0).
 var hit_flash := 0.0
-## Colpo dato: la barra del nemico trema (1 → 0).
-var enemy_shake := 0.0
+## Colpo dato: la barra del nemico colpito trema (1 → 0), uno per nemico.
+var enemy_shake: Array[float] = []
 
 # La vita persa resta chiara per un attimo, poi si ritira.
 var _player_ghost := 0.0
-var _enemy_ghost := 0.0
 var _player_hold := 0.0
-var _enemy_hold := 0.0
-# L'intenzione del nemico si scrive lettera per lettera quando cambia.
-var _intent_key := ""
-var _intent_time := 0.0
+var enemy_hp_visual: Array[float] = []
+var _enemy_ghost: Array[float] = []
+var _enemy_hold: Array[float] = []
+# L'intenzione di ogni nemico si scrive lettera per lettera quando cambia.
+var _intent_key: Array[String] = []
+var _intent_time: Array[float] = []
 # Annuncio del turno al centro, per un attimo.
 var _turn_seen := 0
 var _banner := 0.0
@@ -67,13 +77,13 @@ var _pip_spend: Array[float] = []   # tacca di energia appena spesa
 var _pip_fill: Array[float] = []    # tacca che si sta ricaricando
 var _track_slide := 0.0    # i tratti scorrono di un posto al cambio di turno
 var _player_bump := 0.0    # la vita è appena cambiata
-var _enemy_bump := 0.0
+var _enemy_bump: Array[float] = []
 var _player_hp_seen := 0
-var _enemy_hp_seen := 0
+var _enemy_hp_seen: Array[int] = []
 var player_block_seen := 0
-var enemy_block_seen := 0
+var enemy_block_seen: Array[int] = []
 var _player_break := 0.0   # lo scudo è appena andato in pezzi
-var _enemy_break := 0.0
+var _enemy_break: Array[float] = []
 var _leave_wait := -1.0    # a fine scontro l'interfaccia esce dopo questa attesa
 
 
@@ -103,12 +113,18 @@ func announce(text: String, color: Color, seconds: float = 1.4) -> void:
 	_banner = 0.0
 
 
-## Lo scudo di una delle due parti è stato appena rotto da un colpo.
-func break_shield(mine: bool) -> void:
+## Lo scudo è stato appena rotto da un colpo: il tuo, o quello di un nemico.
+func break_shield(mine: bool, index: int = -1) -> void:
 	if mine:
 		_player_break = 1.0
-	else:
-		_enemy_break = 1.0
+	elif index >= 0 and index < _enemy_break.size():
+		_enemy_break[index] = 1.0
+
+
+## Il nemico colpito trema.
+func shake_enemy(index: int, amount: float) -> void:
+	if index >= 0 and index < enemy_shake.size():
+		enemy_shake[index] = amount
 
 
 ## A fine scontro: dopo `wait` secondi l'interfaccia esce di scena.
@@ -125,14 +141,16 @@ func _process(delta: float) -> void:
 	for wave: Dictionary in _pulses:
 		wave["t"] = float(wave["t"]) + delta * 2.6
 	_pulses = _pulses.filter(func(wave: Dictionary) -> bool: return float(wave["t"]) < 1.0)
-	enemy_shake = maxf(0.0, enemy_shake - delta * 3.0)
-	_intent_time += delta
+	for i in enemy_shake.size():
+		enemy_shake[i] = maxf(0.0, enemy_shake[i] - delta * 3.0)
+		_intent_time[i] += delta
 	_banner = maxf(0.0, _banner - delta)
 	_scroll += delta * (6.0 + speed_visual * 9.0)
 	_react(delta)
 	if combat:
 		player_hp_visual = lerpf(player_hp_visual, combat.player_hp, minf(1.0, delta * 8.0))
-		enemy_hp_visual = lerpf(enemy_hp_visual, combat.enemy_hp, minf(1.0, delta * 8.0))
+		for i in enemy_hp_visual.size():
+			enemy_hp_visual[i] = lerpf(enemy_hp_visual[i], int(combat.enemies[i]["hp"]), minf(1.0, delta * 8.0))
 		if combat.turn != _turn_seen:
 			if _turn_seen > 0 and combat.turn > 1:
 				_track_slide = 1.0
@@ -147,13 +165,15 @@ func _process(delta: float) -> void:
 		else:
 			_player_ghost = combat.player_hp
 			_player_hold = 0.0
-		if combat.enemy_hp < _enemy_ghost - 0.5:
-			_enemy_hold += delta
-			if _enemy_hold > 0.45:
-				_enemy_ghost = move_toward(_enemy_ghost, combat.enemy_hp, delta * 40.0)
-		else:
-			_enemy_ghost = combat.enemy_hp
-			_enemy_hold = 0.0
+		for i in _enemy_ghost.size():
+			var hp := int(combat.enemies[i]["hp"])
+			if hp < _enemy_ghost[i] - 0.5:
+				_enemy_hold[i] += delta
+				if _enemy_hold[i] > 0.45:
+					_enemy_ghost[i] = move_toward(_enemy_ghost[i], hp, delta * 40.0)
+			else:
+				_enemy_ghost[i] = hp
+				_enemy_hold[i] = 0.0
 
 
 ## Tiene d'occhio lo scontro e fa partire i piccoli movimenti di risposta.
@@ -169,7 +189,9 @@ func _react(delta: float) -> void:
 		_speed_seen = combat.speed
 		_energy_seen = 0
 		_player_hp_seen = combat.player_hp
-		_enemy_hp_seen = combat.enemy_hp
+		player_hp_visual = combat.player_hp
+		_player_ghost = combat.player_hp
+		_setup_enemies()
 		_pip_spend.clear()
 		_pip_fill.clear()
 		_leave_wait = -1.0
@@ -180,14 +202,18 @@ func _react(delta: float) -> void:
 	else:
 		_enter = minf(1.0, _enter + delta * 2.2)
 	_player_break = maxf(0.0, _player_break - delta * 2.2)
-	_enemy_break = maxf(0.0, _enemy_break - delta * 2.2)
 	player_block_seen = combat.player_block
-	enemy_block_seen = combat.enemy_block
+	for i in _enemy_break.size():
+		_enemy_break[i] = maxf(0.0, _enemy_break[i] - delta * 2.2)
+		enemy_block_seen[i] = int(combat.enemies[i]["block"])
+		_enemy_bump[i] = maxf(0.0, _enemy_bump[i] - delta * 4.0)
+		if int(combat.enemies[i]["hp"]) != _enemy_hp_seen[i]:
+			_enemy_hp_seen[i] = int(combat.enemies[i]["hp"])
+			_enemy_bump[i] = 1.0
 	_needle = speed_visual
 	_dial_kick = maxf(0.0, _dial_kick - delta * 4.5)
 	_track_slide = maxf(0.0, _track_slide - delta * 2.6)
 	_player_bump = maxf(0.0, _player_bump - delta * 4.0)
-	_enemy_bump = maxf(0.0, _enemy_bump - delta * 4.0)
 	if combat.speed != _speed_seen:
 		_dial_gain = combat.speed > _speed_seen
 		_speed_seen = combat.speed
@@ -195,9 +221,6 @@ func _react(delta: float) -> void:
 	if combat.player_hp != _player_hp_seen:
 		_player_hp_seen = combat.player_hp
 		_player_bump = 1.0
-	if combat.enemy_hp != _enemy_hp_seen:
-		_enemy_hp_seen = combat.enemy_hp
-		_enemy_bump = 1.0
 	var slots := maxi(Config.ENERGY_PER_TURN, combat.energy)
 	while _pip_spend.size() < slots:
 		_pip_spend.append(0.0)
@@ -213,6 +236,36 @@ func _react(delta: float) -> void:
 		for i in range(_energy_seen, combat.energy):
 			_pip_fill[i] = 1.0 + (i - _energy_seen) * 0.45
 	_energy_seen = combat.energy
+
+
+## Uno scontro nuovo: un posto per ogni nemico.
+func _setup_enemies() -> void:
+	var n := combat.enemies.size()
+	enemy_hp_visual.clear()
+	_enemy_ghost.clear()
+	_enemy_hold.clear()
+	enemy_shake.clear()
+	_enemy_bump.clear()
+	_enemy_hp_seen.clear()
+	enemy_block_seen.clear()
+	_enemy_break.clear()
+	_intent_key.clear()
+	_intent_time.clear()
+	for e: Dictionary in combat.enemies:
+		enemy_hp_visual.append(float(e["hp"]))
+		_enemy_ghost.append(float(e["hp"]))
+		_enemy_hold.append(0.0)
+		enemy_shake.append(0.0)
+		_enemy_bump.append(0.0)
+		_enemy_hp_seen.append(int(e["hp"]))
+		enemy_block_seen.append(int(e["block"]))
+		_enemy_break.append(0.0)
+		_intent_key.append("")
+		_intent_time.append(0.0)
+	while enemy_anchors.size() < n:
+		enemy_anchors.append(Vector2(340, 90))
+	while enemy_rects.size() < n:
+		enemy_rects.append(Rect2())
 
 
 func _draw() -> void:
@@ -234,6 +287,7 @@ func _draw() -> void:
 	_draw_dial()
 	_draw_corner_right()
 	draw_set_transform(Vector2.ZERO)
+	_draw_targets()
 	if not combat.summons.is_empty():
 		_small(summons_left(), summons_top(), "PEZZI (CARICHE)" if combat.use_speed else "CREATURE (VITA)", UI.AMBER)
 	_draw_banner()
@@ -382,9 +436,11 @@ func _draw_lanes() -> void:
 		while sy < bottom - 1.0:
 			draw_rect(Rect2(x + 3.0, roundf(sy), lane_w - 6.0, 1), Color(UI.FAINT, 0.6))
 			sy += 5.0
-	_lane_token(left, lane_w, bottom, combat.player_lane, combat.speed, 1, UI.AMBER)
-	if combat.enemy_hp > 0:
-		_lane_token(left, lane_w, bottom, combat.enemy_lane, combat.enemy_speed, combat.enemy_size, UI.RED)
+	_lane_token(left, lane_w, bottom, combat.player_lane, combat.speed, combat.player_size, UI.AMBER)
+	for i in combat.alive_enemies():
+		var e: Dictionary = combat.enemies[i]
+		var lit := hover_target == i and (targeting or hover_target >= 0)
+		_lane_token(left, lane_w, bottom, int(e["lane"]), int(e["speed"]), int(e["size"]), UI.BONE if lit else UI.RED)
 
 
 ## "cell" è la casella del muso; chi è più lungo occupa anche quelle dietro.
@@ -460,67 +516,115 @@ func _draw_units() -> void:
 	_bump_now = _player_bump
 	_break_now = _player_break
 	_life(cart_anchor, "", player_hp_visual, _player_ghost, combat.player_max_hp, combat.player_hp, mine)
-	if combat.enemy_hp <= 0:
-		return
+	for i in combat.alive_enemies():
+		if i < enemy_anchors.size():
+			_draw_enemy(i)
+
+
+## Sopra un nemico: cosa farà (mossa da pilota e azione), nome, vita, stati.
+## In un gruppo la barra è più corta e il nome si accorcia.
+func _draw_enemy(i: int) -> void:
+	var e: Dictionary = combat.enemies[i]
+	var group := combat.enemies.size() > 1
+	var anchor: Vector2 = enemy_anchors[i]
 	var marks: Array = []
-	if combat.enemy_block > 0:
-		marks.append(["SCUDO %d" % combat.enemy_block, UI.SKY])
+	if int(e["block"]) > 0:
+		marks.append(["SCUDO %d" % e["block"], UI.SKY])
+	if int(e["strength"]) > 0:
+		marks.append(["FORZA +%d" % e["strength"], UI.RED])
 	if combat.use_speed:
-		marks.append(["VEL %d" % combat.enemy_speed, UI.DIM])
-		if combat.enemy_overspeed_damage() > 0:
-			marks.append(["TROPPO VELOCE -%d" % combat.enemy_overspeed_damage(), UI.RED])
-	if combat.enemy_fragile > 0:
-		marks.append(["FRAGILE %d" % combat.enemy_fragile, UI.RED])
-	if combat.enemy_burn > 0:
-		marks.append(["BRUCIA %d" % combat.enemy_burn, UI.RED])
-	if combat.enemy_fiacco > 0:
-		marks.append(["FIACCO %d" % combat.enemy_fiacco, UI.SKY])
-	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake), 0.0)
-	_bump_now = _enemy_bump
-	_break_now = _enemy_break
-	_life(enemy_anchor + jolt, combat.enemy_name.to_upper(), enemy_hp_visual, _enemy_ghost, combat.enemy_max_hp, combat.enemy_hp, marks)
+		marks.append(["VEL %d" % e["speed"], UI.DIM])
+		if combat.enemy_overspeed_damage(i) > 0:
+			marks.append(["TROPPO VELOCE -%d" % combat.enemy_overspeed_damage(i), UI.RED])
+	if int(e["fragile"]) > 0:
+		marks.append(["FRAGILE %d" % e["fragile"], UI.RED])
+	if int(e["burn"]) > 0:
+		marks.append(["BRUCIA %d" % e["burn"], UI.RED])
+	if int(e["fiacco"]) > 0:
+		marks.append(["FIACCO %d" % e["fiacco"], UI.SKY])
+	var jolt := Vector2(roundf(sin(time * 70.0) * 3.0 * enemy_shake[i]), 0.0)
+	_bump_now = _enemy_bump[i]
+	_break_now = _enemy_break[i]
+	var title := str(e["name"]).to_upper()
+	if group:
+		# Nel gruppo basta il nome corto: "CARRELLO", "LARVA".
+		title = title.get_slice(" ", 0)
+	var lit := targeting and hover_target == i
+	_life(anchor + jolt, title, enemy_hp_visual[i], _enemy_ghost[i], int(e["max_hp"]), int(e["hp"]), marks,
+		GROUP_BAR_W if group else BAR_W, UI.BONE if lit else UI.DIM)
 	if combat.finished:
 		return
 	# L'intenzione sta sopra il nome: una riga, col numero in evidenza.
-	var intent: Dictionary = combat.current_intent()
+	var intent: Dictionary = combat.current_intent(i)
 	var parts: Array = []
-	if intent["type"] == "attack":
-		var amount := str(combat.enemy_attack_damage(intent))
-		if int(intent.get("hits", 1)) > 1:
-			amount += " x %d" % intent["hits"]
-		parts = [["ATTACCO ", UI.BONE], [amount, UI.RED]]
-		if combat.intent_target_name() != "":
-			parts.append([" SU " + combat.intent_target_name().to_upper(), UI.AMBER])
-	elif intent["type"] == "block":
-		parts = [["DIFESA ", UI.BONE], [str(intent["amount"]), UI.SKY]]
+	match str(intent["type"]):
+		"attack":
+			var amount := str(combat.enemy_attack_damage(i, intent))
+			if int(intent.get("hits", 1)) > 1:
+				amount += " x %d" % intent["hits"]
+			parts = [["ATTACCO ", UI.BONE], [amount, UI.RED]]
+			if combat.intent_target_name(i) != "":
+				parts.append([" SU " + combat.intent_target_name(i).to_upper(), UI.AMBER])
+		"block":
+			parts = [["DIFESA ", UI.BONE], [str(intent["amount"]), UI.SKY]]
+		"buff":
+			parts = [["FORZA ", UI.BONE], ["+%d" % intent["amount"], UI.RED]]
+			if intent.get("all", false):
+				parts.append([" A TUTTI", UI.BONE])
+		"debuff":
+			parts = [[str(intent["status"]).to_upper() + " ", UI.BONE], [str(intent["amount"]), UI.RED], [" A TE", UI.BONE]]
 	# Sopra l'azione, la mossa da pilota: accelera, frena o cambia binario.
-	var drive: Dictionary = combat.current_drive()
+	var drive: Dictionary = combat.current_drive(i)
 	if not drive.is_empty():
 		var move := "CAMBIA BINARIO"
 		if drive["type"] == "speed":
 			move = "ACCELERA +%d" % drive["amount"] if int(drive["amount"]) >= 0 else "FRENA %d" % drive["amount"]
-		move = "PILOTA: " + move
+		move = ("" if group else "PILOTA: ") + move
 		var move_w := UI.width(UI.small(), move, UI.SMALL)
-		_small(roundf(clampf(enemy_anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
-			enemy_anchor.y - 34.0, move, UI.AMBER)
+		_small(roundf(clampf(anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
+			anchor.y - 34.0, move, UI.AMBER)
 	var w := 0.0
 	var key := ""
 	for part: Array in parts:
 		w += UI.mono_width(part[0])
 		key += part[0]
-	if key != _intent_key:
-		_intent_key = key
-		_intent_time = 0.0
+	if key != _intent_key[i]:
+		_intent_key[i] = key
+		_intent_time[i] = 0.0
 	# Si scrive lettera per lettera ogni volta che cambia.
-	var budget := int(_intent_time * 34.0) + 1
-	var x := roundf(clampf(enemy_anchor.x, w / 2.0 + 4.0, UI.SCREEN.x - w / 2.0 - 4.0) - w / 2.0)
+	var budget := int(_intent_time[i] * 34.0) + 1
+	var x := roundf(clampf(anchor.x, w / 2.0 + 4.0, UI.SCREEN.x - w / 2.0 - 4.0) - w / 2.0)
 	for part: Array in parts:
 		var piece: String = part[0]
 		if budget <= 0:
 			break
-		_mono(x, enemy_anchor.y - 15.0 + roundf(sin(time * 3.0)), piece.substr(0, budget), part[1])
+		_mono(x, anchor.y - 15.0 + roundf(sin(time * 3.0 + i)), piece.substr(0, budget), part[1])
 		x += UI.mono_width(piece)
 		budget -= piece.length()
+
+
+## Scelta del bersaglio: angoli attorno a ogni nemico che si può scegliere,
+## pieni e chiari su quello sotto il puntatore.
+func _draw_targets() -> void:
+	if not targeting or combat == null or combat.finished:
+		return
+	for i in target_choices:
+		if i >= enemy_rects.size():
+			continue
+		var rect := enemy_rects[i]
+		var on := hover_target == i
+		var pulse := 0.5 + 0.5 * sin(time * 6.0)
+		var color := UI.BONE if on else Color(UI.AMBER, 0.55 + 0.45 * pulse)
+		var arm := 6.0 if on else 4.0
+		var grow := 2.0 if on else roundf(pulse)
+		var r := rect.grow(grow)
+		for corner: Vector2 in [r.position, Vector2(r.end.x - 1, r.position.y), Vector2(r.position.x, r.end.y - 1), r.end - Vector2.ONE]:
+			var sx := 1.0 if corner.x <= r.position.x else -1.0
+			var sy := 1.0 if corner.y <= r.position.y else -1.0
+			draw_rect(Rect2(corner.x - (0.0 if sx > 0 else arm - 1.0), corner.y, arm, 1), color)
+			draw_rect(Rect2(corner.x, corner.y - (0.0 if sy > 0 else arm - 1.0), 1, arm), color)
+		if on:
+			UI.glow(self, r.get_center(), int(minf(r.size.x, r.size.y) * 0.5), Color(UI.AMBER, 0.18))
 
 
 var _bump_now := 0.0
@@ -529,20 +633,26 @@ var _break_now := 0.0
 ## Vita di un'unità: nome, barra sottile con il numero accanto, stati sotto.
 ## Niente riquadro: solo testo con l'ombra e una barra di tre pixel. La vita
 ## appena persa resta chiara per un attimo.
-func _life(anchor: Vector2, title: String, shown: float, ghost: float, maximum: int, value: int, marks: Array) -> void:
-	var left := clampf(roundf(anchor.x - BAR_W / 2.0), 4.0, UI.SCREEN.x - BAR_W - 34.0)
+func _life(anchor: Vector2, title: String, shown: float, ghost: float, maximum: int, value: int, marks: Array,
+		bar_w: float = BAR_W, title_color: Color = UI.DIM) -> void:
+	var left := clampf(roundf(anchor.x - bar_w / 2.0), 4.0, UI.SCREEN.x - bar_w - 34.0)
 	var y := roundf(anchor.y)
 	if title != "":
-		_small(roundf(anchor.x - UI.width(UI.small(), title, UI.SMALL) / 2.0), y - 11.0, title, UI.DIM)
+		_small(roundf(anchor.x - UI.width(UI.small(), title, UI.SMALL) / 2.0), y - 11.0, title, title_color)
 	# Appena la vita cambia, il bordo lampeggia e il numero salta.
 	var struck := _bump_now > 0.55
-	draw_rect(Rect2(left - 1, y - 1, BAR_W + 2, 5), UI.BONE if struck else UI.BLACK)
-	draw_rect(Rect2(left, y, BAR_W, 3), UI.FAINT)
-	draw_rect(Rect2(left, y, roundf(BAR_W * clampf(ghost / maximum, 0.0, 1.0)), 3), UI.BONE)
-	draw_rect(Rect2(left, y, roundf(BAR_W * clampf(shown / maximum, 0.0, 1.0)), 3), UI.RED)
-	_small(left + BAR_W + 4.0, y - 3.0 - roundf(_bump_now * 3.0), "%d/%d" % [value, maximum], UI.RED if struck else UI.BONE)
+	draw_rect(Rect2(left - 1, y - 1, bar_w + 2, 5), UI.BONE if struck else UI.BLACK)
+	draw_rect(Rect2(left, y, bar_w, 3), UI.FAINT)
+	draw_rect(Rect2(left, y, roundf(bar_w * clampf(ghost / maximum, 0.0, 1.0)), 3), UI.BONE)
+	draw_rect(Rect2(left, y, roundf(bar_w * clampf(shown / maximum, 0.0, 1.0)), 3), UI.RED)
+	_small(left + bar_w + 4.0, y - 3.0 - roundf(_bump_now * 3.0), "%d/%d" % [value, maximum], UI.RED if struck else UI.BONE)
 	var x := left
 	for mark: Array in marks:
+		# In un gruppo gli stati vanno a capo invece di finire sul vicino.
+		var w := UI.width(UI.small(), mark[0], UI.SMALL)
+		if x > left and x + w > left + bar_w + 30.0:
+			x = left
+			y += 8.0
 		x = _small(x, y + 5.0, mark[0], mark[1]) + 6.0
 	if _break_now > 0.0:
 		# Scudo rotto: la scritta cade e le schegge schizzano ai lati.

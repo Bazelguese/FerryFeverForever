@@ -1,6 +1,10 @@
 extends RefCounted
 ## Regole dello scontro, senza grafica: si possono provare anche da riga di
 ## comando (vedi tests/test_combat.gd). L'interfaccia sta in main.gd.
+##
+## I nemici sono uno o più (un gruppo): stanno in `enemies`, ciascuno col suo
+## indice. Le carte che colpiscono un nemico solo hanno un bersaglio, scelto
+## da chi gioca; quelle "a tutti" valgono per tutti quelli ancora in piedi.
 
 const Config := preload("res://scripts/config.gd")
 const CardDB := preload("res://scripts/card_db.gd")
@@ -9,15 +13,21 @@ const Roster := preload("res://scripts/roster.gd")
 signal changed
 signal logged(text: String)
 signal ended(victory: bool)
-## Segnali per le animazioni dell'interfaccia.
+## Segnali per le animazioni dell'interfaccia. "index" è il nemico.
 signal turn_started(turn: int)
 signal card_played(id: String, hand_index: int)
-signal enemy_hit(amount: int, absorbed: int)
-signal enemy_acted(intent: Dictionary)
-## kind: "attack" oppure "overspeed".
+signal enemy_hit(index: int, amount: int, absorbed: int)
+signal enemy_acted(index: int, intent: Dictionary)
+signal enemy_died(index: int)
+## kind: "attack", "overspeed", "edge", "ram", "wall".
 signal player_hit(lost_hp: int, kind: String, speed_loss: int)
-## Avviso breve da mostrare a schermo. side: "player" oppure "enemy".
-signal noted(text: String, side: String)
+## Avviso breve da mostrare a schermo. side: "player" oppure "enemy"; index è
+## il nemico interessato (-1 per il giocatore).
+signal noted(text: String, side: String, index: int)
+
+## In corsa, chi sta sui binari: il giocatore oppure l'indice di un nemico.
+const PLAYER := -1
+const NOBODY := -2
 
 var rng := RandomNumberGenerator.new()
 
@@ -26,8 +36,9 @@ var scenario := "rail"
 var use_speed := true
 var character := Roster.DEFAULT_CHARACTER
 var vehicle := Roster.DEFAULT_VEHICLE
-var enemy_name := ""
-var enemy_intents: Array = []
+## Lo scontro (vedi Config.ENCOUNTERS) e il suo nome.
+var encounter := ""
+var encounter_name := ""
 
 var turn := 0
 var finished := false
@@ -63,27 +74,21 @@ var summons: Array[Dictionary] = []
 var summon_activated := false
 var parry_streak := 0
 
-var enemy_hp := 0
-var enemy_max_hp := 0
-var enemy_block := 0
-var enemy_speed := 0
-## Binario su cui corre ciascuno (da 0 a Config.LANES - 1). Sullo stesso
+## I nemici, uno per voce. Chi muore resta nella lista (con vita zero) ma
+## lascia i binari e non agisce più. Campi:
+##   uid, type, name, model     chi è
+##   hp, max_hp, block          vita e scudo
+##   speed, lane, size, impact  in corsa: casella del muso, binario, caselle, urto
+##   fragile, burn, fiacco, strength   stati
+##   intents, intent_index      cosa fa, e a che punto è
+##   drive, drive_index         mosse da pilota (vuote a piedi)
+##   target                     uid della creatura puntata, -1 per il giocatore
+##   lost                       vita persa nell'azione del giocatore in corso
+var enemies: Array[Dictionary] = []
+## Binario su cui corre il giocatore (da 0 a Config.LANES - 1). Sullo stesso
 ## binario chi sta dietro non può superare: tampona.
 var player_lane := 0
-var enemy_lane := 1
-var enemy_fragile := 0
-var enemy_burn := 0
-## Fiacco: il nemico colpisce meno forte per questi turni.
-var enemy_fiacco := 0
-var enemy_intent_index := 0
-## Mosse da pilota del nemico (vedi Config.ENEMY_DRIVE): una per turno, prima
-## dell'azione vera. Vuota per i nemici a piedi.
-var enemy_drive: Array = []
-var enemy_drive_index := 0
-## Quante caselle occupa il nemico. La sua velocità è la casella del muso;
-## il resto del corpo sta nelle caselle dietro.
-var enemy_size := 1
-## Stazza del mezzo del giocatore e urto (danno da scontro) dei due.
+## Stazza del mezzo del giocatore e urto (danno da scontro).
 var player_size := 1
 ## Dalla discesa (vedi run.gd): il mazzo com'è adesso, con le carte
 ## potenziate, e i potenziamenti del mezzo. Vuoto e zero = squadra di partenza.
@@ -91,31 +96,25 @@ var run_deck: Array = []
 var bonus_max_hp := 0
 var bonus_impact := 0
 var player_impact := Config.COLLISION_DAMAGE
-var enemy_impact := Config.COLLISION_DAMAGE
-## uid della creatura puntata dal prossimo attacco, oppure -1 per il giocatore.
-var intent_target := -1
 
 var _next_uid := 1
-var _action_enemy_lost := 0
 
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
-## partire con un bonus di velocità (DESIGN.md §6); di norma si parte da zero.
+## partire con un bonus di velocità (DESIGN.md §6).
 ## start_hp: vita con cui si entra nello scontro (-1 = piena).
+## encounter_id: lo scontro in Config.ENCOUNTERS ("" = quello di partenza).
 func start(bonus_speed: int = 0, scenario_name: String = "rail",
 		character_id: String = Roster.DEFAULT_CHARACTER, vehicle_id: String = Roster.DEFAULT_VEHICLE,
-		start_hp: int = -1) -> void:
+		start_hp: int = -1, encounter_id: String = "") -> void:
 	scenario = scenario_name
 	use_speed = scenario == "rail"
 	character = character_id
 	vehicle = vehicle_id
-	var enemy: Dictionary = Config.ENEMIES[scenario]
-	enemy_name = enemy["name"]
-	enemy_intents = enemy["intents"]
-	enemy_drive = enemy.get("drive", []) if use_speed else []
-	enemy_drive_index = 0
-	enemy_size = int(enemy.get("size", 1)) if use_speed else 1
-	enemy_impact = int(enemy.get("impact", Config.COLLISION_DAMAGE))
+	encounter = encounter_id if (Config.ENCOUNTERS[scenario] as Dictionary).has(encounter_id) \
+		else str(Config.DEFAULT_ENCOUNTER[scenario])
+	var plan: Dictionary = Config.ENCOUNTERS[scenario][encounter]
+	encounter_name = plan["name"]
 	player_size = Roster.size(vehicle)
 	player_impact = Roster.impact(vehicle) + bonus_impact
 	turn = 0
@@ -127,23 +126,17 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	# Ogni mezzo parte dalla sua casella; il bonus di un evento si somma.
 	speed = clampi(Roster.start_speed(vehicle) + bonus_speed, 0, Config.TRACK_CELLS - 1) if use_speed else 0
 	player_lane = 0
-	enemy_lane = 1
 	strength = 0
 	turn_damage = 0
 	turbo = 0
 	guasto = 0
 	burn_boost = false
-	enemy_fiacco = 0
-	enemy_max_hp = enemy["hp"]
-	enemy_hp = enemy_max_hp
-	enemy_block = 0
-	enemy_speed = clampi(int(enemy.get("speed", 0)), enemy_size - 1, Config.TRACK_CELLS - 1) if use_speed else 0
-	enemy_fragile = 0
-	enemy_burn = 0
-	enemy_intent_index = 0
-	intent_target = -1
 	summons.clear()
 	parry_streak = 0
+	enemies.clear()
+	var members: Array = plan["enemies"]
+	for spec: Dictionary in members:
+		_add_enemy(spec, enemies.size(), members.size())
 	hand.clear()
 	discard_pile.clear()
 	consumed_pile.clear()
@@ -152,8 +145,54 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	for id: String in ids:
 		draw_pile.append(make_card(id))
 	_shuffle(draw_pile)
-	logged.emit("Inizia lo scontro contro %s." % enemy_name)
+	logged.emit("Inizia lo scontro contro %s." % encounter_name)
 	_start_player_turn()
+
+
+## Aggiunge un nemico: in corsa lo mette sulla casella libera più vicina a
+## quella chiesta. In un gruppo ognuno parte da un punto diverso delle sue
+## intenzioni e delle sue mosse da pilota.
+func _add_enemy(spec: Dictionary, order: int, group_size: int) -> void:
+	var data: Dictionary = Config.ENEMY_TYPES[spec["type"]]
+	var intents: Array = data["intents"]
+	var drive: Array = data.get("drive", []) if use_speed else []
+	var size := int(data.get("size", 1)) if use_speed else 1
+	var e := {
+		"uid": _next_uid, "type": spec["type"], "name": data["name"], "model": data.get("model", spec["type"]),
+		"hp": int(data["hp"]), "max_hp": int(data["hp"]), "block": 0,
+		"speed": 0, "lane": 0, "size": size, "impact": int(data.get("impact", Config.COLLISION_DAMAGE)),
+		"fragile": 0, "burn": 0, "fiacco": 0, "strength": 0,
+		"intents": intents, "intent_index": order % intents.size() if group_size > 1 else 0,
+		"drive": drive, "drive_index": order % drive.size() if group_size > 1 and not drive.is_empty() else 0,
+		"target": -1, "lost": 0, "dead": false,
+	}
+	_next_uid += 1
+	enemies.append(e)
+	if use_speed:
+		_place(enemies.size() - 1, int(spec.get("lane", 1)), int(spec.get("cell", 3)))
+
+
+## Cerca il posto libero più vicino: prima sullo stesso binario, avanti e
+## indietro, poi sugli altri.
+func _place(index: int, lane: int, cell: int) -> void:
+	var e := enemies[index]
+	var size := int(e["size"])
+	var lanes: Array[int] = [clampi(lane, 0, Config.LANES - 1)]
+	for other in Config.LANES:
+		if not lanes.has(other):
+			lanes.append(other)
+	for l in lanes:
+		for step in Config.TRACK_CELLS * 2:
+			var at := cell + (step + 1) / 2 * (1 if step % 2 == 1 else -1)
+			if at < size - 1 or at > Config.TRACK_CELLS - 1:
+				continue
+			e["lane"] = l
+			e["speed"] = at
+			if _overlapping(index, l).is_empty():
+				return
+	# Non c'è posto (non succede con gli scontri previsti): resta dov'è.
+	e["lane"] = lanes[0]
+	e["speed"] = clampi(cell, size - 1, Config.TRACK_CELLS - 1)
 
 
 static func make_card(id: String) -> Dictionary:
@@ -177,29 +216,45 @@ func next_segment() -> Dictionary:
 	return _segment_at(turn + 1)
 
 
+func is_alive(index: int) -> bool:
+	return index >= 0 and index < enemies.size() and int(enemies[index]["hp"]) > 0
+
+
+## Gli indici dei nemici ancora in piedi.
+func alive_enemies() -> Array[int]:
+	var out: Array[int] = []
+	for i in enemies.size():
+		if is_alive(i):
+			out.append(i)
+	return out
+
+
 ## La mossa da pilota che il nemico farà in questo turno, o {} se non guida.
-func current_drive() -> Dictionary:
-	if enemy_drive.is_empty():
+func current_drive(index: int) -> Dictionary:
+	var drive: Array = enemies[index]["drive"]
+	if drive.is_empty():
 		return {}
-	return enemy_drive[enemy_drive_index % enemy_drive.size()]
+	return drive[int(enemies[index]["drive_index"]) % drive.size()]
 
 
-func current_intent() -> Dictionary:
-	return enemy_intents[enemy_intent_index % enemy_intents.size()]
+func current_intent(index: int) -> Dictionary:
+	var intents: Array = enemies[index]["intents"]
+	return intents[int(enemies[index]["intent_index"]) % intents.size()]
 
 
-## Danno di un colpo del nemico, compresa la sua velocità.
-func enemy_attack_damage(intent: Dictionary) -> int:
-	var bonus := enemy_speed * Config.ENEMY_DAMAGE_PER_SPEED if use_speed else 0
-	var damage := int(intent["amount"]) + bonus
-	if enemy_fiacco > 0:
+## Danno di un colpo del nemico, compresi Forza e velocità.
+func enemy_attack_damage(index: int, intent: Dictionary) -> int:
+	var e := enemies[index]
+	var bonus := int(e["speed"]) * Config.ENEMY_DAMAGE_PER_SPEED if use_speed else 0
+	var damage := int(intent["amount"]) + bonus + int(e["strength"])
+	if int(e["fiacco"]) > 0:
 		damage = int(floorf(damage * Config.FIACCO_MULTIPLIER))
 	return damage
 
 
 ## Nome della creatura puntata dal prossimo attacco, oppure "" per il giocatore.
-func intent_target_name() -> String:
-	var summon := _summon_by_uid(intent_target)
+func intent_target_name(index: int) -> String:
+	var summon := _summon_by_uid(int(enemies[index]["target"]))
 	return "" if summon.is_empty() else str(summon["name"])
 
 
@@ -209,8 +264,8 @@ func overspeed_damage() -> int:
 
 
 ## Danno che il nemico subirebbe a fine turno con la sua velocità attuale.
-func enemy_overspeed_damage() -> int:
-	return _overspeed(enemy_speed)
+func enemy_overspeed_damage(index: int) -> int:
+	return _overspeed(int(enemies[index]["speed"]))
 
 
 func card_cost(card: Dictionary) -> int:
@@ -226,10 +281,41 @@ func can_play(hand_index: int) -> bool:
 	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
 	if use_speed and speed < CardDB.speed_needed(card["id"], scenario):
 		return false
-	# E una che vale solo sullo stesso binario del nemico vuole il nemico lì.
+	# E una che vale solo sullo stesso binario vuole un nemico lì.
 	if use_speed and CardDB.needs_same_lane(card["id"], scenario) and not same_lane():
 		return false
 	return energy >= card_cost(card)
+
+
+## Vero se la carta colpisce un nemico solo e ce n'è più d'uno da scegliere.
+func needs_target(hand_index: int) -> bool:
+	if hand_index < 0 or hand_index >= hand.size():
+		return false
+	if not CardDB.is_targeted(hand[hand_index]["id"], scenario):
+		return false
+	var choices := 0
+	for i in alive_enemies():
+		if can_target(hand_index, i):
+			choices += 1
+	return choices > 1
+
+
+## Vero se quel nemico può essere il bersaglio della carta.
+func can_target(hand_index: int, index: int) -> bool:
+	if not is_alive(index) or hand_index < 0 or hand_index >= hand.size():
+		return false
+	if use_speed and CardDB.needs_same_lane(hand[hand_index]["id"], scenario):
+		return same_lane_as(index)
+	return true
+
+
+## Il bersaglio di chi non ne sceglie uno: il primo che va bene.
+func default_target(hand_index: int) -> int:
+	for i in alive_enemies():
+		if can_target(hand_index, i):
+			return i
+	var alive := alive_enemies()
+	return alive[0] if not alive.is_empty() else -1
 
 
 ## Oggetto di Junking in corsa: attivare subito un pezzo montato.
@@ -239,100 +325,188 @@ func can_activate_summon(index: int) -> bool:
 
 
 # --- Binari -----------------------------------------------------------------
+# Sui binari stanno il giocatore (PLAYER) e i nemici vivi (il loro indice).
+# Le regole valgono per tutti allo stesso modo, anche tra nemici.
 
+## Vero se almeno un nemico corre sul tuo binario.
 func same_lane() -> bool:
-	return use_speed and player_lane == enemy_lane
+	if not use_speed:
+		return false
+	for i in alive_enemies():
+		if same_lane_as(i):
+			return true
+	return false
 
 
-## La casella più indietro occupata dal nemico: il muso è enemy_speed.
-func enemy_rear() -> int:
-	return enemy_speed - enemy_size + 1
+func same_lane_as(index: int) -> bool:
+	return use_speed and is_alive(index) and int(enemies[index]["lane"]) == player_lane
+
+
+## La casella più indietro occupata dal nemico: il muso è la sua velocità.
+func enemy_rear(index: int) -> int:
+	return int(enemies[index]["speed"]) - int(enemies[index]["size"]) + 1
 
 
 ## Vero se il nemico occupa quella casella (su qualunque binario sia).
-func enemy_covers(cell: int) -> bool:
-	return cell >= enemy_rear() and cell <= enemy_speed
+func enemy_covers(index: int, cell: int) -> bool:
+	return cell >= enemy_rear(index) and cell <= int(enemies[index]["speed"])
 
 
-## Avanza di "amount" caselle, una alla volta. Chi ha davanti l'altro sullo
-## stesso binario lo tampona: gli fa danno e lo spinge avanti, e avanzano
-## entrambi. Chi è già sulla prima casella non può avanzare: è l'altro a
-## scivolare indietro, e se è già in fondo prende danno.
-func _advance(is_player: bool, amount: int) -> void:
+func _cell(u: int) -> int:
+	return speed if u == PLAYER else int(enemies[u]["speed"])
+
+
+func _set_cell(u: int, value: int) -> void:
+	if u == PLAYER:
+		speed = value
+	else:
+		enemies[u]["speed"] = value
+
+
+func _lane(u: int) -> int:
+	return player_lane if u == PLAYER else int(enemies[u]["lane"])
+
+
+func _set_lane(u: int, value: int) -> void:
+	if u == PLAYER:
+		player_lane = value
+	else:
+		enemies[u]["lane"] = value
+
+
+func _size(u: int) -> int:
+	return player_size if u == PLAYER else int(enemies[u]["size"])
+
+
+func _rear(u: int) -> int:
+	return _cell(u) - _size(u) + 1
+
+
+func _impact(u: int) -> int:
+	return player_impact if u == PLAYER else int(enemies[u]["impact"])
+
+
+func _unit_alive(u: int) -> bool:
+	return player_hp > 0 if u == PLAYER else is_alive(u)
+
+
+func _unit_name(u: int) -> String:
+	return "il tuo mezzo" if u == PLAYER else str(enemies[u]["name"])
+
+
+## Chi è sui binari: il giocatore e i nemici vivi.
+func _units() -> Array[int]:
+	var out: Array[int] = [PLAYER]
+	out.append_array(alive_enemies())
+	return out
+
+
+## Chi occupa quella casella di quel binario, oppure NOBODY.
+func _occupant(lane: int, cell: int, exclude: int) -> int:
+	for v in _units():
+		if v != exclude and _lane(v) == lane and cell >= _rear(v) and cell <= _cell(v):
+			return v
+	return NOBODY
+
+
+## Chi, su quel binario, sta nelle caselle occupate da u.
+func _overlapping(u: int, lane: int) -> Array[int]:
+	var out: Array[int] = []
+	for v in _units():
+		if v != u and _lane(v) == lane and _rear(v) <= _cell(u) and _cell(v) >= _rear(u):
+			out.append(v)
+	return out
+
+
+## Lo scontro è deciso: il giocatore è a terra o non resta nessun nemico.
+func _over() -> bool:
+	return player_hp <= 0 or alive_enemies().is_empty()
+
+
+## Avanza di "amount" caselle, una alla volta. Chi ha davanti un altro mezzo
+## sullo stesso binario lo tampona: gli fa danno e lo spinge avanti, e
+## avanzano entrambi. Chi è già sulla prima casella non può avanzare: sono
+## tutti gli altri a scivolare indietro, e chi è già in fondo prende danno.
+func _advance(u: int, amount: int) -> void:
 	var last := Config.TRACK_CELLS - 1
 	for i in amount:
-		if player_hp <= 0 or enemy_hp <= 0:
+		if _over() or not _unit_alive(u):
 			return
-		var mine := speed if is_player else enemy_speed
-		if mine >= last:
-			_slide_back(not is_player)
+		if _cell(u) >= last:
+			for v in _units():
+				if v != u:
+					_slide_back(v)
 			continue
-		if _blocked_ahead(is_player):
-			_ram(is_player)
-			_advance(not is_player, 1)
-			if _blocked_ahead(is_player):
+		var ahead := _occupant(_lane(u), _cell(u) + 1, u)
+		if ahead != NOBODY:
+			_ram(u, ahead)
+			if _over() or not _unit_alive(u):
+				return
+			if _unit_alive(ahead):
+				_advance(ahead, 1)
+			if _occupant(_lane(u), _cell(u) + 1, u) != NOBODY:
 				continue  # l'altro non si è potuto spostare
-		if is_player:
-			speed += 1
-		else:
-			enemy_speed += 1
+		_set_cell(u, _cell(u) + 1)
 
 
-## Vero se, sullo stesso binario, la casella subito davanti è dell'altro.
-## Il nemico può occupare più caselle: davanti al giocatore c'è la sua coda.
-func _blocked_ahead(is_player: bool) -> bool:
-	if not same_lane():
-		return false
-	if is_player:
-		return speed + 1 == enemy_rear()
-	return enemy_speed + 1 == speed
-
-
-## L'altro è sul bordo davanti e accelera: questo scivola indietro di una
-## casella. Se è già sull'ultima, viene seminato e prende danno.
-func _slide_back(is_player: bool) -> void:
-	if is_player:
-		if speed > 0:
+## Uno davanti accelera dal bordo: questo scivola indietro di una casella. Se
+## è già sull'ultima, viene seminato e prende danno.
+func _slide_back(u: int) -> void:
+	if not _unit_alive(u):
+		return
+	if _rear(u) > 0:
+		if u == PLAYER:
 			_lose_speed(1)
-			return
+		else:
+			_enemy_back(u, 1)
+		return
+	if u == PLAYER:
 		player_hp = maxi(0, player_hp - Config.EDGE_DAMAGE)
 		player_hit.emit(Config.EDGE_DAMAGE, "edge", 0)
 		logged.emit("Sei in fondo e non puoi arretrare: subisci %d danni." % Config.EDGE_DAMAGE)
 	else:
-		if enemy_rear() > 0:
-			_enemy_back(1)
-			return
-		enemy_hp = maxi(0, enemy_hp - Config.EDGE_DAMAGE)
-		enemy_hit.emit(Config.EDGE_DAMAGE, 0)
-		noted.emit("Seminato!", "enemy")
-		logged.emit("%s è in fondo e non può arretrare: subisce %d danni." % [enemy_name, Config.EDGE_DAMAGE])
+		logged.emit("%s è in fondo e non può arretrare: subisce %d danni." % [enemies[u]["name"], Config.EDGE_DAMAGE])
+		noted.emit("Seminato!", "enemy", u)
+		_hurt_enemy(u, Config.EDGE_DAMAGE, 0)
+
+
+## Quante caselle può arretrare senza finire addosso a chi gli sta dietro.
+func _room_behind(u: int) -> int:
+	var room := _rear(u)
+	for v in _units():
+		if v != u and _lane(v) == _lane(u) and _cell(v) < _rear(u):
+			room = mini(room, _rear(u) - _cell(v) - 1)
+	return maxi(0, room)
 
 
 ## Il nemico arretra, senza superare chi gli sta dietro sul suo binario.
-func _enemy_back(amount: int) -> void:
-	var lost := mini(enemy_rear(), amount)
-	if same_lane() and speed < enemy_rear():
-		lost = mini(lost, enemy_rear() - speed - 1)
-	enemy_speed -= maxi(0, lost)
+func _enemy_back(index: int, amount: int) -> int:
+	var lost := mini(amount, _room_behind(index))
+	enemies[index]["speed"] = int(enemies[index]["speed"]) - lost
+	return lost
 
 
 ## Scontro: chi viene colpito subisce il danno pieno, chi colpisce una parte.
-## Lo scudo assorbe entrambi.
-func _ram(by_player: bool) -> void:
-	# Il danno è l'urto di chi colpisce.
-	var impact := player_impact if by_player else enemy_impact
+## Lo scudo assorbe entrambi. Il danno è l'urto di chi colpisce.
+func _ram(by: int, victim: int) -> void:
+	var impact := _impact(by)
 	var recoil := int(roundf(impact * Config.COLLISION_RECOIL))
-	_collision_hit(not by_player, impact)
-	_collision_hit(by_player, recoil)
-	if by_player:
-		noted.emit("Scontro!", "enemy")
-		logged.emit("Ti scontri con %s." % enemy_name)
+	if by == PLAYER:
+		noted.emit("Scontro!", "enemy", victim)
+		logged.emit("Ti scontri con %s." % _unit_name(victim))
+	elif victim == PLAYER:
+		logged.emit("%s ti viene addosso." % _unit_name(by))
 	else:
-		logged.emit("%s ti viene addosso." % enemy_name)
+		noted.emit("Scontro!", "enemy", victim)
+		logged.emit("%s urta %s." % [_unit_name(by), _unit_name(victim)])
+	_collision_hit(victim, impact)
+	_collision_hit(by, recoil)
 
 
-func _collision_hit(on_player: bool, amount: int) -> void:
-	if on_player:
+func _collision_hit(u: int, amount: int) -> void:
+	if not _unit_alive(u):
+		return
+	if u == PLAYER:
 		var absorbed := mini(player_block, amount)
 		player_block -= absorbed
 		if absorbed > 0:
@@ -340,77 +514,66 @@ func _collision_hit(on_player: bool, amount: int) -> void:
 		player_hp = maxi(0, player_hp - (amount - absorbed))
 		player_hit.emit(amount - absorbed, "ram", 0)
 	else:
-		var absorbed := mini(enemy_block, amount)
-		enemy_block -= absorbed
-		enemy_hp = maxi(0, enemy_hp - (amount - absorbed))
-		enemy_hit.emit(amount - absorbed, absorbed)
+		var absorbed := mini(int(enemies[u]["block"]), amount)
+		enemies[u]["block"] = int(enemies[u]["block"]) - absorbed
+		_hurt_enemy(u, amount - absorbed, absorbed)
 
 
-## Cambio di binario. Se la casella d'arrivo è occupata c'è uno scontro di
-## fianco. Chi colpisce resta sul suo binario, a meno che sia più grosso: in
-## quel caso spinge via l'altro e prende il posto. Chi viene spinto contro il
-## muro (non c'è un altro binario oltre) prende danno come chi finisce oltre
-## il fondo e perde 1 velocità.
-func _switch(is_player: bool, target: int) -> void:
-	var from := player_lane if is_player else enemy_lane
-	var other_lane := enemy_lane if is_player else player_lane
-	var occupied := other_lane == target and enemy_covers(speed)
-	if not occupied:
-		if is_player:
-			player_lane = target
+## Cambio di binario. Se le caselle d'arrivo sono occupate c'è uno scontro di
+## fianco con chi ci sta. Chi colpisce resta sul suo binario, a meno che sia
+## più grosso: in quel caso spinge via l'altro e prende il posto. Chi viene
+## spinto e non ha un binario libero dove andare sbatte contro il muro: prende
+## danno come chi finisce oltre il fondo e perde 1 velocità.
+func _switch(u: int, target: int) -> void:
+	var from := _lane(u)
+	var hits := _overlapping(u, target)
+	if hits.is_empty():
+		_set_lane(u, target)
+		if u == PLAYER:
+			logged.emit("Cambi binario.")
 		else:
-			enemy_lane = target
-		logged.emit("Cambi binario." if is_player else "%s cambia binario." % enemy_name)
-		if not is_player:
-			noted.emit("Cambia binario", "enemy")
+			logged.emit("%s cambia binario." % _unit_name(u))
+			noted.emit("Cambia binario", "enemy", u)
 		return
-	_ram(is_player)
-	if player_hp <= 0 or enemy_hp <= 0:
-		return
-	var my_size := player_size if is_player else enemy_size
-	var their_size := enemy_size if is_player else player_size
-	if my_size <= their_size:
-		return  # pari o più piccolo: lo scontro c'è, ma resta dov'è
-	# Più grosso: spinge l'altro nel binario oltre, se esiste.
-	var beyond := target + (target - from)
-	if beyond >= 0 and beyond < Config.LANES:
-		if is_player:
-			enemy_lane = beyond
-		else:
-			player_lane = beyond
-	else:
-		_wall_slam(not is_player)
-		if player_hp <= 0 or enemy_hp <= 0:
+	for v in hits:
+		_ram(u, v)
+		if _over() or not _unit_alive(u):
 			return
-		if other_lane == target and enemy_covers(speed):
-			return  # l'altro è ancora lì: non c'è posto
-	if is_player:
-		player_lane = target
-	else:
-		enemy_lane = target
+		if not _unit_alive(v) or _size(u) <= _size(v):
+			continue  # pari o più piccolo: lo scontro c'è, ma resta dov'è
+		var beyond := target + (target - from)
+		if beyond >= 0 and beyond < Config.LANES and _overlapping(v, beyond).is_empty():
+			_set_lane(v, beyond)
+		else:
+			_wall_slam(v)
+			if _over() or not _unit_alive(u):
+				return
+	if _overlapping(u, target).is_empty():
+		_set_lane(u, target)
 
 
 ## Spinto contro il muro: danno come oltre il fondo, e 1 velocità in meno.
-func _wall_slam(on_player: bool) -> void:
-	if on_player:
+func _wall_slam(u: int) -> void:
+	if u == PLAYER:
 		player_hp = maxi(0, player_hp - Config.EDGE_DAMAGE)
 		player_hit.emit(Config.EDGE_DAMAGE, "wall", 0)
 		logged.emit("Finisci contro il muro: subisci %d danni." % Config.EDGE_DAMAGE)
-		if player_hp > 0:
-			_slide_back(true)
 	else:
-		enemy_hp = maxi(0, enemy_hp - Config.EDGE_DAMAGE)
-		enemy_hit.emit(Config.EDGE_DAMAGE, 0)
-		noted.emit("Contro il muro!", "enemy")
-		if enemy_hp > 0:
-			_slide_back(false)
+		noted.emit("Contro il muro!", "enemy", u)
+		_hurt_enemy(u, Config.EDGE_DAMAGE, 0)
+	if _unit_alive(u):
+		_slide_back(u)
 
 
 # --- Azioni del giocatore --------------------------------------------------
 
-func play_card(hand_index: int) -> bool:
+## Gioca una carta. "target" è il nemico scelto; -1 lo sceglie da solo (serve
+## quando i nemici sono uno solo, o alle prove).
+func play_card(hand_index: int, target: int = -1) -> bool:
 	if not can_play(hand_index):
 		return false
+	if not can_target(hand_index, target):
+		target = default_target(hand_index)
 	var card := hand[hand_index]
 	var id: String = card["id"]
 	var face := CardDB.face(id, scenario)
@@ -427,14 +590,16 @@ func play_card(hand_index: int) -> bool:
 	else:
 		discard_pile.append(card)
 
-	_action_enemy_lost = 0
-	_apply_effects(face["effects"])
+	_clear_lost()
+	_apply_effects(face["effects"], target)
 	_end_action(CardDB.get_card(id)["owner"])
 	if consumed:
 		_on_consumed()
 
-	if enemy_hp <= 0:
+	if alive_enemies().is_empty():
 		_finish(true)
+	elif player_hp <= 0:
+		_finish(false)  # uno scontro voluto da te può esserti fatale
 	changed.emit()
 	return true
 
@@ -447,7 +612,7 @@ func activate_summon(index: int) -> bool:
 	var summon := summons[index]
 	logged.emit("Attivi %s." % summon["name"])
 	_summon_acts(summon)
-	if enemy_hp <= 0:
+	if alive_enemies().is_empty():
 		_finish(true)
 	changed.emit()
 	return true
@@ -458,7 +623,7 @@ func end_turn() -> void:
 		return
 	for summon: Dictionary in summons.duplicate():
 		_summon_acts(summon)
-		if enemy_hp <= 0:
+		if alive_enemies().is_empty():
 			_finish(true)
 			changed.emit()
 			return
@@ -469,8 +634,13 @@ func end_turn() -> void:
 		_finish(false)
 		changed.emit()
 		return
-	_enemy_turn()
-	if enemy_hp <= 0:
+	for i in enemies.size():
+		if not is_alive(i):
+			continue
+		_enemy_turn(i)
+		if _over():
+			break
+	if alive_enemies().is_empty():
 		_finish(true)
 		changed.emit()
 		return
@@ -479,9 +649,9 @@ func end_turn() -> void:
 		changed.emit()
 		return
 	_start_player_turn()
-	# L'accelerata di inizio turno può seminare il nemico.
-	if enemy_hp <= 0 and not finished:
-		_finish(true)
+	# L'accelerata di inizio turno può seminare l'ultimo nemico.
+	if not finished and _over():
+		_finish(alive_enemies().is_empty())
 		changed.emit()
 
 
@@ -505,9 +675,10 @@ func _start_player_turn() -> void:
 	summon_activated = false
 	energy = Config.ENERGY_PER_TURN
 	if turn > 1 and use_speed:
-		_advance(true, Config.SPEED_PER_TURN)
+		_advance(PLAYER, Config.SPEED_PER_TURN)
 	_apply_turbo()
-	_pick_intent_target()
+	for i in alive_enemies():
+		_pick_intent_target(i)
 	var segment := current_segment()
 	var limit: int = segment["limit"]
 	var limit_text := "nessun limite" if limit < 0 else "limite di velocità %d" % limit
@@ -518,29 +689,35 @@ func _start_player_turn() -> void:
 
 
 ## Il bersaglio dell'attacco si decide quando l'intenzione diventa visibile.
-func _pick_intent_target() -> void:
-	intent_target = -1
-	if use_speed or summons.is_empty() or current_intent()["type"] != "attack":
+func _pick_intent_target(index: int) -> void:
+	enemies[index]["target"] = -1
+	if use_speed or summons.is_empty() or current_intent(index)["type"] != "attack":
 		return
 	if rng.randf() < Config.CREATURE_TARGET_CHANCE:
-		intent_target = summons[rng.randi_range(0, summons.size() - 1)]["uid"]
+		enemies[index]["target"] = summons[rng.randi_range(0, summons.size() - 1)]["uid"]
 
 
-func _apply_effects(effects: Array) -> void:
+## Applica gli effetti di una carta. "target" è il nemico scelto per gli
+## effetti che ne colpiscono uno solo.
+func _apply_effects(effects: Array, target: int) -> void:
 	for effect: Dictionary in effects:
 		var amount: int = int(effect.get("amount", 0)) + int(effect.get("per_speed", 0)) * speed
 		match effect["type"]:
 			"damage":
 				for i in int(effect.get("hits", 1)):
-					_damage_enemy(amount + strength + turn_damage)
+					if effect.get("all", false):
+						for e in alive_enemies():
+							_damage_enemy(e, amount + strength + turn_damage)
+					else:
+						_damage_enemy(target, amount + strength + turn_damage)
 			"damage_per_consumed":
-				_damage_enemy(amount + int(effect["per_consumed"]) * consumed_pile.size() + strength + turn_damage)
+				_damage_enemy(target, amount + int(effect["per_consumed"]) * consumed_pile.size() + strength + turn_damage)
 			"block":
 				player_block += amount
 			"speed":
 				if use_speed:
 					if amount >= 0:
-						_advance(true, amount)
+						_advance(PLAYER, amount)
 					else:
 						_lose_speed(-amount)
 			"draw":
@@ -549,54 +726,59 @@ func _apply_effects(effects: Array) -> void:
 				var converted := int(player_block * float(effect.get("ratio", 1.0)))
 				player_block = 0
 				if converted > 0:
-					_damage_enemy(converted)
+					_damage_enemy(target, converted)
 			"turn_damage":
 				turn_damage += amount
 			"status":
 				match effect["status"]:
 					"fragile":
-						enemy_fragile += amount
-						noted.emit("Fragile %d" % enemy_fragile, "enemy")
+						for e in alive_enemies():
+							enemies[e]["fragile"] = int(enemies[e]["fragile"]) + amount
+							noted.emit("Fragile %d" % enemies[e]["fragile"], "enemy", e)
 					"forza":
 						strength += amount
-						noted.emit("Forza +%d" % amount, "player")
+						noted.emit("Forza +%d" % amount, "player", PLAYER)
 					"bruciatura":
-						if effect.get("same_lane", false) and not same_lane():
+						if effect.get("same_lane", false) and not same_lane_as(target):
 							continue
-						_burn_enemy(amount)
+						_burn_enemy(target, amount)
 					"fiacco":
-						enemy_fiacco += amount
-						noted.emit("Fiacco %d" % enemy_fiacco, "enemy")
+						for e in alive_enemies():
+							enemies[e]["fiacco"] = int(enemies[e]["fiacco"]) + amount
+							noted.emit("Fiacco %d" % enemies[e]["fiacco"], "enemy", e)
 					"turbo":
 						turbo += amount
-						noted.emit("Turbo %d" % turbo, "player")
+						noted.emit("Turbo %d" % turbo, "player", PLAYER)
 					"guasto":
 						guasto += amount
-						noted.emit("Guasto %d" % guasto, "player")
+						noted.emit("Guasto %d" % guasto, "player", PLAYER)
 			"switch":
 				if use_speed:
-					_switch(true, (player_lane + 1) % Config.LANES)
+					_switch(PLAYER, (player_lane + 1) % Config.LANES)
 			"enemy_speed":
-				if use_speed:
+				if use_speed and is_alive(target):
 					if amount >= 0:
-						_advance(false, amount)
+						_advance(target, amount)
 					else:
-						_enemy_back(-amount)
+						_enemy_back(target, -amount)
 			"enemy_block_damage":
-				enemy_block = maxi(0, enemy_block - amount)
-		if enemy_hp <= 0:
+				if is_alive(target):
+					enemies[target]["block"] = maxi(0, int(enemies[target]["block"]) - amount)
+		if _over():
 			break
 
 
-## Bruciatura al nemico. La reliquia di Junking a piedi la rende più forte
+## Bruciatura a un nemico. La reliquia di Junking a piedi la rende più forte
 ## dopo che hai perso scudo per un danno.
-func _burn_enemy(amount: int) -> void:
+func _burn_enemy(index: int, amount: int) -> void:
+	if not is_alive(index):
+		return
 	# Reliquia di Junking a piedi (in corsa vale l'altra faccia).
 	if burn_boost and character == "junking" and not use_speed:
 		amount += Config.JUNKING_BURN
 		burn_boost = false
-	enemy_burn += amount
-	noted.emit("Bruciatura %d" % enemy_burn, "enemy")
+	enemies[index]["burn"] = int(enemies[index]["burn"]) + amount
+	noted.emit("Bruciatura %d" % enemies[index]["burn"], "enemy", index)
 
 
 ## Turbo e Guasto scattano a inizio turno e poi si azzerano. Se ci sono
@@ -609,10 +791,12 @@ func _apply_turbo() -> void:
 		return
 	if net > 0:
 		logged.emit("Turbo: +%d velocità." % net)
-		_advance(true, net)
-		# Reliquia di Junking in corsa.
-		if character == "junking" and same_lane() and enemy_hp > 0:
-			_burn_enemy(Config.JUNKING_BURN)
+		_advance(PLAYER, net)
+		# Reliquia di Junking in corsa: brucia chi ti corre accanto, sul tuo binario.
+		if character == "junking":
+			for i in alive_enemies():
+				if same_lane_as(i):
+					_burn_enemy(i, Config.JUNKING_BURN)
 	else:
 		# Il Guasto toglie velocità; se non ne hai abbastanza, prendi danno
 		# come chi viene spinto oltre il fondo.
@@ -623,19 +807,28 @@ func _apply_turbo() -> void:
 			player_hit.emit(Config.EDGE_DAMAGE, "edge", 0)
 
 
+func _clear_lost() -> void:
+	for e: Dictionary in enemies:
+		e["lost"] = 0
+
+
 ## Chiude un'azione del giocatore (una carta o un'evocazione che agisce).
 ## owner: chi ha portato la carta, oppure "" per le evocazioni.
 func _end_action(owner: String) -> void:
-	if _action_enemy_lost <= 0:
-		return
-	if use_speed:
-		# Stesse regole del giocatore: 1 velocità ogni N punti di vita persi.
-		_enemy_back(ceili(float(_action_enemy_lost) / Config.SPEED_LOSS_DAMAGE_STEP))
-		# Oggetto del TurboDiesel69.
-		if vehicle == "turbodiesel69" and owner == vehicle:
-			_advance(true, Config.TURBO_SPEED_GAIN)
-			noted.emit("+%d velocità" % Config.TURBO_SPEED_GAIN, "player")
-	_action_enemy_lost = 0
+	var any := false
+	for i in enemies.size():
+		var lost := int(enemies[i]["lost"])
+		enemies[i]["lost"] = 0
+		if lost <= 0:
+			continue
+		any = true
+		if use_speed and is_alive(i):
+			# Stesse regole del giocatore: 1 velocità ogni N punti di vita persi.
+			_enemy_back(i, ceili(float(lost) / Config.SPEED_LOSS_DAMAGE_STEP))
+	# Oggetto del TurboDiesel69: una volta per carta.
+	if any and use_speed and vehicle == "turbodiesel69" and owner == vehicle and not _over():
+		_advance(PLAYER, Config.TURBO_SPEED_GAIN)
+		noted.emit("+%d velocità" % Config.TURBO_SPEED_GAIN, "player", PLAYER)
 
 
 ## Oggetto di Junkiddo: un'altra carta in mano costa meno.
@@ -654,11 +847,9 @@ func _on_consumed() -> void:
 
 
 ## Perdita di velocità del giocatore, per qualunque motivo. Restituisce quanta.
+## Sullo stesso binario non si arretra oltre chi sta dietro.
 func _lose_speed(amount: int) -> int:
-	var lost := mini(speed, amount)
-	# Sullo stesso binario non si arretra oltre chi sta dietro.
-	if same_lane() and enemy_speed < speed:
-		lost = mini(lost, speed - enemy_speed - 1)
+	var lost := mini(amount, _room_behind(PLAYER)) if use_speed else mini(speed, amount)
 	if lost <= 0:
 		return 0
 	speed -= lost
@@ -666,7 +857,7 @@ func _lose_speed(amount: int) -> int:
 	if vehicle == "atsniffer42b" and use_speed:
 		var gained := lost * Config.ATS_BLOCK_PER_SPEED_LOST
 		player_block += gained
-		noted.emit("+%d scudo" % gained, "player")
+		noted.emit("+%d scudo" % gained, "player", PLAYER)
 	return lost
 
 
@@ -681,8 +872,9 @@ func _summon(card: Dictionary, face: Dictionary) -> void:
 
 
 func _summon_acts(summon: Dictionary) -> void:
-	_action_enemy_lost = 0
-	_apply_effects(summon["effects"])
+	_clear_lost()
+	var alive := alive_enemies()
+	_apply_effects(summon["effects"], alive[0] if not alive.is_empty() else -1)
 	_end_action("")
 	if use_speed:
 		summon["charges"] = int(summon["charges"]) - 1
@@ -695,8 +887,9 @@ func _summon_acts(summon: Dictionary) -> void:
 func _remove_summon(summon: Dictionary) -> void:
 	summons.erase(summon)
 	discard_pile.append(summon["card"])
-	if intent_target == int(summon["uid"]):
-		intent_target = -1
+	for e: Dictionary in enemies:
+		if int(e["target"]) == int(summon["uid"]):
+			e["target"] = -1
 
 
 func _summon_by_uid(uid: int) -> Dictionary:
@@ -721,77 +914,98 @@ func _apply_speed_limit() -> void:
 		str(segment["name"]).to_lower(), speed, segment["limit"], damage])
 
 
-func _enemy_turn() -> void:
+## Il turno di un nemico: bruciatura, mossa da pilota, azione, limite del tratto.
+func _enemy_turn(index: int) -> void:
+	var e := enemies[index]
+	var name: String = e["name"]
 	# Bruciatura: danno a inizio turno che ignora lo scudo, poi cala di 1.
-	if enemy_burn > 0:
-		enemy_hp = maxi(0, enemy_hp - enemy_burn)
-		enemy_hit.emit(enemy_burn, 0)
-		logged.emit("%s brucia: %d danni." % [enemy_name, enemy_burn])
-		enemy_burn -= 1
-		if enemy_hp <= 0:
+	var burn := int(e["burn"])
+	if burn > 0:
+		logged.emit("%s brucia: %d danni." % [name, burn])
+		e["burn"] = burn - 1
+		_hurt_enemy(index, burn, 0)
+		if not is_alive(index):
 			return
-	enemy_block = 0
+	e["block"] = 0
 	if use_speed and turn > 1:
-		_advance(false, Config.SPEED_PER_TURN)
+		_advance(index, Config.SPEED_PER_TURN)
 	# Prima la mossa da pilota, poi l'azione del mezzo.
-	_enemy_drives(current_drive())
-	if not enemy_drive.is_empty():
-		enemy_drive_index = (enemy_drive_index + 1) % enemy_drive.size()
-	if player_hp <= 0 or enemy_hp <= 0:
+	var drive := current_drive(index)
+	_enemy_drives(index, drive)
+	if not (e["drive"] as Array).is_empty():
+		e["drive_index"] = (int(e["drive_index"]) + 1) % (e["drive"] as Array).size()
+	if player_hp <= 0 or not is_alive(index):
 		return
-	var intent := current_intent()
-	enemy_acted.emit(intent)
+	var intent := current_intent(index)
+	enemy_acted.emit(index, intent)
 	match intent["type"]:
 		"attack":
-			_enemy_attack(intent)
+			_enemy_attack(index, intent)
 		"block":
-			enemy_block += int(intent["amount"])
-			logged.emit("%s si difende: %d blocco." % [enemy_name, intent["amount"]])
+			e["block"] = int(e["block"]) + int(intent["amount"])
+			logged.emit("%s si difende: %d blocco." % [name, intent["amount"]])
+		"buff":
+			# Per ora l'unico rinforzo è la Forza: a sé o a tutto il gruppo.
+			var who: Array[int] = [index]
+			if intent.get("all", false):
+				who = alive_enemies()
+			for i in who:
+				enemies[i]["strength"] = int(enemies[i]["strength"]) + int(intent["amount"])
+				noted.emit("Forza +%d" % intent["amount"], "enemy", i)
+			logged.emit("%s si rinforza." % name)
+		"debuff":
+			match str(intent["status"]):
+				"guasto":
+					if use_speed:
+						guasto += int(intent["amount"])
+						noted.emit("Guasto %d" % guasto, "player", PLAYER)
+						logged.emit("%s ti manda in guasto: Guasto %d." % [name, guasto])
 	# Anche il nemico si fa male sopra il limite del tratto.
-	var derail := enemy_overspeed_damage()
-	if derail > 0 and player_hp > 0:
-		enemy_hp = maxi(0, enemy_hp - derail)
-		enemy_hit.emit(derail, 0)
-		noted.emit("Troppo veloce!", "enemy")
-		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [enemy_name, derail])
-	if enemy_fragile > 0:
-		enemy_fragile -= 1
-	if enemy_fiacco > 0:
-		enemy_fiacco -= 1
-	enemy_intent_index = (enemy_intent_index + 1) % enemy_intents.size()
+	var derail := enemy_overspeed_damage(index)
+	if derail > 0 and player_hp > 0 and is_alive(index):
+		noted.emit("Troppo veloce!", "enemy", index)
+		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [name, derail])
+		_hurt_enemy(index, derail, 0)
+	if int(e["fragile"]) > 0:
+		e["fragile"] = int(e["fragile"]) - 1
+	if int(e["fiacco"]) > 0:
+		e["fiacco"] = int(e["fiacco"]) - 1
+	e["intent_index"] = (int(e["intent_index"]) + 1) % (e["intents"] as Array).size()
 
 
 ## La mossa da pilota del nemico: accelera, frena o cambia binario.
-func _enemy_drives(drive: Dictionary) -> void:
+func _enemy_drives(index: int, drive: Dictionary) -> void:
 	if drive.is_empty() or not use_speed:
 		return
+	var name: String = enemies[index]["name"]
 	match drive["type"]:
 		"speed":
 			var amount: int = drive["amount"]
 			if amount >= 0:
-				logged.emit("%s accelera." % enemy_name)
-				_advance(false, amount)
+				logged.emit("%s accelera." % name)
+				_advance(index, amount)
 			else:
-				logged.emit("%s frena." % enemy_name)
-				_enemy_back(-amount)
+				logged.emit("%s frena." % name)
+				_enemy_back(index, -amount)
 		"switch":
-			# Viene sul tuo binario, o se ne va se c'è già. Non può mettersi
-			# dove sei tu.
-			var target := player_lane if enemy_lane != player_lane else (enemy_lane + 1) % Config.LANES
-			_switch(false, target)
+			# Viene sul tuo binario, o se ne va se c'è già.
+			var lane := _lane(index)
+			var target := player_lane if lane != player_lane else (lane + 1) % Config.LANES
+			_switch(index, target)
 
 
-func _enemy_attack(intent: Dictionary) -> void:
+func _enemy_attack(index: int, intent: Dictionary) -> void:
+	var e := enemies[index]
 	var lost_hp := 0
-	var damage := enemy_attack_damage(intent)
+	var damage := enemy_attack_damage(index, intent)
 	for i in int(intent.get("hits", 1)):
-		var target := _summon_by_uid(intent_target)
+		var target := _summon_by_uid(int(e["target"]))
 		if not target.is_empty():
 			target["hp"] = int(target["hp"]) - damage
-			logged.emit("%s colpisce %s: %d danni." % [enemy_name, target["name"], damage])
+			logged.emit("%s colpisce %s: %d danni." % [e["name"], target["name"], damage])
 			if int(target["hp"]) <= 0:
 				logged.emit("  %s è distrutto." % target["name"])
-				noted.emit("%s distrutto" % target["name"], "player")
+				noted.emit("%s distrutto" % target["name"], "player", PLAYER)
 				_remove_summon(target)
 			continue
 		var absorbed := mini(player_block, damage)
@@ -808,7 +1022,7 @@ func _enemy_attack(intent: Dictionary) -> void:
 	# Calo di velocità in base al danno: 1 ogni N punti di vita persi.
 	var speed_loss := _lose_speed(ceili(float(lost_hp) / Config.SPEED_LOSS_DAMAGE_STEP))
 	player_hit.emit(lost_hp, "attack", speed_loss)
-	var text := "%s attacca: perdi %d vita" % [enemy_name, lost_hp]
+	var text := "%s attacca: perdi %d vita" % [e["name"], lost_hp]
 	if speed_loss > 0:
 		text += " e %d velocità" % speed_loss
 	logged.emit(text + ".")
@@ -823,21 +1037,40 @@ func _try_parry() -> bool:
 	parry_streak += 1
 	var saviour := summons[rng.randi_range(0, summons.size() - 1)]
 	logged.emit("  %s para il colpo mortale e muore." % saviour["name"])
-	noted.emit("%s para il colpo!" % saviour["name"], "player")
+	noted.emit("%s para il colpo!" % saviour["name"], "player", PLAYER)
 	_remove_summon(saviour)
 	return true
 
 
-func _damage_enemy(amount: int) -> void:
-	if enemy_fragile > 0:
+## Un colpo del giocatore a un nemico: Fragile, scudo, e la vita persa conta
+## per il calo di velocità.
+func _damage_enemy(index: int, amount: int) -> void:
+	if not is_alive(index):
+		return
+	var e := enemies[index]
+	if int(e["fragile"]) > 0:
 		amount = ceili(amount * Config.FRAGILE_MULTIPLIER)
-	var absorbed := mini(enemy_block, amount)
-	enemy_block -= absorbed
-	var lost := mini(enemy_hp, amount - absorbed)
-	enemy_hp -= lost
-	_action_enemy_lost += lost
-	enemy_hit.emit(amount - absorbed, absorbed)
-	logged.emit("  %d danni al nemico%s." % [amount, "" if absorbed == 0 else " (%d bloccati)" % absorbed])
+	var absorbed := mini(int(e["block"]), amount)
+	e["block"] = int(e["block"]) - absorbed
+	var lost := mini(int(e["hp"]), amount - absorbed)
+	e["lost"] = int(e["lost"]) + lost
+	logged.emit("  %d danni a %s%s." % [amount, e["name"], "" if absorbed == 0 else " (%d bloccati)" % absorbed])
+	_hurt_enemy(index, amount - absorbed, absorbed)
+
+
+## Toglie vita a un nemico (lo scudo è già stato contato) e lo avvisa a
+## schermo. Se muore lascia i binari.
+func _hurt_enemy(index: int, amount: int, absorbed: int) -> void:
+	var e := enemies[index]
+	if bool(e["dead"]):
+		return
+	e["hp"] = maxi(0, int(e["hp"]) - maxi(0, amount))
+	enemy_hit.emit(index, maxi(0, amount), absorbed)
+	if int(e["hp"]) <= 0:
+		e["dead"] = true
+		e["block"] = 0
+		logged.emit("%s è fuori combattimento." % e["name"])
+		enemy_died.emit(index)
 
 
 func _draw(count: int) -> void:
@@ -860,6 +1093,8 @@ func _shuffle(cards: Array[Dictionary]) -> void:
 
 
 func _finish(won: bool) -> void:
+	if finished:
+		return
 	finished = true
 	victory = won
 	logged.emit("Vittoria!" if won else "Sconfitta.")

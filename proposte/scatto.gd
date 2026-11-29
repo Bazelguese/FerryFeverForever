@@ -6,6 +6,8 @@ extends Control
 ##
 ## Il primo argomento è la schermata: rail, foot, menu, mazzo oppure mappa.
 ## Con l'ultimo il puntatore viene portato sopra la carta indicata.
+## "scontro=predoni" (o un altro di Config.ENCOUNTERS) sceglie i nemici;
+## "bersaglio" sceglie la prima carta che vuole un bersaglio e mostra la scelta.
 
 const Main := preload("res://scripts/main.gd")
 const Game := preload("res://scripts/game.gd")
@@ -28,13 +30,24 @@ func _ready() -> void:
 	main.scenario = "rail" if args[0] in ["mazzo", "menu", "film"] else args[0]
 	main.character = args[1]
 	main.vehicle = args[2]
+	for arg in args:
+		if arg.begins_with("scontro="):
+			main.encounter = arg.trim_prefix("scontro=")
 	add_child(main)
 
 
 func _process(_delta: float) -> void:
 	frames += 1
-	if frames == 150 and args.size() > 4:
+	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
 		main.card_views[int(args[4])]._on_hover(true)
+	if frames == 150 and "bersaglio" in args:
+		for i in main.card_views.size():
+			if main.combat.needs_target(i) and main.combat.can_play(i):
+				main._on_card_chosen(main.card_views[i])
+				var alive: Array = main.combat.alive_enemies()
+				var rect: Rect2 = main.hud.enemy_rects[alive[alive.size() - 1]]
+				Input.warp_mouse(rect.get_center() * 4.0)
+				break
 	if frames == 150 and args[0] in ["mazzo", "menu"]:
 		main.menu.character = args[1]
 		main.menu.vehicle = args[2]
