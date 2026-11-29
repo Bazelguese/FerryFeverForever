@@ -55,7 +55,8 @@ const ANIMS := {
 	"character": [["step", "PASSO", 0.0, 1.0, 0.25], ["bounce", "SALTELLO", 0.0, 4.0, 1.0]],
 	"vehicle": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["sway", "ROLLIO", 0.0, 4.0, 1.0]],
 	"trivella": [["bob", "SOBBALZO", 0.0, 4.0, 1.0], ["spin", "PUNTA", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 3.0]],
-	"mostro": [["breath", "RESPIRO", 0.0, 4.0, 1.0], ["tendrils", "TENTACOLI", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 2.6]],
+	"mostro": [["breath", "RESPIRO", 0.0, 4.0, 1.0], ["tendrils", "TENTACOLI", 0.0, 4.0, 1.0], ["lunge", "AFFONDO", 0.0, 6.0, 2.6],
+		["swipe", "ARTIGLIATA", 0.0, 3.0, 1.3]],
 }
 const SEGMENTS := ["Rettilineo", "Curva", "Galleria", "Ponte"]
 

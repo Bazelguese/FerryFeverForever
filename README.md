@@ -277,7 +277,6 @@ provvisorio e serve solo a far girare il prototipo:
 - tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
   nomi e dagli stili di gioco;
-- Junkiddo e Junking sono appesi a uno scheletro con animazioni registrate,
-  e in prova anche il mostro; mezzi e trivella sono mossi da perni. Quali
-  animazioni usa ciascuno, e a che velocità, sta in `scripts/models_atc.gd`
-  (personaggi) e `scripts/models.gd` (mostro).
+- Junkiddo e Junking sono appesi a uno scheletro con animazioni registrate;
+  mezzi e nemici sono mossi da perni. Quali animazioni usa ciascun
+  personaggio, e a che velocità, sta in `scripts/models_atc.gd`.

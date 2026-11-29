@@ -4,7 +4,6 @@ extends RefCounted
 ## Aspetto e dettagli sono PROPOSTE visive, non decisioni di design.
 
 const Kit := preload("res://scripts/kit.gd")
-const Puppet := preload("res://scripts/puppet.gd")
 
 const RAIL_TOP := 0.22
 
@@ -518,55 +517,24 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 ## Creatura gobba cresciuta nello strato: muscoli viola, teschio lungo con le
 ## corna, gabbia toracica aperta con una luce dentro, cristalli sulla schiena,
 ## e addosso i resti di chi c'era prima. Guarda +x (la scena lo gira).
-##
-## I pezzi sono appesi allo scheletro dei personaggi (puppet.gd), che però
-## nasce dritto e umano: qui gli si girano le ossa delle zampe perché restino
-## piegate all'indietro, e la gobba sta nel modo in cui il torso è montato.
-const MONSTER_SHAPE := {"id": "mostro", "hips": Vector3(-0.1, 1.5, 0), "spine": Vector3(0, 1.7, 0),
-	"chest": Vector3(0.1, 1.9, 0), "head": Vector3(0.8, 2.1, 0), "shoulder": Vector3(0.5, 2.3, 0.96),
-	"upper_arm": 1.0, "forearm": 0.9, "hip_joint": Vector3(-0.1, 1.5, 0.55), "thigh": 0.64, "shin": 0.61,
-	"ratio": 2.4, "arm_tuck": 0.3}
-
-
 static func monster(k: Kit, parent: Node3D) -> Dictionary:
 	var root := k.group(parent)
 	var body := k.group(root)
 	var belly := Color("c58bc0")
-	var shape := MONSTER_SHAPE.duplicate()
-	# Coscia in avanti, stinco all'indietro, piede piatto a terra.
-	var turns := {}
-	for side: String in ["l", "r"]:
-		turns["upperleg." + side] = Basis(Vector3.BACK, 0.8)
-		turns["lowerleg." + side] = Basis(Vector3.BACK, -0.44)
-		turns["foot." + side] = Basis()
-		# Le braccia pendono in avanti, verso terra, come quelle di un gorilla.
-		turns["upperarm." + side] = Basis(Vector3.BACK, 0.4)
-	shape["turns"] = turns
-	var p := Puppet.build(body, shape)
 	# Zampe piegate all'indietro, piede largo, artigli ricurvi.
-	for side: String in ["l", "r"]:
-		var thigh := Puppet.limb(p, "upperleg." + side, "lowerleg." + side)
-		k.ball(thigh, 0.36, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.tube(thigh, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.64, 0)]), [0.36, 0.3], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0,
-			Kit.FLESH_DARK)
-		var shin := Puppet.limb(p, "lowerleg." + side, "foot." + side)
-		k.ball(shin, 0.3, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.tube(shin, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.61, 0)]), [0.3, 0.19], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0,
-			Kit.FLESH_DARK)
-		k.blob(shin, [[0.0, 0.1, 0.12, 0.0, 0.0], [0.2, 0.16, 0.16, 0.0, 0.0], [0.34, 0.08, 0.1, 0.0, 0.0]], Vector3(0.05, -0.12, 0),
-			Kit.BONE, 0.4, Vector3(0, 0, -0.76), 7, 0.0, Kit.FLESH_DARK)
-		var foot := Puppet.joint_frame(p, "foot." + side)
-		k.ball(foot, 0.19, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.tube(foot, PackedVector3Array([Vector3.ZERO, Vector3(0.2, -0.36, 0)]), [0.19, 0.17], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0,
-			Kit.FLESH_DARK)
-		k.blob(foot, [[0.0, 0.34, 0.24, 0.0, 0.0], [0.1, 0.34, 0.24, 0.0, 0.0], [0.2, 0.2, 0.18, -0.08, 0.0]], Vector3(0.36, -0.5, 0),
+	for z: float in [-0.52, 0.52]:
+		k.tube(body, PackedVector3Array([Vector3(-0.1, 1.5, z), Vector3(0.36, 1.05, z * 1.1), Vector3(0.1, 0.5, z * 1.15),
+			Vector3(0.3, 0.14, z * 1.15)]), [0.36, 0.3, 0.19, 0.17], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
+		k.blob(body, [[0.0, 0.34, 0.24, 0.0, 0.0], [0.1, 0.34, 0.24, 0.0, 0.0], [0.2, 0.2, 0.18, -0.08, 0.0]], Vector3(0.46, 0, z * 1.15),
 			Kit.FLESH_DARK, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
+		k.blob(body, [[0.0, 0.1, 0.12, 0.0, 0.0], [0.2, 0.16, 0.16, 0.0, 0.0], [0.34, 0.08, 0.1, 0.0, 0.0]], Vector3(0.36, 0.92, z * 1.12),
+			Kit.BONE, 0.4, Vector3(0, 0, -1.2), 7, 0.0, Kit.FLESH_DARK)
 		for c: float in [-0.17, 0.0, 0.17]:
-			k.tube(foot, arc(Vector3(0.64, -0.4, c), Vector3(1.02, -0.48, c * 1.3), Vector3(0.04, 0.16, 0), 5),
+			k.tube(body, arc(Vector3(0.74, 0.1, z * 1.15 + c), Vector3(1.12, 0.02, z * 1.15 + c * 1.3), Vector3(0.04, 0.16, 0), 5),
 				taper(0.07, 0.008, 6), Vector3.ZERO, Kit.BONE, 0.0, 5)
 
 	# Torso: bacino stretto, petto enorme, gobba che sale dietro.
-	var torso := k.group(Puppet.body(p, "chest"), Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
+	var torso := k.group(body, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
 	k.blob(torso, [[-1.05, 0.34, 0.4, 0.0, 0.0], [-0.7, 0.62, 0.7, 0.0, 0.0], [-0.2, 0.9, 1.0, -0.04, 0.0], [0.3, 0.98, 1.08, -0.12, 0.0],
 		[0.75, 0.8, 0.9, -0.26, 0.0], [1.05, 0.48, 0.56, -0.34, 0.0], [1.2, 0.16, 0.2, -0.36, 0.0]], Vector3.ZERO, Kit.FLESH, 0.6,
 		Vector3.ZERO, 14, 0.0, Kit.FLESH_DARK)
@@ -597,11 +565,10 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.blob(torso, [[0.0, 0.2, 0.26, 0.0, 0.0], [0.14, 0.3, 0.34, 0.03, 0.0], [0.26, 0.14, 0.2, 0.0, 0.03]], Vector3(r[0], r[1], r[2]),
 			Kit.ROCK_LIGHT, 0.4, Vector3(0.6, r[0] * 3.0, 1.3), 6, 0.0, Kit.ROCK, false)
 	k.light(torso, Vector3(-0.9, 1.4, 0), Kit.TEAL, 2.5, 3.5)
-	# Coda che striscia a terra: segue il bacino.
-	var pelvis := Puppet.body(p, "hips")
-	k.tube(pelvis, PackedVector3Array([Vector3(-0.5, 1.3, 0), Vector3(-1.1, 0.8, 0.1), Vector3(-1.6, 0.3, 0.3), Vector3(-2.1, 0.14, 0.2),
+	# Coda che striscia a terra.
+	k.tube(body, PackedVector3Array([Vector3(-0.5, 1.3, 0), Vector3(-1.1, 0.8, 0.1), Vector3(-1.6, 0.3, 0.3), Vector3(-2.1, 0.14, 0.2),
 		Vector3(-2.6, 0.1, -0.1), Vector3(-2.9, 0.16, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
-	k.crystal(pelvis, 0.1, 0.5, Vector3(-2.96, 0.3, -0.46), Vector3(0.6, 0, 0.9))
+	k.crystal(body, 0.1, 0.5, Vector3(-2.96, 0.3, -0.46), Vector3(0.6, 0, 0.9))
 	# Viticci che ondeggiano, con la punta che brilla.
 	var tendrils: Array = []
 	for t: Array in [[-0.9, -0.1, 0.5], [-0.95, 0.4, -0.4], [-0.8, -0.5, -0.1]]:
@@ -616,11 +583,11 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.ball(node, 0.07, Vector3.ZERO, Kit.TEAL, 0.0, 1.0)
 		tendrils.append(chain)
 	# Collo.
-	k.tube(Puppet.body(p, "chest"), PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
+	k.tube(body, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
 		Kit.FLESH_DARK, 0.5, 9, 0.0, Kit.ROCK)
 
 	# Testa: teschio allungato, orbite, occhi a grappolo, zanne, mascella.
-	var head := k.group(Puppet.body(p, "head"), Vector3(1.05, 1.86, 0))
+	var head := k.group(body, Vector3(1.05, 1.86, 0))
 	var forward := Vector3(0, 0, -PI / 2.0)
 	k.blob(head, [[-0.4, 0.26, 0.3, 0.0, 0.0], [-0.1, 0.4, 0.42, 0.04, 0.0], [0.25, 0.36, 0.38, 0.03, 0.0], [0.55, 0.24, 0.28, -0.03, 0.0],
 		[0.8, 0.17, 0.2, -0.06, 0.0], [0.9, 0.08, 0.1, -0.07, 0.0]], Vector3.ZERO, Kit.BONE, 0.45, forward, 12, 0.0, Kit.FLESH_DARK)
@@ -653,60 +620,29 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		Vector3(0.6, 0, 0.7), 10)
 
 	# Braccia da gorilla: spalla grossa, avambraccio più largo, mano con artigli.
-	for side: String in ["l", "r"]:
-		var z := 1.0 if side == "r" else -1.0
-		var upper := Puppet.limb(p, "upperarm." + side, "lowerarm." + side)
-		k.ball(upper, 0.4, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.tube(upper, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.5, 0), Vector3(0, -1.0, 0)]), [0.34, 0.27, 0.24], Vector3.ZERO,
-			Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
-		var fore := Puppet.limb(p, "lowerarm." + side, "wrist." + side)
-		k.ball(fore, 0.25, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
-		k.tube(fore, PackedVector3Array([Vector3.ZERO, Vector3(0, -0.45, 0), Vector3(0, -0.9, 0)]), [0.24, 0.34, 0.3], Vector3.ZERO,
-			Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
-		k.tube(fore, arc(Vector3.ZERO, Vector3(-0.4, 0.26, z * 0.2), Vector3(-0.1, -0.16, 0), 4), taper(0.1, 0.008, 5),
+	var arms: Array[Node3D] = []
+	for z: float in [-1.0, 1.0]:
+		var arm := k.group(body, Vector3(0.5, 2.3, z * 0.96))
+		k.ball(arm, 0.4, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
+		k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0.1, -0.5, z * 0.06), Vector3(0.24, -0.96, z * 0.08), Vector3(0.5, -1.4, z * 0.04),
+			Vector3(0.74, -1.8, 0)]), [0.34, 0.27, 0.24, 0.34, 0.3], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
+		k.tube(arm, arc(Vector3(0.2, -0.96, z * 0.08), Vector3(-0.2, -0.7, z * 0.3), Vector3(-0.1, -0.16, 0), 4), taper(0.1, 0.008, 5),
 			Vector3.ZERO, Kit.BONE, 0.3, 5, 0.0, Kit.FLESH_DARK)
-		k.blob(fore, [[0.0, 0.26, 0.3, 0.0, 0.0], [0.16, 0.3, 0.32, 0.04, 0.0], [0.3, 0.2, 0.26, 0.1, 0.0]], Vector3(-0.04, -1.2, 0),
-			Kit.FLESH_DARK, 0.5, Vector3.ZERO, 9, 0.0, Kit.ROCK)
+		k.blob(arm, [[0.0, 0.26, 0.3, 0.0, 0.0], [0.16, 0.3, 0.32, 0.04, 0.0], [0.3, 0.2, 0.26, 0.1, 0.0]], Vector3(0.7, -2.1, 0), Kit.FLESH_DARK, 0.5,
+			Vector3.ZERO, 9, 0.0, Kit.ROCK)
 		for c: float in [-0.2, 0.0, 0.2]:
-			k.tube(fore, arc(Vector3(0.22, -1.06, c), Vector3(0.76, -1.34, c * 1.4), Vector3(0.12, 0.2, 0), 6), taper(0.09, 0.008, 7),
+			k.tube(arm, arc(Vector3(0.96, -1.96, c), Vector3(1.5, -2.24, c * 1.4), Vector3(0.12, 0.2, 0), 6), taper(0.09, 0.008, 7),
 				Vector3.ZERO, Kit.BONE, 0.0, 5)
-		if side == "r":
+		if z > 0.0:
 			# Ceppo e catena al polso: forse un tempo era uno di loro.
-			k.ring(fore, 0.4, 0.07, Vector3(0, -0.6, 0), Kit.IRON, Vector3.ZERO, 0.0, 0.5)
+			k.ring(arm, 0.4, 0.07, Vector3(0.5, -1.4, 0.04), Kit.IRON, Vector3(0, 0, 0.5), 0.0, 0.5)
 			for i in 5:
-				k.ring(fore, 0.08, 0.025, Vector3(-0.1, -0.76 - i * 0.12, 0.4), Kit.IRON,
+				k.ring(arm, 0.08, 0.025, Vector3(0.4, -1.56 - i * 0.12, 0.4), Kit.IRON,
 					Vector3(PI / 2.0, 0, 0) if i % 2 == 0 else Vector3(PI / 2.0, PI / 2.0, 0), 0.0, 0.5)
-	# Sta ingobbito e respira piano; colpisce calando tutte e due le braccia.
-	# Nell'animazione le braccia calano a 0,85 secondi; la scena vuole
-	# l'impatto 0,2 secondi dopo l'inizio dell'affondo.
-	Puppet.idle(p, "Idle", 0.6)
-	return {"root": root, "body": body, "torso": torso, "head": head, "jaw": jaw,
+		arms.append(arm)
+	return {"root": root, "body": body, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
 		"tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,
-		"chest_glow": chest_glow, "puppet": p,
-		"moves": {"strike": ["2H_Melee_Attack_Chop", 2.0, 0.45], "hit": ["Hit_B", 1.2, 0.0], "fall": ["Death_A", 0.8, 0.0]}}
-
-
-## Fa muovere il mostro con lo scheletro. "lunge" è l'affondo della scena (sotto
-## zero mentre si carica), "recoil" il contraccolpo, "dead" se è stato battuto.
-static func pose_monster(d: Dictionary, lunge: float, recoil: float, time: float, dead: bool) -> void:
-	var p: Dictionary = d["puppet"]
-	var moves: Dictionary = d["moves"]
-	if dead and not bool(d.get("dead_before", false)):
-		var fall: Array = moves["fall"]
-		Puppet.act(p, fall[0], fall[1], fall[2], 0.1, true)
-	elif not dead:
-		if bool(d.get("dead_before", false)):
-			Puppet.idle(p, "Idle", 0.6, true)
-		elif absf(lunge) > 0.05 and float(d.get("lunge_before", 0.0)) <= 0.05:
-			var strike: Array = moves["strike"]
-			Puppet.act(p, strike[0], strike[1], strike[2])
-		elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(lunge) <= 0.05:
-			var hit: Array = moves["hit"]
-			Puppet.act(p, hit[0], hit[1], hit[2])
-	d["dead_before"] = dead
-	d["lunge_before"] = absf(lunge)
-	d["recoil_before"] = recoil
-	Puppet.tick(p, time)
+		"chest_glow": chest_glow}
 
 
 # --- Oggetti di scena ------------------------------------------------------

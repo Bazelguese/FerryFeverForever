@@ -17,17 +17,6 @@ extends RefCounted
 ##    "hip_joint": Vector3, "thigh": 0.33, "shin": 0.37, "arm_tuck": 0.4}
 ## "arm_tuck" (in radianti) avvicina le braccia ai fianchi in tutte le
 ## animazioni: nate per un corpo largo, su uno magro le terrebbero troppo aperte.
-##
-## Per un corpo che non sta dritto come una persona (un mostro gobbo, con le
-## zampe piegate all'indietro) si aggiungono:
-##   "turns": {osso: Basis}  di quanto è girato a riposo ogni osso, nello
-##                           spazio del personaggio, rispetto alla posa a
-##                           braccia aperte; dal padre al figlio. Vale in
-##                           tutte le animazioni.
-##   "ratio": 2.5            quanto si amplifica il su e giù del bacino, se
-##                           quello ricavato dalla lunghezza delle gambe non
-##                           va bene (gambe piegate: sono più corte di quanto
-##                           misurano).
 
 const SOURCE := "res://modelli/scheletro_umano.scn"
 
@@ -82,16 +71,9 @@ static func build(parent: Node3D, shape: Dictionary) -> Dictionary:
 	var legs_before: float = before["upperleg.r"].origin.y - before["foot.r"].origin.y
 	var legs_now: float = at["upperleg.r"].y - at["foot.r"].y
 	var p := {"scene": scene, "skeleton": skeleton, "player": player, "rest": rest, "frames": {},
-		"id": str(shape["id"]), "ratio": float(shape.get("ratio", legs_now / legs_before)),
-		"arm_tuck": float(shape.get("arm_tuck", 0.0)), "offsets": {},
+		"id": str(shape["id"]), "ratio": legs_now / legs_before, "arm_tuck": float(shape.get("arm_tuck", 0.0)),
 		"hips_before": (before["hips"] as Transform3D).origin, "hips_now": at["hips"],
 		"idle": "", "last": -1.0, "busy": 0.0}
-	# La postura: per ogni osso girato, la rotazione da aggiungere a ogni
-	# fotogramma di ogni animazione, nello spazio dell'osso padre.
-	var posture := _local_turns(p, shape.get("turns", {}))
-	for bone: String in posture:
-		var at_rest := skeleton.get_bone_rest(skeleton.find_bone(bone)).basis.get_rotation_quaternion()
-		p["offsets"][bone] = (posture[bone] as Quaternion) * at_rest.inverse()
 	if not _libraries.has(p["id"]):
 		_libraries[p["id"]] = AnimationLibrary.new()
 	for name in player.get_animation_library_list():
@@ -213,16 +195,6 @@ static func _clip(p: Dictionary, name: String) -> bool:
 		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 		clip.track_set_path(track, NodePath(prefix + bone))
 		clip.rotation_track_insert_key(track, 0.0, skeleton.get_bone_rest(skeleton.find_bone(bone)).basis.get_rotation_quaternion())
-	var offsets: Dictionary = p["offsets"]
-	if not offsets.is_empty():
-		for track in clip.get_track_count():
-			if clip.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-				continue
-			var bone := str(clip.track_get_path(track)).get_slice(":", 1)
-			if not offsets.has(bone):
-				continue
-			for key in clip.track_get_key_count(track):
-				clip.track_set_key_value(track, key, (offsets[bone] as Quaternion) * (clip.track_get_key_value(track, key) as Quaternion))
 	var tuck: float = p["arm_tuck"]
 	if tuck != 0.0:
 		for track in clip.get_track_count():
@@ -240,22 +212,6 @@ static func _clip(p: Dictionary, name: String) -> bool:
 	return true
 
 
-## La rotazione rispetto al padre di ogni osso girato. "turns" è {osso: Basis}:
-## di quanto è girato, nello spazio del personaggio, rispetto alla posa a
-## braccia aperte. Un figlio elencato dopo il padre tiene conto del suo giro.
-static func _local_turns(p: Dictionary, turns: Dictionary) -> Dictionary:
-	var skeleton: Skeleton3D = p["skeleton"]
-	var turned := {}
-	var local := {}
-	for bone: String in turns:
-		var turn: Basis = TO_SKELETON * (turns[bone] as Basis) * TO_SKELETON.inverse()
-		turned[bone] = turn * (p["rest"][bone] as Transform3D).basis
-		var parent_bone := skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))
-		var parent_basis: Basis = turned[parent_bone] if turned.has(parent_bone) else (p["rest"][parent_bone] as Transform3D).basis
-		local[bone] = (parent_basis.inverse() * (turned[bone] as Basis)).get_rotation_quaternion()
-	return local
-
-
 ## Cambia un'animazione per questo personaggio: le ossa indicate restano
 ## ferme in una posa sua (per esempio l'arma appoggiata alla spalla), il
 ## resto continua a muoversi. "turns" è {osso: Basis}: di quanto è girato
@@ -268,7 +224,15 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 	if clip.has_meta("held"):
 		return
 	clip.set_meta("held", true)
-	var local := _local_turns(p, turns)
+	var skeleton: Skeleton3D = p["skeleton"]
+	var turned := {}
+	var local := {}
+	for bone: String in turns:
+		var turn: Basis = TO_SKELETON * (turns[bone] as Basis) * TO_SKELETON.inverse()
+		turned[bone] = turn * (p["rest"][bone] as Transform3D).basis
+		var parent_bone := skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))
+		var parent_basis: Basis = turned[parent_bone] if turned.has(parent_bone) else (p["rest"][parent_bone] as Transform3D).basis
+		local[bone] = (parent_basis.inverse() * (turned[bone] as Basis)).get_rotation_quaternion()
 	for track in clip.get_track_count():
 		if clip.track_get_type(track) != Animation.TYPE_ROTATION_3D:
 			continue
@@ -280,16 +244,12 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 		clip.track_set_key_value(track, 0, local[bone])
 
 
-## L'animazione di fondo, che riprende dopo ogni azione. Con "now" interrompe
-## quello che il personaggio sta facendo (per rialzarlo dopo una caduta).
-static func idle(p: Dictionary, name: String, speed: float = 1.0, now: bool = false) -> void:
+## L'animazione di fondo, che riprende dopo ogni azione.
+static func idle(p: Dictionary, name: String, speed: float = 1.0) -> void:
 	if not _clip(p, name):
 		return
 	p["idle"] = name
 	p["idle_speed"] = speed
-	if now:
-		p["busy"] = 0.0
-		p["stay"] = false
 	if p["busy"] <= 0.0:
 		(p["player"] as AnimationPlayer).play(name, 0.2, speed)
 
