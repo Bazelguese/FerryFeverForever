@@ -37,7 +37,7 @@ const COLUMNS := [
 	["BATTUTO", "junkiddo", "battuto", "scontro"],
 	["BATTUTO", "junking", "battuto", "scontro"],
 ]
-const NAMES := {"slitta": "SLITTA MAGNETICA", "cingolato": "CINGOLATO", "ruotoni": "RUOTONI", "corazzato": "CORAZZATO A PIASTRE"}
+const NAMES := {"atsniffer42b": "ATSNIFFER42B", "turbodiesel69": "TURBODIESEL69", "slitta": "SLITTA MAGNETICA", "cingolato": "CINGOLATO", "ruotoni": "RUOTONI", "corazzato": "CORAZZATO A PIASTRE"}
 ## Quando si scatta la foto, in secondi.
 const SHOT := 2.2
 
@@ -57,8 +57,10 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	out_path = args[0] if args.size() > 0 else "user://mezzi.png"
 	for arg in args.slice(1):
-		if arg in Mezzi.IDS:
+		if arg in Mezzi.IDS or arg in ["atsniffer42b", "turbodiesel69"]:
 			ids = [arg]
+		elif arg == "tutti":
+			ids = ["atsniffer42b", "turbodiesel69"] + Mezzi.IDS
 		elif arg == "film":
 			film = true
 		elif arg == "grande":
@@ -131,7 +133,7 @@ func _cell(rect: Rect2, id: String, column: Array) -> Dictionary:
 
 	var vehicle := Mezzi.build(k, world, id)
 	var pilot := ModelsAtc.character(k, vehicle["body"], column[1])
-	(pilot["root"] as Node3D).position = vehicle["seat"]
+	ModelsAtc.board(pilot, vehicle)
 
 	var screen := TextureRect.new()
 	screen.texture = viewport.get_texture()

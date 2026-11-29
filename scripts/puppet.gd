@@ -265,6 +265,70 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 		clip.track_set_key_value(track, 0, local[bone])
 
 
+## Ossa che una posa seduta prende dall'animazione da seduto: bacino e gambe.
+const SEAT_BONES := ["hips", "upperleg.l", "lowerleg.l", "foot.l", "toes.l", "upperleg.r", "lowerleg.r", "foot.r", "toes.r"]
+
+
+## La variante seduta di un'animazione, per questo personaggio: busto, braccia
+## e testa fanno quello che fanno nell'originale, bacino e gambe stanno fermi
+## come in "sit" (seduto su una sedia). Restituisce il nome della variante.
+static func seated(p: Dictionary, name: String, sit: String = "Sit_Chair_Idle") -> String:
+	var seated_name := name + " seduto"
+	var library: AnimationLibrary = _libraries[p["id"]]
+	if library.has_animation(seated_name):
+		p["seated_hips"] = library.get_animation(seated_name).get_meta("seated_hips", p.get("seated_hips", 0.0))
+		return seated_name
+	if not _clip(p, name) or not _clip(p, sit):
+		return name
+	var pose: Animation = library.get_animation(sit)
+	var keep := {}
+	for track in pose.get_track_count():
+		var bone := str(pose.track_get_path(track)).get_slice(":", 1)
+		if bone in SEAT_BONES:
+			keep[[bone, pose.track_get_type(track)]] = pose.track_get_key_value(track, 0)
+	# L'animazione originale siede su una sedia alta, un passo indietro: il
+	# bacino si rimette sopra l'origine del personaggio, all'altezza giusta
+	# perché le caviglie stiano dove stanno in piedi (i piedi a terra).
+	var place := [["hips", Animation.TYPE_POSITION_3D]]
+	if keep.has(place[0]):
+		var hips: Vector3 = keep[place[0]]
+		var ankle := _seated_point(p, keep, hips, ["upperleg.r", "lowerleg.r", "foot.r"])
+		hips.y -= ankle.y - (p["rest"]["foot.r"] as Transform3D).origin.y
+		hips.x = (p["hips_now"] as Vector3).x
+		hips.z = (p["hips_now"] as Vector3).z
+		keep[place[0]] = hips
+	var clip: Animation = library.get_animation(name).duplicate()
+	for track in range(clip.get_track_count() - 1, -1, -1):
+		var bone := str(clip.track_get_path(track)).get_slice(":", 1)
+		if bone in SEAT_BONES:
+			clip.remove_track(track)
+	var prefix := str(clip.track_get_path(0)).get_slice(":", 0) + ":"
+	for key: Array in keep:
+		var track := clip.add_track(key[1])
+		clip.track_set_path(track, NodePath(prefix + str(key[0])))
+		clip.track_insert_key(track, 0.0, keep[key])
+	# Quanto sta in alto il bacino seduto: serve a chi lo mette sul sedile.
+	if keep.has(place[0]):
+		p["seated_hips"] = (keep[place[0]] as Vector3).y
+		clip.set_meta("seated_hips", p["seated_hips"])
+	library.add_animation(seated_name, clip)
+	return seated_name
+
+
+## Dove sta, nello spazio dello scheletro, l'ultima giuntura di una catena
+## che parte dal bacino, con le rotazioni di "keep" ({[osso, tipo]: valore}).
+static func _seated_point(p: Dictionary, keep: Dictionary, hips: Vector3, chain: Array) -> Vector3:
+	var skeleton: Skeleton3D = p["skeleton"]
+	var rot := [0, Animation.TYPE_ROTATION_3D]
+	rot[0] = "hips"
+	var at := (p["rest"]["root"] as Transform3D) * Transform3D(Basis(keep.get(rot, Quaternion.IDENTITY) as Quaternion), hips)
+	for bone: String in chain:
+		rot[0] = bone
+		var turn: Quaternion = keep.get(rot, skeleton.get_bone_rest(skeleton.find_bone(bone)).basis.get_rotation_quaternion())
+		at = at * Transform3D(Basis(turn), skeleton.get_bone_rest(skeleton.find_bone(bone)).origin)
+	return at.origin
+
+
 ## Una posa ferma fatta a mano, da usare poi come un'animazione qualunque (con
 ## act). "turns" è come in hold: di quanto è girato ogni osso, nello spazio
 ## del personaggio, rispetto a quando sta a braccia aperte; le ossa non

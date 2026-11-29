@@ -18,10 +18,12 @@ extends RefCounted
 ## {"root", "body", "wheels", "seat"} più "rim"/"rim_wall" se il pilota
 ## battuto deve piegarsi sul bordo. ModelsAtc.drive li muove come gli altri;
 ## animate() aggiunge i movimenti di ciascuno.
-## In tutti il pilota sta in piedi e si vede almeno dalla vita in su.
+## In tutti il pilota sta seduto ("seat" è il suo bacino, ModelsAtc.board) e
+## si vede dal petto in su; dietro ha uno schienale.
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const ModelsAtc := preload("res://scripts/models_atc.gd")
 
 const IDS := ["slitta", "cingolato", "ruotoni", "corazzato"]
 const RAIL_TOP := Models.RAIL_TOP
@@ -42,6 +44,8 @@ const SMOKE := Color("23263c")
 
 static func build(k: Kit, parent: Node3D, id: String) -> Dictionary:
 	match id:
+		"atsniffer42b", "turbodiesel69":
+			return ModelsAtc.vehicle(k, parent, id)
 		"slitta":
 			return slitta(k, parent)
 		"cingolato":
@@ -154,6 +158,7 @@ static func slitta(k: Kit, parent: Node3D) -> Dictionary:
 	k.box(b, Vector3(0.1, 0.04, 0.08), Vector3(1.0, 1.15, 0), Kit.TEAL, 0.0, Vector3.ZERO, 1.0)
 	# L'abitacolo: una vasca aperta dietro il muso.
 	tub(k, b, Vector3(-0.72, 0, 0), 1.36, 1.24, 0.2, 0.62, 1.22, ROSE, Color("2a1a2a"), Kit.CREAM)
+	k.box(b, Vector3(0.08, 0.44, 0.6), Vector3(-0.94, 1.24, 0), Kit.LEATHER, 0.5, Vector3(0, 0, 0.15), 0.0, Kit.RUST_DARK)
 	# Archetto davanti al pilota, basso, col vetro.
 	k.tube(b, Models.arc(Vector3(0.12, 1.2, -0.5), Vector3(0.12, 1.2, 0.5), Vector3(0.06, 0.3, 0), 8), 0.03, Vector3.ZERO, Kit.IRON, 0.3, 5)
 	k.box(b, Vector3(0.03, 0.22, 0.8), Vector3(0.14, 1.32, 0), Color("6f9fb8"), 0.0, Vector3(0, 0, 0.35))
@@ -170,9 +175,9 @@ static func slitta(k: Kit, parent: Node3D) -> Dictionary:
 			Vector3(-1.25, 1.1, z), ROSE, 0.5, Vector3(-PI / 2.0, 0, 0))
 		k.box(b, Vector3(0.3, 0.04, 0.07), Vector3(-1.8, 1.63, z), Kit.TEAL, 0.0, Vector3(0, 0, -0.0), 0.8)
 	var lamps: Array = [[k.light(b, Vector3(-2.2, 1.0, 0.4), Kit.LAMP, 2.0, 3.0), 2.0], [k.light(b, Vector3(0.0, 0.1, 0.8), Kit.TEAL, 1.6, 2.5), 1.6]]
-	# "rim": il bordo davanti della vasca, misurato dal posto del pilota; il
+	# "rim": il bordo davanti della vasca, misurato dal bacino del pilota; il
 	# muso è alla stessa altezza, quindi le braccia ci si appoggiano.
-	return {"root": root, "body": b, "wheels": [], "seat": Vector3(-0.6, 0.62, 0.0), "rim": Vector3(0.62, 0.6, 0.0), "rim_wall": 0.05,
+	return {"root": root, "body": b, "wheels": [], "seat": Vector3(-0.6, 1.12, 0.0), "rim": Vector3(0.65, 0.1, 0.0), "rim_wall": 0.05,
 		"hover": hover, "nozzles": nozzles, "runners": runners, "glows": glows, "lamps": lamps, "kind": "slitta"}
 
 
@@ -276,15 +281,21 @@ static func cingolato(k: Kit, parent: Node3D) -> Dictionary:
 		k.tube(b, PackedVector3Array([Vector3(0.4, 1.22, z * 0.12), Vector3(0.36, 1.5, z * 0.16), Vector3(0.28, 1.68, z * 0.28),
 			Vector3(0.16, 1.74, z * 0.36)]), 0.03, Vector3.ZERO, Kit.STEEL, 0.5, 6)
 		k.cyl(b, 0.04, 0.16, Vector3(0.12, 1.74, z * 0.4), Kit.LEATHER, 0.4, Kit.Z_AXIS, -1.0, 6)
-	# Pedana del pilota, a strisce gialle, con il poggiaschiena basso dietro.
+	# Pedana a strisce gialle per i piedi, sella di cuoio su un montante, e lo
+	# schienale alto sul roll-bar. Chi ha le gambe corte resta coi piedi a
+	# penzoloni sopra la pedana.
 	k.box(b, Vector3(1.1, 0.06, 0.8), Vector3(-0.42, 0.82, 0), Kit.STEEL_DARK, 0.6)
 	for i in 5:
 		k.box(b, Vector3(0.1, 0.02, 0.78), Vector3(-0.86 + i * 0.22, 0.86, 0), Kit.YELLOW, 0.5, Vector3(0, 0.5, 0))
-	for z: float in [-0.32, 0.32]:
-		k.tube(b, PackedVector3Array([Vector3(-0.9, 0.84, z), Vector3(-1.0, 1.2, z), Vector3(-1.02, 1.5, z)]), 0.035, Vector3.ZERO, Kit.STEEL, 0.5, 6)
-	k.tube(b, Models.arc(Vector3(-1.02, 1.5, -0.32), Vector3(-1.02, 1.5, 0.32), Vector3(0, 0.12, 0), 8), 0.035, Vector3.ZERO, Kit.STEEL, 0.5, 6)
+	k.cyl(b, 0.06, 0.46, Vector3(-0.7, 1.08, 0), Kit.IRON, 0.3)
+	k.box(b, Vector3(0.46, 0.1, 0.5), Vector3(-0.7, 1.33, 0), Kit.LEATHER, 0.6, Vector3.ZERO, 0.0, Kit.RUST_DARK)
+	for i in 4:
+		k.box(b, Vector3(0.44, 0.02, 0.03), Vector3(-0.7, 1.385, -0.18 + i * 0.12), Kit.WOOD_DARK, 0.3)
+	for z: float in [-0.3, 0.3]:
+		k.tube(b, PackedVector3Array([Vector3(-0.9, 0.84, z), Vector3(-1.0, 1.4, z), Vector3(-1.04, 2.0, z)]), 0.035, Vector3.ZERO, Kit.STEEL, 0.5, 6)
+	k.tube(b, Models.arc(Vector3(-1.04, 2.0, -0.3), Vector3(-1.04, 2.0, 0.3), Vector3(0, 0.12, 0), 8), 0.035, Vector3.ZERO, Kit.STEEL, 0.5, 6)
 	for i in 3:
-		k.box(b, Vector3(0.08, 0.1, 0.58), Vector3(-1.0, 1.06 + i * 0.12, 0), Kit.LEATHER, 0.6, Vector3(0, 0, 0.12), 0.0, Kit.RUST_DARK)
+		k.box(b, Vector3(0.08, 0.12, 0.54), Vector3(-0.99, 1.48 + i * 0.14, 0), Kit.LEATHER, 0.6, Vector3(0, 0, 0.08), 0.0, Kit.RUST_DARK)
 	# Bracci e ruote grandi di dietro, con le catene e l'ammortizzatore.
 	var rear_r := 0.42
 	for z: float in [-0.5, 0.5]:
@@ -301,8 +312,8 @@ static func cingolato(k: Kit, parent: Node3D) -> Dictionary:
 		wheels.append(wheel)
 	k.cyl(b, 0.05, 1.2, Vector3(-1.3, RAIL_TOP + rear_r, 0), Kit.IRON, 0.3, Kit.Z_AXIS)
 	var lamps: Array = [[k.light(b, Vector3(2.0, 1.2, 0.4), Kit.LAMP, 2.5, 4.0), 2.5]]
-	# Nessun bordo: battuto, il pilota si siede sulla pedana e si vede.
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.42, 0.85, 0.0), "pads": pads, "motor": motor,
+	# Nessun bordo: battuto, il pilota si accascia sulla sella e si vede.
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.66, 1.43, 0.0), "pads": pads, "motor": motor,
 		"glows": glows, "lamps": lamps, "kind": "cingolato"}
 
 
@@ -368,6 +379,7 @@ static func ruotoni(k: Kit, parent: Node3D) -> Dictionary:
 	glows.append([k.glow(b, Vector3(BIG_X + 0.5, 0.92, 0.2), 1.1, Kit.LAMP, 0.4), 0.4])
 	# La scocca: davanti l'abitacolo aperto, dietro la coda a goccia.
 	tub(k, pod, Vector3(0.05, 0, 0), 0.96, 0.76, 0.3, 0.56, 1.2, SAGE, Color("1e2a30"), Kit.CREAM)
+	k.box(pod, Vector3(0.08, 0.42, 0.5), Vector3(-0.36, 1.24, 0), Kit.LEATHER, 0.5, Vector3(0, 0, 0.15), 0.0, Kit.RUST_DARK)
 	hull(k, pod, [[-1.32, 0.86, 0.94, 0.06, 0.03], [-1.22, 0.68, 1.12, 0.22, 0.14], [-0.96, 0.58, 1.26, 0.34, 0.2], [-0.6, 0.54, 1.3, 0.38, 0.22],
 		[-0.42, 0.54, 1.26, 0.38, 0.2]], SAGE, 0.5)
 	hull(k, pod, [[0.5, 0.56, 1.14, 0.36, 0.18], [0.66, 0.6, 1.04, 0.3, 0.16], [0.74, 0.68, 0.94, 0.2, 0.1]], SAGE, 0.5)
@@ -389,7 +401,7 @@ static func ruotoni(k: Kit, parent: Node3D) -> Dictionary:
 	k.box(b, Vector3(0.1, 0.24, 0.9), Vector3(-1.78, 0.5, 0), Kit.RUST, 0.5)
 	var lamps: Array = [[k.light(b, Vector3(1.8, 1.0, 0.5), Kit.LAMP, 2.5, 4.0), 2.5]]
 	# Battuto si piega fuori dal fianco che si vede: sotto, la parete è alta.
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(0.0, 0.56, 0.0), "rim": Vector3(0.0, 0.64, 0.38), "rim_wall": 0.7,
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.1, 1.1, 0.0), "rim": Vector3(0.0, 0.1, 0.38), "rim_wall": 0.7,
 		"pod": pod, "glows": glows, "lamps": lamps, "kind": "ruotoni"}
 
 
@@ -428,17 +440,19 @@ static func corazzato(k: Kit, parent: Node3D) -> Dictionary:
 		k.tube(stalk, PackedVector3Array([Vector3(0, 0, 0), Vector3(0.02, length * 0.5, signf(float(a[0])) * 0.06),
 			Vector3(0.1, length, signf(float(a[0])) * 0.14)]), [0.03, 0.022, 0.012], Vector3.ZERO, SMOKE, 0.2, 5)
 		antennae.append(stalk)
-	# Il boccaporto: la vasca del pilota, e il coperchio alzato in avanti.
+	# Il boccaporto: la vasca del pilota, e il coperchio aperto all'indietro,
+	# appoggiato sopra le piastre perché non copra il pilota.
 	tub(k, b, Vector3(0.32, 0, 0), 1.0, 1.24, 0.36, 0.68, 1.32, ORANGE, Color("4a4e5c"), SMOKE)
 	for i in 4:
 		k.box(b, Vector3(0.04, 0.5, 0.04), Vector3(-0.1 + i * 0.28, 1.0, -0.56), Color("6a6e7c"), 0.3)
-	var lid := k.group(b, Vector3(0.84, 1.33, 0), Vector3(0, 0, -2.25))
+	var lid := k.group(b, Vector3(-0.17, 1.33, 0), Vector3(0, 0, -0.42))
 	hull(k, lid, [[-0.8, 0.0, 0.08, 0.5, 0.04], [-0.72, 0.0, 0.14, 0.58, 0.07], [-0.08, 0.0, 0.14, 0.58, 0.07], [0.0, 0.0, 0.08, 0.5, 0.04]],
 		ORANGE, 0.5)
 	for i in 3:
 		k.box(lid, Vector3(0.06, 0.04, 0.9), Vector3(-0.64 + i * 0.24, -0.01, 0), Color("6a6e7c"), 0.3)
-	k.box(lid, Vector3(0.12, 0.08, 0.24), Vector3(-0.08, -0.04, 0), Kit.IRON, 0.3)
-	k.cyl(b, 0.05, 0.9, Vector3(0.84, 1.33, 0), Kit.IRON, 0.3, Kit.Z_AXIS)
+	k.box(lid, Vector3(0.12, 0.08, 0.24), Vector3(-0.72, -0.04, 0), Kit.IRON, 0.3)
+	k.cyl(b, 0.05, 0.9, Vector3(-0.17, 1.33, 0), Kit.IRON, 0.3, Kit.Z_AXIS)
+	k.box(b, Vector3(0.08, 0.42, 0.6), Vector3(-0.04, 1.4, 0), Kit.LEATHER, 0.5, Vector3(0, 0, 0.15), 0.0, Kit.RUST_DARK)
 	# Le piastre snodate: ognuna su un perno, più bassa e stretta della prima.
 	var plates: Array = []
 	var parent_plate := b
@@ -471,7 +485,7 @@ static func corazzato(k: Kit, parent: Node3D) -> Dictionary:
 		k.box(b, Vector3(0.05, mark[1], 0.02), Vector3(mark[0], 1.0, 0.645), Kit.NAVY)
 	var lamps: Array = [[k.light(b, Vector3(1.9, 0.9, 0.5), Kit.LAMP, 2.5, 4.0), 2.5]]
 	# Battuto si piega fuori dal fianco che si vede.
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(0.32, 0.68, 0.0), "rim": Vector3(0.0, 0.64, 0.62), "rim_wall": 0.6,
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(0.3, 1.22, 0.0), "rim": Vector3(0.0, 0.1, 0.62), "rim_wall": 0.6,
 		"lid": lid, "lid_rest": lid.rotation.z, "plates": plates, "antennae": antennae, "glows": glows, "lamps": lamps, "kind": "corazzato"}
 
 
