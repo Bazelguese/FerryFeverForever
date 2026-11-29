@@ -40,7 +40,7 @@ const SelectMenu := preload("res://scripts/select_menu.gd")
 const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
-const HAND_CENTER_X := 260.0
+const HAND_CENTER_X := 240.0
 const HAND_TOP := 210.0
 const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(410, 280)
@@ -155,8 +155,13 @@ func _build() -> void:
 	add_child(object_layer)
 
 	end_turn_button = LineButton.create("FINE TURNO")
-	end_turn_button.position = HudView.BOARD.position + Vector2(3, 19)
-	end_turn_button.size = Vector2(82, 19)
+	# Il tasto vero è invisibile: sta sopra quello 3D della plancia, che è
+	# ciò che si vede (vedi hud3d_board.gd).
+	hud.build_objects()
+	var key_rect := hud.board_key_rect()
+	end_turn_button.position = key_rect.position
+	end_turn_button.size = key_rect.size
+	end_turn_button.modulate.a = 0.0
 	end_turn_button.sound = "end_turn"
 	end_turn_button.pressed.connect(_end_turn)
 	add_child(end_turn_button)
@@ -342,6 +347,15 @@ func _process(delta: float) -> void:
 		return
 	if info.visible and _info_owner != null and not is_instance_valid(_info_owner):
 		info.visible = false
+	# La plancia 3D mostra lo stato dei pulsanti veri, che sono invisibili.
+	if hud.board != null:
+		hud.board.key_hover = end_turn_button._hover
+		hud.board.key_down = end_turn_button._down
+		hud.board.key_off = end_turn_button.disabled
+		hud.board.pile_hover = -1
+		for i in pile_buttons.size():
+			if pile_buttons[i]._hover:
+				hud.board.pile_hover = i
 	var target_speed := float(combat.speed)
 	speed_visual = lerpf(speed_visual, target_speed, minf(1.0, delta * 3.0))
 	var scroll_speed := 150.0 + speed_visual * 110.0
@@ -590,8 +604,10 @@ func _build_piles() -> void:
 		var button: PlateButton = LineButton.create("0", UI.SMALL)
 		button.icon = PILE_ICONS[i]
 		button.sound = "page"
-		button.position = HudView.BOARD.position + Vector2(3 + i * 28, 3)
-		button.size = Vector2(26, 13)
+		var pile_rect := hud.board_pile_rect(i)
+		button.position = pile_rect.position
+		button.modulate.a = 0.0
+		button.size = pile_rect.size
 		button.pressed.connect(_open_pile.bind(i))
 		_attach_info(button, [{"title": names[i], "lines": [PILE_HELP[i]], "dim": false}])
 		add_child(button)

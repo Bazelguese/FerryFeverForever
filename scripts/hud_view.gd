@@ -14,6 +14,7 @@ const Config := preload("res://scripts/config.gd")
 const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
 const Motion := preload("res://scripts/motion.gd")
+const Hud3D := preload("res://scripts/hud3d.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
@@ -691,7 +692,65 @@ func _build_dial() -> void:
 			_dial_segments[mini(int(slot), SPEED_MAX - 1)].append(Vector2(x, y))
 
 
+## Costruisce il cruscotto 3D. Va chiamata una volta, appena questa
+## schermata è in scena: da quel momento si sa dove cadono i suoi pezzi.
+func build_objects() -> void:
+	if board != null:
+		return
+	var viewport := SubViewport.new()
+	viewport.size = Hud3D.SIZE
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	board = Hud3D.new()
+	viewport.add_child(board)
+	_board_view = TextureRect.new()
+	_board_view.texture = viewport.get_texture()
+	_board_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_board_view.size = Vector2(Hud3D.SIZE)
+	_board_view.position = BOARD_AT
+	_board_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board_view.show_behind_parent = true
+	var cut := ShaderMaterial.new()
+	cut.shader = preload("res://shaders/hud_object.gdshader")
+	_board_view.material = cut
+	add_child(_board_view)
+
+
+## Il cruscotto e dove sta sullo schermo: in fondo, largo quanto lo schermo.
+## I pulsanti veri (invisibili) li mette main.gd sopra i suoi pezzi.
+var board: Hud3D
+var _board_view: TextureRect
+const BOARD_AT := Vector2(0, 174)
+
+
+func board_pile_rect(index: int) -> Rect2:
+	var rect := board.pile_rect(index)
+	return Rect2(rect.position + BOARD_AT, rect.size)
+
+
+func board_key_rect() -> Rect2:
+	var rect := board.key_rect()
+	return Rect2(rect.position + BOARD_AT, rect.size)
+
+
+## Passa al cruscotto quello che deve mostrare. Scritte e numeri stanno lì,
+## sulle sue superfici: qui non si disegna niente.
 func _draw_dial() -> void:
+	build_objects()
+	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
+	_board_view.position = BOARD_AT + Vector2(0, roundf(arrive * 100.0))
+	board.running = combat.use_speed
+	board.speed = _needle
+	board.speed_text = "%02d" % combat.speed
+	board.limit = int(combat.current_segment()["limit"]) if combat.use_speed else -1
+	board.overspeed = combat.overspeed_damage() if combat.use_speed else 0
+	board.energy = combat.energy
+	board.counts = [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
+
+
+## Il tachimetro piatto di prima: non più usato, tenuto per confronto.
+func _draw_dial_flat() -> void:
 	_draw_energy(combat.use_speed)
 	if not combat.use_speed:
 		return
@@ -745,7 +804,7 @@ func _draw_dial() -> void:
 ## qui c'è solo il fondo scuro che li tiene leggibili sopra la scena.
 
 func _draw_corner_right() -> void:
-	draw_rect(BOARD, Color(UI.BLACK, 0.72))
+	pass
 
 
 # --- Energia: attaccata al tachimetro, o da sola negli scontri a piedi -----
