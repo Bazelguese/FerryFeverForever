@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Un personaggio è un burattino (puppet.gd) e restituisce {"root", "puppet",
 ## "moves"}: "moves" dice quali animazioni usa per colpire ("strike"), essere
-## colpito ("hit"), cadere a piedi ("fall"), accasciarsi sul mezzo ("slump"),
+## colpito ("hit", e "hit_seated" a bordo di un mezzo), cadere a piedi
+## ("fall"), accasciarsi sul mezzo ("slump"),
 ## ciascuna come [nome, velocità, secondo da cui parte]; per esultare
 ## ("cheer"), una serie di animazioni scritte allo stesso modo; e poi per
 ## stare fermo ("idle") e camminare ("walk").
@@ -56,8 +57,8 @@ static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
 ## fermo, verso 1.9 colpo affondato, sotto zero caricamento. "recoil" è il
 ## contraccolpo della scena: sale di scatto quando viene colpito. "down" dice
 ## quanto è avanti la resa dopo una sconfitta (0-1): a piedi cade; a bordo di
-## un mezzo ("ride", il mezzo stesso) si accascia al suo posto, oppure, se il
-## mezzo ha un bordo a cui appoggiarsi ("rim"), ci si piega sopra.
+## un mezzo ("ride", il mezzo stesso) si accascia al suo posto, oppure, se
+## così sparirebbe dietro il bordo del mezzo ("rim"), ci si piega sopra.
 static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, down: float = 0.0, ride: Dictionary = {}) -> void:
 	if d.has("puppet"):
 		_pose_puppet(d, swing, time, recoil, down, ride)
@@ -74,12 +75,11 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 	var seated := not ride.is_empty()
 	# Sul mezzo aspetta lo scossone prima di accasciarsi.
 	var fallen := down > (0.12 if seated else 0.02)
-	var leaning := fallen and ride.has("rim") and d.has("shape")
 	if fallen and not bool(d.get("fallen", false)):
 		d.erase("then")
-		if leaning:
-			_lean_on_rim(d, ride)
-			Puppet.act(p, "Sul bordo", 1.0, 0.0, 0.3, true)
+		# Se sedendosi sparirebbe dietro il bordo del mezzo, ci si piega sopra.
+		if ride.has("rim") and d.has("shape") and _hidden_if_slumped(d, ride):
+			Puppet.act(p, _lean_on_rim(d, ride), 1.0, 0.0, 0.3, true)
 		else:
 			var end: Array = moves["slump" if seated else "fall"]
 			Puppet.act(p, end[0], end[1], end[2], 0.12, true)
@@ -92,7 +92,9 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 			Puppet.act(p, strike[0], strike[1], strike[2])
 			d.erase("then")
 		elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(swing) <= 0.05:
-			var hit: Array = moves["hit"]
+			# A bordo accusa il colpo in un altro modo: quello a piedi abbassa
+			# l'arma, che attraverserebbe il mezzo.
+			var hit: Array = moves["hit_seated" if seated and moves.has("hit_seated") else "hit"]
 			Puppet.act(p, hit[0], hit[1], hit[2])
 			d.erase("then")
 		elif not (d.get("then", []) as Array).is_empty() and float(p["busy"]) <= 0.12:
@@ -163,10 +165,13 @@ static func walk_pace(d: Dictionary) -> float:
 
 
 ## Esulta una volta, poi torna com'era: un salto, poi l'arma alzata (le
-## animazioni di "cheer", una dopo l'altra).
-static func cheer(d: Dictionary) -> void:
+## animazioni di "cheer", una dopo l'altra). A bordo di un mezzo ("seated")
+## non salta: nel salto l'arma scende e attraverserebbe il mezzo.
+static func cheer(d: Dictionary, seated: bool = false) -> void:
 	if d.has("puppet") and not bool(d.get("fallen", false)):
 		var clips: Array = (d["moves"]["cheer"] as Array).duplicate()
+		if seated and clips.size() > 1:
+			clips.pop_front()
 		var first: Array = clips.pop_front()
 		Puppet.act(d["puppet"], first[0], first[1], first[2], 0.15)
 		d["then"] = clips
@@ -176,44 +181,63 @@ static func cheer(d: Dictionary) -> void:
 const RIM_LEAN := 1.05
 
 
+## Vero se, accasciandosi seduto, il personaggio sparirebbe dietro il bordo
+## del mezzo: la testa gli resterebbe più in basso del bordo.
+static func _hidden_if_slumped(d: Dictionary, ride: Dictionary) -> bool:
+	var shape: Dictionary = d["shape"]
+	return ((shape["head"] as Vector3).y - (shape["hips"] as Vector3).y) * float(d["scale"]) < (ride["rim"] as Vector3).y
+
+
 ## La posa di chi, battuto, resta piegato sul bordo del mezzo: petto sul
-## bordo, testa giù dall'altra parte, braccia fuori con gli avambracci
-## appoggiati sul tetto. Del mezzo ("ride") servono "rim", il punto del bordo
-## misurato da dove sta in piedi il personaggio, e "rim_wall", quanto è alta
-## la parete sotto il bordo, dal lato di fuori. Il bacino si sposta quanto
-## serve perché le spalle arrivino oltre il bordo, qualunque sia la statura.
-static func _lean_on_rim(d: Dictionary, ride: Dictionary) -> void:
+## bordo, testa giù dall'altra parte, braccia fuori. Del mezzo ("ride")
+## servono "rim", il punto del bordo misurato da dove sta in piedi il
+## personaggio (davanti, o di fianco: ci si piega da quella parte), e
+## "rim_wall", quanto è alta la parete sotto il bordo, dal lato di fuori: se è
+## bassa gli avambracci si appoggiano su quello che c'è sotto (un tetto), se
+## è alta le braccia pendono. Il bacino si sposta quanto serve perché le
+## spalle arrivino oltre il bordo, qualunque sia la statura. Restituisce il
+## nome della posa, da dare a Puppet.act.
+static func _lean_on_rim(d: Dictionary, ride: Dictionary) -> String:
 	var shape: Dictionary = d["shape"]
 	var scale: float = d["scale"]
 	var rim: Vector3 = ride["rim"]
+	# Una posa per ogni bordo (il nome di un'animazione non può avere virgole).
+	var name := "Sul bordo %.2f %.2f %.2f" % [rim.x, rim.y, rim.z]
 	var hips: Vector3 = shape["hips"]
 	var torso := (shape["shoulder"] as Vector3).y - hips.y
-	var shoulders := Vector3(rim.x / scale + 0.12, rim.y / scale + 0.14, 0)
-	var seat := shoulders - Vector3(sin(RIM_LEAN), cos(RIM_LEAN), 0) * torso
-	var bent := Basis(Vector3.BACK, -RIM_LEAN)
-	var turns := {"spine": bent, "chest": bent, "head": Basis(Vector3.BACK, -RIM_LEAN - 0.55)}
-	# Quanto stanno le spalle sopra il tetto del mezzo, nelle misure del personaggio.
+	# Da che parte sta il bordo, e l'asse attorno a cui ci si piega per andarci.
+	var out := Vector3(rim.x, 0, rim.z).normalized()
+	var tip := Vector3.UP.cross(out)
+	var shoulders := out * (Vector2(rim.x, rim.z).length() / scale + 0.12) + Vector3.UP * (rim.y / scale + 0.14)
+	var seat := shoulders - (out * sin(RIM_LEAN) + Vector3.UP * cos(RIM_LEAN)) * torso
+	var bent := Basis(tip, RIM_LEAN)
+	var turns := {"spine": bent, "chest": bent, "head": Basis(tip, RIM_LEAN + 0.55)}
+	# Quanto stanno le spalle sopra quello che c'è fuori dal bordo, nelle misure del personaggio.
 	var above := shoulders.y - rim.y / scale + float(ride.get("rim_wall", 0.3)) / scale
-	var rest: Dictionary = d["puppet"]["rest"]
+	var limp := above - 0.1 >= float(shape["upper_arm"]) + float(shape["forearm"])
 	for side: String in ["l", "r"]:
-		# A braccia aperte puntano di lato: prima giù lungo il fianco, poi in avanti.
+		# A braccia aperte puntano di lato: prima giù lungo il fianco, poi verso il bordo.
 		var hang := Basis(Vector3.RIGHT, PI / 2.0 if side == "r" else -PI / 2.0)
-		# Il braccio scende fuori dalla parete finché c'è posto, poi
-		# l'avambraccio si stende in avanti sul tetto.
-		var room := above - 0.1
-		var fore := 1.35
-		if side == "r":
-			# La destra impugna: la mano resta piatta e più in alto di quanto
-			# l'arma le sta sotto, così l'arma si stende sul tetto senza entrarci.
-			var under := ((rest["handslot.r"] as Transform3D).origin - (rest["wrist.r"] as Transform3D).origin).length()
-			room = above - under - 0.1
-			fore = PI / 2.0
-		var upper := maxf(0.3, acos(clampf(room / float(shape["upper_arm"]), 0.0, 1.0)))
-		turns["upperarm." + side] = Basis(Vector3.BACK, upper) * hang
-		turns["lowerarm." + side] = Basis(Vector3.BACK, fore) * hang
-		if side == "r":
+		var upper := 0.15
+		var fore := 0.35
+		if not limp:
+			# Il braccio scende fuori dalla parete finché c'è posto, poi
+			# l'avambraccio si stende sul tetto. La destra impugna: tiene la
+			# mano piatta, così l'arma si stende sul tetto senza entrarci.
+			upper = maxf(0.3, acos(clampf((above - 0.1) / float(shape["upper_arm"]), 0.0, 1.0)))
+			fore = PI / 2.0 if side == "r" else 1.35
+		var arm := Basis(-tip, upper) * hang
+		var forearm := Basis(-tip, fore) * hang
+		if (out.z > 0.5 and side == "l") or (out.z < -0.5 and side == "r"):
+			# Piegato di fianco, il braccio di sopra ricade davanti al petto.
+			arm = Basis(Vector3.BACK, 0.55) * arm
+			forearm = Basis(Vector3.BACK, 0.9) * forearm
+		turns["upperarm." + side] = arm
+		turns["lowerarm." + side] = forearm
+		if side == "r" and not limp:
 			turns["wrist.r"] = hang
-	Puppet.make_pose(d["puppet"], "Sul bordo", turns, seat - Vector3(0, hips.y, 0))
+	Puppet.make_pose(d["puppet"], name, turns, seat - Vector3(0, hips.y, 0))
+	return name
 
 
 ## Muove un mezzo del giocatore. "s" dice cosa sta succedendo; quello che
@@ -398,15 +422,20 @@ static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
 	# fianco, gomito piegato in avanti, polso all'indietro.
 	var down := Basis(Vector3.RIGHT, PI / 2.0)
 	var wrist := Basis(Vector3.BACK, 2.16) * down
-	Puppet.hold(p, "Idle", {"upperarm.r": Basis(Vector3.BACK, -0.2) * down, "lowerarm.r": Basis(Vector3.BACK, 1.35) * down,
-		"wrist.r": wrist, "hand.r": wrist})
+	var shouldered := {"upperarm.r": Basis(Vector3.BACK, -0.2) * down, "lowerarm.r": Basis(Vector3.BACK, 1.35) * down,
+		"wrist.r": wrist, "hand.r": wrist}
+	Puppet.hold(p, "Idle", shouldered)
+	# A bordo di un mezzo, quando è colpito il corpo accusa il colpo ma il
+	# piede di porco gli resta sulla spalla: abbassandolo attraverserebbe il mezzo.
+	Puppet.copy(p, "Hit_A", "Colpito a bordo")
+	Puppet.hold(p, "Colpito a bordo", shouldered)
 	# Non sta mai fermo: l'animazione di fondo va più svelta del normale.
 	Puppet.idle(p, "Idle", 1.4)
 	# Il colpo: nell'animazione il piede di porco cala a 0,63 secondi; la scena
 	# vuole l'impatto 0,15 secondi dopo l'inizio, quindi si parte da 0,3 e si
 	# va a velocità 2,2.
 	return {"root": root, "puppet": p, "shape": JUNKIDDO_SHAPE, "scale": 0.82,
-		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0],
+		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0], "hit_seated": ["Colpito a bordo", 1.3, 0.0],
 			"fall": ["Death_A", 1.0, 0.0], "slump": ["Sit_Floor_Down", 1.2, 0.0],
 			# "walk": animazione, velocità, e a che passo va (unità al secondo) perché i piedi non scivolino.
 			"idle": ["Idle", 1.4], "walk": ["Walking_A", 1.5, 1.4],
@@ -526,7 +555,7 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 	# Respira piano. Il colpo è lo stesso di Junkiddo, appena più lento.
 	Puppet.idle(p, "Idle", 0.7)
 	return {"root": root, "puppet": p, "shape": JUNKING_SHAPE, "scale": 1.1, "cape": {"top": cape_top, "low": cape_low},
-		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0],
+		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0], "hit_seated": ["Hit_B", 1.0, 0.0],
 			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0],
 			"idle": ["Idle", 0.7], "walk": ["Walking_A", 1.25, 1.4],
 			"cheer": [["Jump_Full_Short", 1.1, 0.0], ["Spellcast_Raise", 0.9, 0.0]]}}
@@ -702,5 +731,8 @@ static func turbodiesel69(k: Kit, parent: Node3D) -> Dictionary:
 		Kit.Z_AXIS, 10, 0.0, Kit.RUST)
 	for z: float in [-0.26, 0.26]:
 		k.ring(b, 0.21, 0.025, Vector3(-1.3, 1.1, z), Kit.IRON, Kit.Z_AXIS)
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0), "engine": engine, "flames": flames,
+	# "rim": il bordo della vasca dal lato che si vede negli scontri, misurato
+	# dal posto del pilota; "rim_wall": quanto è alta la fiancata lì sotto.
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.62, 0.72, 0.0), "rim": Vector3(0, 0.84, 0.46), "rim_wall": 0.8,
+		"engine": engine, "flames": flames,
 		"glows": glows, "lamps": lamps}

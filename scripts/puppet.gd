@@ -233,6 +233,14 @@ static func _local_turns(p: Dictionary, turns: Dictionary) -> Dictionary:
 	return local
 
 
+## Una copia di un'animazione sotto un altro nome, per questo personaggio:
+## serve a farne una variante con hold senza toccare l'originale.
+static func copy(p: Dictionary, from: String, to: String) -> void:
+	var library: AnimationLibrary = _libraries[p["id"]]
+	if not library.has_animation(to) and _clip(p, from):
+		library.add_animation(to, library.get_animation(from).duplicate())
+
+
 ## Cambia un'animazione per questo personaggio: le ossa indicate restano
 ## ferme in una posa sua (per esempio l'arma appoggiata alla spalla), il
 ## resto continua a muoversi. "turns" è {osso: Basis}: di quanto è girato
