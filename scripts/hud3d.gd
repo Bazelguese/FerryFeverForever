@@ -9,14 +9,16 @@ extends Node3D
 const Kit := preload("res://scripts/kit.gd")
 
 ## Pixel resi e unità di mondo inquadrate in altezza: 10 pixel per unità.
-const SIZE := Vector2i(116, 76)
-const UNITS := 7.6
+const SIZE := Vector2i(100, 104)
+const UNITS := 10.4
 ## Fondo di un colore che nessun pezzo usa: viene tolto dopo.
 const KEY := Color(1, 0, 1)
 const TICKS := 10
 const START := 225.0
 const SWEEP := 270.0
-const PITCH := 1.02
+## Altezza del quadrante sopra la base.
+const FACE_Y := 2.3
+const PITCH := 0.84
 
 var k := Kit.new()
 var camera: Camera3D
@@ -51,11 +53,11 @@ func _ready() -> void:
 	env.ambient_light_color = Color("8a7a9a")
 	env.ambient_light_energy = 1.0
 	camera.environment = env
-	var dir := Vector3(-0.18, sin(PITCH), cos(PITCH)).normalized()
-	camera.position = Vector3(1.55, 0.3, -0.25) + dir * 30.0
-	camera.look_at(Vector3(1.55, 0.3, -0.25))
+	var dir := Vector3(-0.2, sin(PITCH), cos(PITCH)).normalized()
+	camera.position = Vector3(0.1, 0.9, 1.3) + dir * 30.0
+	camera.look_at(Vector3(0.1, 0.9, 1.3))
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 1.1
+	sun.light_energy = 1.35
 	sun.light_color = Color("ffe2b8")
 	sun.shadow_enabled = true
 	add_child(sun)
@@ -84,24 +86,32 @@ func _add_outline_pass() -> void:
 
 ## Dove cade sullo schermo dello strumento il centro del quadrante.
 func face_center() -> Vector2:
-	return camera.unproject_position(Vector3(0, 0.9, 0))
+	return camera.unproject_position(Vector3(0, FACE_Y, 0))
 
 
 func _build() -> void:
-	# Cassa: un barattolo di lamiera arrugginita, con la ghiera d'ottone.
-	k.cyl(self, 2.75, 1.3, Vector3(0, 0, 0), Kit.RUST, 0.85, Vector3.ZERO, -1.0, 20, 0.0, Kit.RUST_DARK)
-	k.cyl(self, 2.95, 0.22, Vector3(0, 0.62, 0), Kit.GOLD, 0.6, Vector3.ZERO, -1.0, 20)
-	k.cyl(self, 2.45, 0.1, Vector3(0, 0.74, 0), Color("1c1826"), 0.3, Vector3.ZERO, -1.0, 20, 0.0, Kit.STEEL_DARK)
+	# Base: un blocco di lamiera che regge tutto. Il tachimetro ci sta sopra,
+	# le lampadine dell'energia sono avvitate sul davanti: è un pezzo solo.
+	k.extrude(self, Kit.rrect(6.6, 7.4, 0.7), 1.2, Vector3(0, -1.2, 1.0), Kit.STEEL_DARK, 0.8)
+	k.extrude(self, Kit.rrect(6.0, 6.8, 0.6), 0.16, Vector3(0, 0.0, 1.0), Kit.IRON, 0.6)
+	for corner: Vector2 in [Vector2(-2.7, -2.1), Vector2(2.7, -2.1), Vector2(-2.7, 4.1), Vector2(2.7, 4.1)]:
+		k.cyl(self, 0.2, 0.16, Vector3(corner.x, 0.2, corner.y), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+	# Cassa: un barattolo alto di lamiera arrugginita. La ghiera d'ottone
+	# sporge sopra il quadrante, che resta incassato e in ombra.
+	k.cyl(self, 2.7, FACE_Y, Vector3(0, FACE_Y / 2.0, 0), Kit.RUST, 0.9, Vector3.ZERO, -1.0, 20, 0.0, Kit.RUST_DARK)
+	k.cyl(self, 2.95, 0.3, Vector3(0, 0.3, 0), Kit.RUST_DARK, 0.7, Vector3.ZERO, -1.0, 20)
+	k.ring(self, 2.95, 0.5, Vector3(0, FACE_Y + 0.2, 0), Kit.GOLD, Vector3.ZERO, 0.0, 0.6)
+	k.cyl(self, 2.5, 0.1, Vector3(0, FACE_Y, 0), Color("1c1826"), 0.3, Vector3.ZERO, -1.0, 20, 0.0, Kit.STEEL_DARK)
 	# Viti sulla ghiera.
 	for i in 4:
 		var a := deg_to_rad(45.0 + i * 90.0)
-		k.cyl(self, 0.16, 0.12, Vector3(cos(a) * 2.7, 0.76, -sin(a) * 2.7), Kit.IRON, 0.4, Vector3.ZERO, -1.0, 6)
+		k.cyl(self, 0.17, 0.14, Vector3(cos(a) * 2.72, FACE_Y + 0.46, -sin(a) * 2.72), Kit.IRON, 0.4, Vector3.ZERO, -1.0, 6)
 	# Tacche: ogni tacca esiste in quattro copie, e se ne mostra una.
 	for i in TICKS:
 		var a := deg_to_rad(START - (i + 0.5) * SWEEP / TICKS)
-		var at := Vector3(cos(a) * 1.95, 0.84, -sin(a) * 1.95)
+		var at := Vector3(cos(a) * 1.85, FACE_Y + 0.12, -sin(a) * 1.85)
 		var rot := Vector3(0, a, 0)
-		var size := Vector3(0.62, 0.1, 0.36)
+		var size := Vector3(0.62, 0.14, 0.36)
 		var set: Array = [
 			k.box(self, size, at, Color("5c5568"), 0.3, rot),
 			k.box(self, size, at, Kit.LAMP, 0.0, rot, 1.0),
@@ -110,29 +120,26 @@ func _build() -> void:
 		]
 		_ticks.append(set)
 	# Lancetta, su un perno al centro.
-	_needle = k.group(self, Vector3(0, 0.92, 0))
-	k.box(_needle, Vector3(2.3, 0.1, 0.16), Vector3(1.0, 0, 0), Kit.CREAM, 0.0, Vector3.ZERO, 0.6)
-	k.cyl(self, 0.34, 0.24, Vector3(0, 0.92, 0), Kit.IRON, 0.5, Vector3.ZERO, -1.0, 8)
-	# Segno del limite: una linguetta rossa avvitata alla ghiera.
-	_limit_mark = k.group(self, Vector3(0, 0.8, 0))
-	k.box(_limit_mark, Vector3(0.7, 0.14, 0.22), Vector3(2.9, 0, 0), Kit.CORAL, 0.2, Vector3.ZERO, 0.4)
-	# Staffa dell'energia: una lamiera piegata con tre portalampada.
-	k.box(self, Vector3(4.3, 0.4, 1.6), Vector3(4.6, -0.3, 1.25), Kit.STEEL_DARK, 0.75, Vector3.ZERO, 0.0, Kit.RUST)
-	k.box(self, Vector3(0.6, 0.4, 1.0), Vector3(2.7, -0.3, 1.35), Kit.STEEL_DARK, 0.75, Vector3.ZERO, 0.0, Kit.RUST)
-	for x: float in [2.85, 6.4]:
-		k.cyl(self, 0.14, 0.12, Vector3(x, -0.06, 0.7), Kit.CREAM, 0.3, Vector3.ZERO, -1.0, 6)
+	_needle = k.group(self, Vector3(0, FACE_Y + 0.26, 0))
+	k.box(_needle, Vector3(2.2, 0.12, 0.18), Vector3(1.0, 0, 0), Kit.CREAM, 0.0, Vector3.ZERO, 0.6)
+	k.cyl(self, 0.36, 0.34, Vector3(0, FACE_Y + 0.2, 0), Kit.IRON, 0.5, Vector3.ZERO, -1.0, 8)
+	# Segno del limite: una linguetta rossa che sporge dalla ghiera.
+	_limit_mark = k.group(self, Vector3(0, FACE_Y + 0.42, 0))
+	k.box(_limit_mark, Vector3(0.9, 0.2, 0.26), Vector3(2.95, 0, 0), Kit.CORAL, 0.2, Vector3.ZERO, 0.4)
+	# Energia: tre lampadine grosse nei loro portalampada, sul davanti della
+	# base, ognuna col suo cavo che entra nella cassa.
 	for i in 3:
-		var x := 3.4 + i * 1.2
-		k.cyl(self, 0.42, 0.3, Vector3(x, 0.0, 1.25), Kit.RUST_DARK, 0.6, Vector3.ZERO, -1.0, 8)
+		var x := -1.7 + i * 1.7
+		k.cyl(self, 0.62, 0.5, Vector3(x, 0.4, 3.5), Kit.RUST_DARK, 0.6, Vector3.ZERO, -1.0, 8)
+		k.cyl(self, 0.5, 0.16, Vector3(x, 0.7, 3.5), Kit.GOLD, 0.5, Vector3.ZERO, -1.0, 8)
 		_bulbs.append([
-			k.ball(self, 0.4, Vector3(x, 0.42, 1.25), Color("6a6478"), 0.3),
-			k.ball(self, 0.4, Vector3(x, 0.42, 1.25), Kit.LAMP, 0.0, 1.0),
+			k.ball(self, 0.56, Vector3(x, 1.2, 3.5), Color("6a6478"), 0.3, 0.0, 1.3),
+			k.ball(self, 0.56, Vector3(x, 1.2, 3.5), Kit.LAMP, 0.0, 1.0, 1.3),
 		])
-	# Un cavo che esce dalla cassa e si infila sotto la staffa.
-	k.tube(self, PackedVector3Array([Vector3(1.9, 0.1, 1.9), Vector3(2.4, -0.2, 2.5), Vector3(3.6, -0.3, 2.2), Vector3(4.2, -0.3, 1.9)]),
-		0.11, Vector3.ZERO, Kit.RUBBER)
-	_bulb_light = k.light(self, Vector3(4.6, 1.4, 1.6), Kit.LAMP, 0.0, 5.0)
-	_alarm = k.light(self, Vector3(0, 2.4, 0.6), Kit.CORAL, 0.0, 7.0)
+		k.tube(self, PackedVector3Array([Vector3(x, 0.3, 3.0), Vector3(x * 0.8, 0.25, 2.7), Vector3(x * 0.6, 0.5, 2.5)]),
+			0.11, Vector3.ZERO, Kit.RUBBER)
+	_bulb_light = k.light(self, Vector3(0, 2.2, 4.4), Kit.LAMP, 0.0, 6.0)
+	_alarm = k.light(self, Vector3(0, FACE_Y + 2.0, 0.8), Kit.CORAL, 0.0, 8.0)
 
 
 func _process(delta: float) -> void:

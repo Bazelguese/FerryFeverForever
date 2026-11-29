@@ -721,33 +721,34 @@ func _build_gauge() -> void:
 func _draw_dial() -> void:
 	if _gauge == null:
 		_build_gauge()
-	_gauge_view.visible = combat.use_speed
-	if not combat.use_speed:
-		_draw_energy(false)
-		return
-	var limit: int = combat.current_segment()["limit"]
-	var over := combat.overspeed_damage()
+	var running := combat.use_speed
+	var limit: int = combat.current_segment()["limit"] if running else -1
+	var over := combat.overspeed_damage() if running else 0
 	# Lo strumento segue l'entrata e l'uscita dell'interfaccia.
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
-	var at := DIAL + Vector2(2, -5)
-	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 60.0))
-	_gauge.speed = _needle
+	var at := Vector2(38, 208)
+	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 90.0))
+	_gauge.speed = _needle if running else 0.0
 	_gauge.limit = limit
 	_gauge.energy = combat.energy
 	_gauge.overspeed = over > 0
+	if not running:
+		# A piedi il mezzo è fermo: lo strumento resta, spento, e mostra solo l'energia.
+		_mono(at.x - UI.mono_width("--", UI.MONO_BIG) / 2.0, at.y + 8.0, "--", UI.FAINT, UI.MONO_BIG)
+		return
 	var digits3 := "%02d" % combat.speed
 	var ink3 := UI.RED if over > 0 else UI.BONE
 	if _dial_kick > 0.5:
 		ink3 = UI.AMBER if _dial_gain else UI.SKY
 	_mono(at.x - UI.mono_width(digits3, UI.MONO_BIG) / 2.0, at.y + 8.0 - roundf(_dial_kick * 4.0), digits3, ink3, UI.MONO_BIG)
-	# Sopra le lampadine: il limite del tratto, o l'avviso se lo stai sforando.
-	var side := at.x + 30.0
+	# Accanto allo strumento: il limite del tratto, o l'avviso se lo stai sforando.
+	var side := at.x + 36.0
 	if over > 0:
 		if fmod(time, 0.6) < 0.4:
-			_small(side, 203, "TROPPO VELOCE", UI.RED)
-			_small(side, 212, "PERDI %d VITA" % over, UI.RED)
+			_small(side, at.y - 12.0, "TROPPO VELOCE", UI.RED)
+			_small(side, at.y - 3.0, "PERDI %d VITA" % over, UI.RED)
 	else:
-		_small(side, 212, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
+		_small(side, at.y - 3.0, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
 
 
 ## Il tachimetro piatto di prima: non più usato, tenuto per confronto.
