@@ -42,9 +42,6 @@ func _process(_delta: float) -> void:
 	frames += 1
 	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
 		main.card_views[int(args[4])]._on_hover(true)
-	for arg: String in args:
-		if arg.begins_with("nemici="):
-			main.hud.enemy_style = int(arg.trim_prefix("nemici="))
 	if frames > 150 and "sopra" in args and not main.hud.enemy_rects.is_empty():
 		# Come se il puntatore fosse sopra un nemico.
 		main.hud.peek_enemy = 1

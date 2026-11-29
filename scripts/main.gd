@@ -471,7 +471,9 @@ func _enemy_at(where: Vector2, hand_index: int) -> int:
 	for i in combat.alive_enemies():
 		if hand_index >= 0 and not combat.can_target(hand_index, i):
 			continue
-		if i >= hud.enemy_rects.size() or not hud.enemy_rects[i].has_point(where):
+		var on_body := i < hud.enemy_rects.size() and hud.enemy_rects[i].has_point(where)
+		var on_info := hand_index < 0 and i < hud.enemy_info_rects.size() and hud.enemy_info_rects[i].has_point(where)
+		if not (on_body or on_info):
 			continue
 		var distance := hud.enemy_rects[i].get_center().distance_to(where)
 		if distance < best_distance:
@@ -490,7 +492,9 @@ func _update_targeting() -> void:
 				index = i
 	if combat.finished or index < 0 or not combat.needs_target(index):
 		hud.targeting = false
-		hud.hover_target = -1
+		# Fuori dalla scelta del bersaglio il puntatore sopra un nemico, o
+		# sopra le sue informazioni, apre la sua scheda.
+		hud.hover_target = -1 if (combat.finished or index >= 0) else _enemy_at(get_local_mouse_position(), -1)
 		return
 	hud.targeting = true
 	var choices: Array[int] = []
