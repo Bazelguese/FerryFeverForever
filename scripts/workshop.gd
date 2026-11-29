@@ -26,6 +26,10 @@ const HudView := preload("res://scripts/hud_view.gd")
 const Palette := preload("res://scripts/palette.gd")
 
 signal closed
+## Per la pagina web (web_bridge.gd): un ritocco fatto nella scena, e un pezzo
+## scelto con un clic (col posto del suo colore nella tavolozza del modello).
+signal model_touched
+signal part_picked(index: int, color_index: int)
 ## Chiede a chi gestisce il gioco di provare uno scontro con questa scenografia.
 signal test_requested(set_name: String)
 
@@ -71,6 +75,8 @@ var character := Roster.DEFAULT_CHARACTER
 var vehicle := Roster.DEFAULT_VEHICLE
 
 var mode := "models"
+## Dentro una pagina web i comandi stanno nella pagina: qui resta solo la scena.
+var web_mode := false
 var stage: Stage3D
 var _viewport: SubViewport
 var _screen: Sprite2D
@@ -168,7 +174,45 @@ func _ready() -> void:
 		_viewport.render_target_update_mode = (SubViewport.UPDATE_ALWAYS if is_visible_in_tree()
 			else SubViewport.UPDATE_DISABLED))
 	stage.set_team(character, vehicle)
+	if web_mode:
+		_panel_hidden = true
+		_panel.visible = false
+		_bar.visible = false
 	_enter_mode("models")
+
+
+## Per la pagina web: mette in scena il modello scelto.
+func show_model() -> void:
+	_drag = ""
+	_show_model()
+	_rebuild()
+
+
+## Per la pagina web: rimette la vista com'era appena scelto il modello.
+func reset_view() -> void:
+	var frame: Array = FRAMING[model_id]
+	stage.edit_focus = (_shown()["root"] as Node3D).global_position + Vector3(0, float(frame[1]), 0)
+	stage.edit_size = float(frame[2])
+	stage.edit_yaw = Stage3D.CAM_YAW
+	stage.edit_pitch = 0.42
+
+
+## Dopo che i ritocchi sono cambiati da fuori: il pezzo scelto esiste ancora?
+func clamp_selection() -> void:
+	if part_sel >= _parts().size() + _added().size():
+		part_sel = -1
+
+
+## Il posto, nella tavolozza del modello, del colore di partenza di un pezzo.
+func _palette_index(index: int) -> int:
+	if index < 0 or index >= _parts().size():
+		return -1
+	var base: Variant = Tweaks.base_color(_parts()[index])
+	var palette := Tweaks.palette(_shown())
+	for i in palette.size():
+		if base != null and (palette[i]["color"] as Color).is_equal_approx(base):
+			return i
+	return -1
 
 
 func _exit_tree() -> void:
@@ -206,6 +250,8 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.pressed or event.echo:
 		return
+	if web_mode:
+		return  # annulla, ripeti e il resto li gestisce la pagina
 	if event.ctrl_pressed or event.meta_pressed:
 		if event.keycode == KEY_Z and not event.shift_pressed:
 			undo()
@@ -613,6 +659,7 @@ func _touch_model() -> void:
 	_mark_dirty()
 	_touch_doc("model:" + model_id)
 	stage.refresh_models()
+	model_touched.emit()
 
 
 ## Il pulsante SALVA cambia colore quando c'è qualcosa da salvare.
@@ -1667,6 +1714,7 @@ func _press(mouse: Vector2) -> void:
 			if distance < best_distance:
 				best_distance = distance
 				best = i
+		part_picked.emit(best, _palette_index(best))
 		if model_tab == "colori":
 			if best >= 0 and best < _parts().size():
 				var base: Variant = Tweaks.base_color(_parts()[best])

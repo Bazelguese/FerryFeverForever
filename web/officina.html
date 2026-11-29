@@ -1,0 +1,622 @@
+<title>Officina FerryFever</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Jersey+15&display=swap">
+<style>
+/* Banco da lavoro: la scena del gioco a sinistra, i comandi in una colonna a destra. Un solo aspetto, scuro come la miniera. */
+:root {
+  --ground: #08060c; --panel: #14122a; --raised: #1e1c3c; --line: #34315e;
+  --text: #f4e6c2; --dim: #9a94c4; --amber: #f6b815; --coral: #ea5139; --teal: #35e0b0;
+  --display: "Jersey 15", ui-monospace, monospace; --body: Inter, system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important }
+html, body { height: 100% }
+body { background: var(--ground); color: var(--text); font: 14px/1.4 var(--body); box-sizing: border-box;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px;
+  display: flex; flex-direction: column; gap: 10px }
+*, *::before, *::after { box-sizing: inherit }
+button, input, textarea { font: inherit; color: inherit }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px }
+h1 { font: 26px/1 var(--display); margin: 0; color: var(--amber); letter-spacing: .04em }
+.seg { display: flex; flex-wrap: wrap; gap: 4px }
+.seg button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; cursor: pointer; min-height: 34px }
+.seg button:hover, .btn:hover { border-color: var(--dim) }
+.seg button[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: #14122a; font-weight: 600 }
+.btn.primary { background: var(--amber); border-color: var(--amber); color: #14122a; font-weight: 600 }
+.btn.danger { border-color: var(--coral); color: var(--coral) }
+.btn:disabled, .seg button:disabled { opacity: .4; cursor: default }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px }
+#stage { position: relative; min-width: 0; min-height: 0; background: #000; border: 1px solid var(--line); border-radius: 4px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center }
+#stage canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; outline: none }
+#boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: var(--ground); color: var(--dim); text-align: center; padding: 24px }
+#boot.bad { color: var(--coral) }
+#bar { width: min(280px, 70%); height: 6px; background: var(--raised); border-radius: 3px; overflow: hidden }
+#bar i { display: block; height: 100%; width: 0; background: var(--amber) }
+#hint { position: absolute; left: 8px; bottom: 8px; right: 8px; color: var(--dim); font-size: 12px; pointer-events: none; text-shadow: 0 1px 2px #000 }
+#fightbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  background: #14122aee; border: 1px solid var(--amber); border-radius: 4px; padding: 6px 10px }
+aside { min-height: 0; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px }
+#panel { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px }
+h2 { font: 600 12px/1 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--amber); margin: 6px 0 0 }
+p.note { color: var(--dim); margin: 0; font-size: 13px }
+.row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 76px 30px; gap: 6px; align-items: center }
+.row label { color: var(--dim); font-size: 13px }
+.row input[type=range] { width: 100%; accent-color: var(--amber) }
+.row input[type=number] { width: 100%; background: var(--ground); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; font-variant-numeric: tabular-nums }
+.row .reset { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--dim); cursor: pointer; height: 30px; padding: 0 }
+.row .reset.on { color: var(--amber); border-color: var(--line) }
+.row .reset:disabled { visibility: hidden }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px }
+.sw { width: 26px; height: 26px; border-radius: 4px; border: 2px solid var(--line); cursor: pointer; padding: 0 }
+.sw[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--ground) inset }
+.sw.big { width: auto; min-width: 26px; padding: 0 6px; color: #000; font-size: 11px; font-weight: 600 }
+.inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none }
+input[type=search], textarea { width: 100%; background: var(--ground); border: 1px solid var(--line); border-radius: 4px; padding: 7px 8px }
+textarea { resize: vertical; min-height: 52px }
+#parts { max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--ground) }
+#parts button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; padding: 5px 8px; cursor: pointer; font-size: 13px }
+#parts button:hover { background: var(--raised) }
+#parts button[aria-pressed="true"] { background: var(--amber); color: #14122a }
+#parts .dot { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #0008; flex: none }
+#parts .mod { margin-left: auto; color: var(--teal); font-size: 11px }
+#parts button[aria-pressed="true"] .mod { color: #14122a }
+footer { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px }
+#status { color: var(--dim); font-size: 12px; min-height: 1.4em }
+#status.ok { color: var(--teal) } #status.bad { color: var(--coral) }
+@media (max-width: 900px) {
+  html, body { height: auto }
+  main { grid-template-columns: minmax(0, 1fr) }
+  #stage { aspect-ratio: 16 / 9 }
+  #panel { overflow: visible }
+}
+</style>
+
+<header>
+  <h1>Officina FerryFever</h1>
+  <div class="seg" id="models" aria-label="Modello"></div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="canvas" tabindex="0"></canvas>
+    <div id="hint" hidden>Clic: scegli un pezzo e trascinalo · Tasto destro: gira la vista · Rotella: zoom · Maiusc + rotella: ingrandisci il pezzo</div>
+    <div id="fightbar" hidden><span>Scontro di prova in corso</span><button class="btn" id="stopfight">Torna all'officina</button></div>
+    <div id="boot"><div id="boottext">Carico il gioco…</div><div id="bar"><i></i></div></div>
+  </div>
+  <aside>
+    <div class="seg" id="tabs" aria-label="Scheda"></div>
+    <div id="panel"><p class="note">I comandi compaiono appena il gioco è pronto.</p></div>
+    <footer>
+      <div class="inline">
+        <button class="btn" id="undo" disabled>Annulla</button>
+        <button class="btn" id="redo" disabled>Ripeti</button>
+        <button class="btn" id="view">Vista di partenza</button>
+      </div>
+      <div class="inline">
+        <button class="btn" id="fightrail">Prova in corsa</button>
+        <button class="btn" id="fightfoot">Prova a piedi</button>
+      </div>
+      <textarea id="note" placeholder="Nota per Claude (facoltativa): cosa hai cambiato, cosa vuoi che controlli"></textarea>
+      <button class="btn primary" id="sendbtn">Invia a Claude</button>
+      <div id="status"></div>
+    </footer>
+  </aside>
+</main>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- stato
+const $ = id => document.getElementById(id);
+const TABS = [['insieme', 'Insieme'], ['pezzi', 'Pezzi'], ['colori', 'Colori'], ['movimento', 'Movimento']];
+const SHAPES = { box: 'Scatola', cyl: 'Cilindro', ball: 'Sfera' };
+const S = {
+  ready: false, models: [], kit: [], current: '', info: {}, data: {}, hist: {},
+  tab: 'insieme', part: -1, color: -1, fighting: false, running: false,
+  db: null, stored: {}, storedLoaded: false, fields: [],
+};
+const DEG = 180 / Math.PI;
+const clone = o => JSON.parse(JSON.stringify(o));
+const same = (a, b) => Math.abs(a - b) < 1e-6;
+const round = (v, d = 4) => +v.toFixed(d);
+
+function say(text, kind) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = kind || '';
+}
+
+// ---------------------------------------------------------------- ponte col gioco
+function send(cmd) {
+  if (typeof window.officinaGodot === 'function') window.officinaGodot(JSON.stringify(cmd));
+}
+window.OFFICINA_WEB = true;
+window.officinaPagina = text => {
+  let ev;
+  try { ev = JSON.parse(text); } catch (e) { return; }
+  if (ev.ev === 'ready') onReady(ev);
+  else if (ev.ev === 'model') onModel(ev);
+  else if (ev.ev === 'pick') onPick(ev);
+  else if (ev.ev === 'data') onSceneData(ev);
+  else if (ev.ev === 'fight') onFight(ev);
+};
+
+function onReady(ev) {
+  S.ready = true;
+  S.models = ev.models;
+  S.kit = ev.palette;
+  $('boot').hidden = true;
+  $('hint').hidden = false;
+  drawModels();
+  drawTabs();
+  pushStored();
+  selectModel(S.models[0].id);
+}
+
+// I ritocchi salvati nell'archivio della pagina vanno applicati a tutti i
+// modelli, non solo a quello in vista: il mezzo si vede anche col personaggio.
+function pushStored() {
+  if (!S.ready || !S.storedLoaded) return;
+  for (const m of S.models) {
+    if (S.stored[m.id] && !S.data[m.id]) {
+      S.data[m.id] = clone(S.stored[m.id]);
+      send({ op: 'data', id: m.id, data: S.data[m.id] });
+    }
+  }
+  if (S.current) { ensureHist(S.current, true); drawPanel(); }
+}
+
+function selectModel(id) {
+  flushHistory();
+  S.current = id;
+  S.part = -1; S.color = -1;
+  send({ op: 'model', id });
+  drawModels();
+}
+
+function onModel(ev) {
+  S.info[ev.id] = ev;
+  if (!S.data[ev.id]) S.data[ev.id] = clone(ev.data || {});
+  else send({ op: 'data', id: ev.id, data: S.data[ev.id] });
+  ensureHist(ev.id);
+  send({ op: 'tab', tab: godotTab() });
+  drawPanel();
+  syncButtons();
+}
+
+function onPick(ev) {
+  if (S.fighting) return;
+  if (S.tab === 'colori') { if (ev.color >= 0) { S.color = ev.color; drawPanel(); } return; }
+  S.part = ev.index;
+  if (ev.index >= 0 && S.tab !== 'pezzi') { S.tab = 'pezzi'; drawTabs(); send({ op: 'tab', tab: 'pezzi' }); }
+  drawPanel();
+}
+
+// Un pezzo trascinato nella scena: il gioco rimanda i ritocchi aggiornati.
+function onSceneData(ev) {
+  S.data[ev.id] = clone(ev.data || {});
+  afterChange(false);
+  syncFields();
+}
+
+function onFight(ev) {
+  S.fighting = ev.on;
+  $('fightbar').hidden = !ev.on;
+  $('hint').hidden = ev.on;
+  for (const el of document.querySelectorAll('aside button, aside input, aside textarea, #models button')) el.disabled = ev.on;
+  if (!ev.on) { drawPanel(); syncButtons(); }
+}
+
+const godotTab = () => (S.tab === 'colori' ? 'colori' : S.tab === 'pezzi' ? 'pezzi' : 'insieme');
+
+// ---------------------------------------------------------------- dati
+const D = () => S.data[S.current];
+const I = () => S.info[S.current];
+
+// Come nel gioco: un valore tornato a quello di partenza non lascia tracce.
+function putNum(obj, key, value, start) {
+  if (same(value, start)) delete obj[key]; else obj[key] = round(value);
+}
+function putVec(obj, key, vec, start) {
+  if (vec.every((v, i) => same(v, start[i]))) delete obj[key]; else obj[key] = vec.map(v => round(v, 3));
+}
+function prune(obj, key) {
+  if (obj[key] && !Array.isArray(obj[key]) && Object.keys(obj[key]).length === 0) delete obj[key];
+}
+const isAdded = i => i >= I().parts.length;
+function partDict(i, create) {
+  const d = D(), info = I();
+  if (isAdded(i)) return (d.added || [])[i - info.parts.length] || null;
+  const path = info.parts[i].path;
+  if (!d.parts) { if (!create) return null; d.parts = {}; }
+  if (!d.parts[path]) { if (!create) return null; d.parts[path] = {}; }
+  return d.parts[path];
+}
+function partStart(i, key) {
+  if (isAdded(i)) return key === 'scale' ? [0.3, 0.3, 0.3] : [0, 0, 0];
+  return I().parts[i][key];
+}
+function partGet(i, key) {
+  const dict = partDict(i, false);
+  return (dict && dict[key]) || partStart(i, key);
+}
+function partSet(i, key, vec) {
+  const dict = partDict(i, true);
+  if (isAdded(i)) dict[key] = vec.map(v => round(v, 3));
+  else { putVec(dict, key, vec, partStart(i, key)); prunePart(i); }
+}
+function prunePart(i) {
+  const d = D();
+  if (isAdded(i) || !d.parts) return;
+  prune(d.parts, I().parts[i].path);
+  prune(d, 'parts');
+}
+function partColor(i) {
+  const dict = partDict(i, false);
+  if (dict && dict.color) return dict.color;
+  if (isAdded(i)) return 'f2b01e';
+  const base = I().parts[i].color;
+  if (!base) return '';
+  const remap = D().colors || {};
+  return remap[base] || base;
+}
+function kitName(hex) {
+  const k = S.kit.find(c => c.color === hex);
+  return k ? k.name.toLowerCase() : '';
+}
+function partCount() { return I().parts.length + ((D().added || []).length); }
+
+// ---------------------------------------------------------------- dopo una modifica
+let sendQueued = false;
+function afterChange(tellGame = true) {
+  if (tellGame && !sendQueued) {
+    sendQueued = true;
+    requestAnimationFrame(() => { sendQueued = false; send({ op: 'data', id: S.current, data: D() }); });
+  }
+  scheduleHistory();
+  scheduleSave(S.current);
+}
+
+// Annulla e ripeti: una modifica continua (un cursore trascinato) è un passo solo.
+let histTimer = 0;
+function ensureHist(id, reset) {
+  if (!S.hist[id] || reset) S.hist[id] = { undo: [], redo: [], last: JSON.stringify(S.data[id] || {}) };
+}
+let dragging = false;
+function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(flushHistory, 450); }
+function flushHistory() {
+  clearTimeout(histTimer);
+  // Finché si tiene premuto nella scena il gesto non è finito.
+  if (dragging) { scheduleHistory(); return; }
+  const id = S.current, h = S.hist[id];
+  if (!h) return;
+  const now = JSON.stringify(S.data[id] || {});
+  if (now !== h.last) {
+    h.undo.push(h.last); if (h.undo.length > 100) h.undo.shift();
+    h.redo = []; h.last = now;
+  }
+  syncButtons();
+}
+function step(from, to) {
+  flushHistory();
+  const h = S.hist[S.current];
+  if (!h || !h[from].length) return;
+  h[to].push(h.last);
+  h.last = h[from].pop();
+  S.data[S.current] = JSON.parse(h.last);
+  if (S.part >= partCount()) S.part = -1;
+  send({ op: 'data', id: S.current, data: D() });
+  send({ op: 'select', index: S.part });
+  scheduleSave(S.current);
+  drawPanel(); syncButtons();
+}
+function syncButtons() {
+  const h = S.hist[S.current];
+  $('undo').disabled = S.fighting || !h || !h.undo.length;
+  $('redo').disabled = S.fighting || !h || !h.redo.length;
+}
+
+// ---------------------------------------------------------------- archivio della pagina
+// I ritocchi vivono qui: si salvano da soli mentre lavori, e "Invia a Claude"
+// ne mette da parte una copia datata, con la nota.
+const saveTimers = {};
+let saving = Promise.resolve();
+function scheduleSave(id) {
+  if (!S.db) return;
+  clearTimeout(saveTimers[id]);
+  saveTimers[id] = setTimeout(() => saveNow(id), 1200);
+}
+function saveNow(id) {
+  if (!S.db) return Promise.resolve(false);
+  clearTimeout(saveTimers[id]);
+  const body = { json: JSON.stringify(S.data[id] || {}), quando: new Date().toISOString() };
+  saving = saving.then(() => S.db.doc('modelli/' + id).set(body)).then(() => true, () => { say('Non riesco a salvare nell\'archivio.', 'bad'); return false; });
+  return saving;
+}
+async function loadStored() {
+  let db = null;
+  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
+  S.db = db;
+  if (db) {
+    try {
+      const snap = await Promise.race([db.collection('modelli').get(), new Promise((_, no) => setTimeout(() => no(new Error('tempo')), 10000))]);
+      for (const doc of snap.docs) {
+        const row = doc.data() || {};
+        try { const data = JSON.parse(String(row.json || '{}')); if (data && typeof data === 'object') S.stored[doc.id] = data; } catch (e) {}
+      }
+    } catch (e) { say('Archivio non raggiungibile: lavori senza salvataggio.', 'bad'); }
+  } else {
+    say('Archivio non disponibile qui: le modifiche non si salvano.', 'bad');
+    $('sendbtn').disabled = true;
+  }
+  S.storedLoaded = true;
+  pushStored();
+}
+async function sendToClaude() {
+  if (!S.db) return;
+  flushHistory();
+  $('sendbtn').disabled = true;
+  say('Invio…');
+  try {
+    const modelli = {};
+    for (const m of S.models) if (S.data[m.id]) { modelli[m.id] = JSON.stringify(S.data[m.id]); await saveNow(m.id); }
+    await S.db.doc('invii/' + Date.now()).set({ quando: new Date().toISOString(), nota: $('note').value.slice(0, 2000), modelli });
+    say('Inviato. Scrivi a Claude "ho inviato i modelli" e li porta nel gioco.', 'ok');
+  } catch (e) {
+    say('Invio non riuscito: riprova.', 'bad');
+  }
+  $('sendbtn').disabled = false;
+}
+
+// ---------------------------------------------------------------- disegno dei comandi
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v === true) node.setAttribute(k, '');
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid) node.append(kid);
+  return node;
+}
+function drawModels() {
+  const box = $('models');
+  box.replaceChildren(...S.models.map(m => el('button', { text: m.name, 'aria-pressed': String(m.id === S.current), onclick: () => selectModel(m.id) })));
+}
+function drawTabs() {
+  $('tabs').replaceChildren(...TABS.map(([id, name]) => el('button', { text: name, 'aria-pressed': String(id === S.tab), onclick: () => {
+    S.tab = id; send({ op: 'tab', tab: godotTab() }); drawTabs(); drawPanel(); } })));
+}
+
+// Una riga: nome, cursore, numero da digitare, ritorno al valore di partenza.
+let fieldCount = 0;
+function numRow(label, o) {
+  const id = 'f' + (fieldCount++);
+  const range = el('input', { type: 'range', min: o.min, max: o.max, step: o.step, 'aria-label': label });
+  const num = el('input', { type: 'number', id, min: o.min, max: o.max, step: o.step });
+  const reset = el('button', { class: 'reset', title: 'Torna al valore di partenza', text: '↺', onclick: () => { o.set(o.start); afterChange(); sync(); } });
+  const dec = o.dec == null ? 2 : o.dec;
+  function sync(skip) {
+    const v = o.get();
+    if (skip !== range) range.value = v;
+    if (skip !== num && document.activeElement !== num) num.value = round(v, dec);
+    const changed = !same(v, o.start);
+    reset.classList.toggle('on', changed); reset.disabled = !changed;
+  }
+  range.addEventListener('input', () => { o.set(+range.value); afterChange(); sync(range); });
+  num.addEventListener('input', () => { const v = parseFloat(num.value); if (!isNaN(v)) { o.set(Math.min(o.max, Math.max(o.min, v))); afterChange(); sync(num); } });
+  num.addEventListener('blur', () => sync());
+  S.fields.push(sync);
+  sync();
+  return el('div', { class: 'row' }, el('label', { for: id, text: label }), range, num, reset);
+}
+function vecRows(labels, o) {
+  return labels.map((label, axis) => numRow(label, { min: o.min, max: o.max, step: o.step, dec: o.dec, start: o.start[axis] * (o.k || 1),
+    get: () => o.get()[axis] * (o.k || 1), set: v => { const vec = o.get().slice(); vec[axis] = v / (o.k || 1); o.set(vec); } }));
+}
+function syncFields() {
+  // Mentre trascini nella scena i numeri seguono; l'elenco si rifà solo se serve.
+  for (const sync of S.fields) sync();
+}
+function swatch(hex, pressed, onclick, title) {
+  return el('button', { class: 'sw', style: 'background:#' + hex, 'aria-pressed': String(!!pressed), title: title || ('#' + hex), 'aria-label': title || ('#' + hex), onclick });
+}
+function colorChooser(get, set) {
+  const box = el('div', { class: 'swatches' });
+  const cur = get();
+  for (const k of S.kit) box.append(swatch(k.color, k.color === cur, () => { set(k.color); afterChange(); drawPanel(); }, k.name.toLowerCase()));
+  const free = el('input', { type: 'color', value: '#' + (cur || '000000'), 'aria-label': 'Colore libero' });
+  free.addEventListener('input', () => { set(free.value.slice(1)); afterChange(); });
+  free.addEventListener('change', () => drawPanel());
+  return el('div', null, box, el('div', { class: 'inline', style: 'margin-top:6px' }, el('span', { class: 'note', text: 'oppure un colore libero' }), free));
+}
+
+function drawPanel() {
+  const panel = $('panel');
+  const keep = panel.scrollTop;
+  S.fields = [];
+  panel.replaceChildren();
+  if (!S.ready || !I() || !D()) { panel.append(el('p', { class: 'note', text: 'I comandi compaiono appena il gioco è pronto.' })); return; }
+  if (S.tab === 'insieme') drawWhole(panel);
+  else if (S.tab === 'pezzi') drawParts(panel);
+  else if (S.tab === 'colori') drawColors(panel);
+  else drawMotion(panel);
+  panel.scrollTop = keep;
+}
+
+function drawWhole(panel) {
+  const d = D();
+  panel.append(el('h2', { text: 'Tutto il modello' }),
+    numRow('Scala', { min: 0.3, max: 2.5, step: 0.01, start: 1, get: () => d.scale == null ? 1 : d.scale, set: v => putNum(D(), 'scale', v, 1) }),
+    ...vecRows(['Sposta X', 'Sposta Y', 'Sposta Z'], { min: -3, max: 3, step: 0.01, start: [0, 0, 0], get: () => D().offset || [0, 0, 0], set: v => putVec(D(), 'offset', v, [0, 0, 0]) }),
+    numRow('Gira', { min: -180, max: 180, step: 1, dec: 0, start: 0, get: () => (D().yaw || 0) * DEG, set: v => putNum(D(), 'yaw', v / DEG, 0) }));
+  if (I().seat) panel.append(el('h2', { text: 'Dove siede il personaggio' }),
+    ...vecRows(['Sedile X', 'Sedile Y', 'Sedile Z'], { min: -1.5, max: 1.5, step: 0.01, start: [0, 0, 0], get: () => D().seat || [0, 0, 0], set: v => putVec(D(), 'seat', v, [0, 0, 0]) }));
+  panel.append(el('div', { class: 'inline' },
+    el('button', { class: 'btn', text: 'Azzera questa scheda', onclick: () => { for (const k of ['scale', 'offset', 'yaw', 'seat']) delete D()[k]; afterChange(); drawPanel(); } }),
+    el('button', { class: 'btn danger', text: 'Torna alla versione del gioco', onclick: () => { S.data[S.current] = clone(I().base || {}); S.part = -1; afterChange(); drawPanel(); } })),
+    el('p', { class: 'note', text: 'I ritocchi valgono ovunque appaia il modello: scontri e menu. "Torna alla versione del gioco" butta via tutti i ritocchi di questo modello; puoi sempre annullare.' }));
+}
+
+function drawParts(panel) {
+  const info = I(), d = D();
+  const filter = el('input', { type: 'search', placeholder: 'Cerca per forma o colore (es. scatola, corallo)', 'aria-label': 'Cerca un pezzo', value: S.filter || '' });
+  const list = el('div', { id: 'parts' });
+  function fill() {
+    const q = (S.filter || '').trim().toLowerCase();
+    list.replaceChildren();
+    for (let i = 0; i < partCount(); i++) {
+      const added = isAdded(i);
+      const hex = partColor(i);
+      const label = added ? SHAPES[(d.added[i - info.parts.length].shape) || 'box'] + ' aggiunta' : info.parts[i].label;
+      const name = (added ? '+ ' : String(i + 1).padStart(3, '0') + ' ') + label + (kitName(hex) ? ' · ' + kitName(hex) : '');
+      if (q && !name.toLowerCase().includes(q)) continue;
+      const touched = !added && d.parts && d.parts[info.parts[i].path];
+      const hidden = (partDict(i, false) || {}).hidden;
+      list.append(el('button', { 'aria-pressed': String(i === S.part), onclick: () => { S.part = i; send({ op: 'select', index: i }); drawPanel(); } },
+        el('span', { class: 'dot', style: hex ? 'background:#' + hex : '' }), el('span', { text: name }),
+        (touched || hidden) ? el('span', { class: 'mod', text: hidden ? 'nascosto' : 'ritoccato' }) : null));
+    }
+    if (!list.children.length) list.append(el('p', { class: 'note', style: 'padding:8px', text: 'Nessun pezzo corrisponde.' }));
+  }
+  filter.addEventListener('input', () => { S.filter = filter.value; fill(); });
+  fill();
+  panel.append(el('h2', { text: info.parts.length + ' pezzi' }), filter, list,
+    el('div', { class: 'inline' }, el('span', { class: 'note', text: 'Aggiungi:' }),
+      ...Object.entries(SHAPES).map(([shape, name]) => el('button', { class: 'btn', text: name, onclick: () => addPart(shape) }))));
+  const sel = list.querySelector('[aria-pressed="true"]');
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
+  const i = S.part;
+  if (i < 0 || i >= partCount()) {
+    panel.append(el('p', { class: 'note', text: 'Clicca un pezzo nella scena o nell\'elenco. Un pezzo aggiunto si attacca al gruppo del pezzo scelto in quel momento, così si muove con lui (per esempio con la testa).' }));
+    return;
+  }
+  panel.append(el('h2', { text: 'Posizione' }), ...vecRows(['X', 'Y', 'Z'], { min: -3, max: 3, step: 0.005, dec: 3, start: partStart(i, 'pos'), get: () => partGet(i, 'pos'), set: v => partSet(i, 'pos', v) }),
+    el('h2', { text: 'Rotazione (gradi)' }), ...vecRows(['Gira X', 'Gira Y', 'Gira Z'], { min: -180, max: 180, step: 1, dec: 0, k: DEG, start: partStart(i, 'rot'), get: () => partGet(i, 'rot'), set: v => partSet(i, 'rot', v) }),
+    el('h2', { text: 'Dimensioni' }), ...vecRows(['Largo', 'Alto', 'Profondo'], { min: 0.02, max: 4, step: 0.01, start: partStart(i, 'scale'), get: () => partGet(i, 'scale'), set: v => partSet(i, 'scale', v) }));
+  if (partColor(i)) panel.append(el('h2', { text: 'Colore del pezzo' }), colorChooser(() => partColor(i), hex => { partDict(i, true).color = hex; }));
+  const hidden = !!(partDict(i, false) || {}).hidden;
+  panel.append(el('div', { class: 'inline' },
+    el('button', { class: 'btn', text: hidden ? 'Mostra' : 'Nascondi', onclick: () => { const dict = partDict(i, true); if (hidden) delete dict.hidden; else dict.hidden = true; prunePart(i); afterChange(); drawPanel(); } }),
+    isAdded(i)
+      ? el('button', { class: 'btn danger', text: 'Elimina il pezzo', onclick: () => { D().added.splice(i - I().parts.length, 1); if (!D().added.length) delete D().added; S.part = -1; send({ op: 'select', index: -1 }); afterChange(); drawPanel(); } })
+      : el('button', { class: 'btn', text: 'Azzera il pezzo', onclick: () => { const p = D().parts; if (p) { delete p[I().parts[i].path]; prune(D(), 'parts'); } afterChange(); drawPanel(); } })));
+}
+function addPart(shape) {
+  const d = D(), info = I();
+  const spec = { shape, parent: '', pos: [0, 1, 0], rot: [0, 0, 0], scale: [0.3, 0.3, 0.3], color: 'f2b01e', grime: 0.3, emissive: 0 };
+  if (S.part >= 0 && S.part < partCount()) {
+    if (isAdded(S.part)) spec.parent = partDict(S.part, false).parent || '';
+    else { const path = info.parts[S.part].path; spec.parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''; }
+    const at = partGet(S.part, 'pos');
+    spec.pos = [at[0], round(at[1] + 0.3, 3), at[2]];
+  }
+  (d.added = d.added || []).push(spec);
+  S.part = partCount() - 1;
+  afterChange();
+  send({ op: 'select', index: S.part });
+  drawPanel();
+}
+
+function drawColors(panel) {
+  const info = I(), d = D();
+  const remap = d.colors || {};
+  const grid = el('div', { class: 'swatches' });
+  info.palette.forEach((entry, i) => {
+    const b = swatch(remap[entry.color] || entry.color, i === S.color, () => { S.color = i; drawPanel(); }, (kitName(entry.color) || '#' + entry.color) + ', ' + entry.count + ' pezzi');
+    b.classList.add('big'); b.textContent = entry.count;
+    grid.append(b);
+  });
+  panel.append(el('h2', { text: 'Colori del modello' }), grid);
+  if (S.color < 0 || S.color >= info.palette.length) {
+    panel.append(el('p', { class: 'note', text: 'Clicca un colore qui sopra, o un pezzo nella scena: lo cambi in tutto il modello in una volta. Il numero è quanti pezzi lo usano.' }));
+    return;
+  }
+  const base = info.palette[S.color].color;
+  panel.append(el('h2', { text: 'Cambialo in' }), colorChooser(() => (D().colors || {})[base] || base, hex => {
+    const dd = D(); dd.colors = dd.colors || {};
+    if (hex === base) delete dd.colors[base]; else dd.colors[base] = hex;
+    prune(dd, 'colors');
+  }), el('div', { class: 'inline' },
+    el('button', { class: 'btn', text: 'Azzera questo colore', onclick: () => { const dd = D(); if (dd.colors) { delete dd.colors[base]; prune(dd, 'colors'); } afterChange(); drawPanel(); } }),
+    el('button', { class: 'btn', text: 'Azzera tutti i colori', onclick: () => { delete D().colors; afterChange(); drawPanel(); } })));
+}
+
+function drawMotion(panel) {
+  const info = I();
+  panel.append(el('h2', { text: 'Movimento' }));
+  for (const [key, name, min, max, start] of info.anims) {
+    const label = name.charAt(0) + name.slice(1).toLowerCase();
+    panel.append(numRow(label, { min, max, step: 0.01, start, get: () => { const a = D().anim || {}; return a[key] == null ? start : a[key]; },
+      set: v => { const d = D(); d.anim = d.anim || {}; putNum(d.anim, key, v, start); prune(d, 'anim'); } }));
+  }
+  const test = info.kind === 'vehicle'
+    ? el('button', { class: 'btn', text: S.running ? 'Ferma la corsa' : 'Prova in corsa', onclick: () => { S.running = !S.running; send({ op: 'run', on: S.running }); drawPanel(); } })
+    : el('button', { class: 'btn', text: 'Prova il colpo', onclick: () => send({ op: 'swing' }) });
+  panel.append(el('div', { class: 'inline' }, test,
+    el('button', { class: 'btn', text: 'Azzera il movimento', onclick: () => { delete D().anim; afterChange(); drawPanel(); } })),
+    el('p', { class: 'note', text: info.kind === 'vehicle' ? 'Quanto il mezzo sobbalza e rolla mentre corre.' : 'I personaggi si muovono con animazioni registrate: qui si regolano il passo nel colpo e il saltello da fermo.' }));
+}
+
+// ---------------------------------------------------------------- pulsanti fissi
+$('undo').addEventListener('click', () => step('undo', 'redo'));
+$('redo').addEventListener('click', () => step('redo', 'undo'));
+$('view').addEventListener('click', () => send({ op: 'view' }));
+$('fightrail').addEventListener('click', () => { flushHistory(); send({ op: 'fight', scenario: 'rail' }); });
+$('fightfoot').addEventListener('click', () => { flushHistory(); send({ op: 'fight', scenario: 'foot' }); });
+$('stopfight').addEventListener('click', () => send({ op: 'stop' }));
+$('sendbtn').addEventListener('click', sendToClaude);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || S.fighting) return;
+  const t = e.target;
+  if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'range'))) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); step('undo', 'redo'); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); step('redo', 'undo'); }
+});
+$('canvas').addEventListener('pointerdown', () => { dragging = true; });
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointercancel', () => { dragging = false; });
+loadStored();
+
+// ---------------------------------------------------------------- avvio del gioco
+function bootFail(text) { $('boot').hidden = false; $('boot').classList.add('bad'); $('boottext').textContent = text; }
+window.addEventListener('error', e => { if (!S.ready) bootFail('Il gioco non parte: ' + (e.message || 'errore')); });
+// Il motore pesa 40 MB: viaggia compresso e si scompatta qui.
+const realFetch = window.fetch.bind(window);
+window.fetch = async function (input, init) {
+  const url = typeof input === 'string' ? input : (input && input.url) || '';
+  if (/index\.wasm(\?|$)/.test(url)) {
+    const res = await realFetch('engine.wasm');
+    if (!res.ok) throw new Error('motore non trovato (' + res.status + ')');
+    $('boottext').textContent = 'Avvio il motore…';
+    return new Response(res.body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
+  }
+  if (/index\.pck(\?|$)/.test(url)) return realFetch('game.wasm', init);
+  return realFetch(input, init);
+};
+</script>
+<script src="godot.js"></script>
+<script>
+(async () => {
+  try {
+    if (typeof Engine === 'undefined') throw new Error('il caricatore del motore non è partito');
+    const missing = Engine.getMissingFeatures({ threads: false });
+    if (missing.length) throw new Error('a questo browser manca ' + missing.join(', '));
+    const engine = new Engine({ args: [], canvasResizePolicy: 0, executable: 'index', experimentalVK: false, focusCanvas: false,
+      gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false, emscriptenPoolSize: 8, godotPoolSize: 4,
+      fileSizes: { 'index.pck': __PCK_SIZE__, 'index.wasm': 39509339 } });
+    const canvas = $('canvas');
+    canvas.width = 960; canvas.height = 540;
+    await engine.startGame({ canvas,
+      onProgress: (cur, tot) => { if (tot > 0) document.querySelector('#bar i').style.width = Math.round(cur / tot * 100) + '%'; },
+      onPrintError: (...a) => { const m = a.join(' '); if (!S.ready && /error/i.test(m)) console.warn(m); } });
+    setTimeout(() => { if (!S.ready) bootFail('Il gioco è partito ma non risponde alla pagina. Ricarica la pagina; se resta così, dillo a Claude.'); }, 20000);
+  } catch (e) {
+    bootFail('Il gioco non parte: ' + (e && (e.message || e)));
+  }
+})();
+</script>
