@@ -8,6 +8,8 @@ extends RefCounted
 
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
+const SiteChunk := preload("res://scripts/site_chunk.gd")
 
 ## Nome mostrato e colore di partenza ("" = il tipo non ha un colore suo).
 const TYPES := {
@@ -20,13 +22,14 @@ const TYPES := {
 	"cristallo": {"name": "Cristallo", "color": "35e0b0"},
 	"colonna": {"name": "Colonna", "color": "4f5068"},
 	"lanterna": {"name": "Lanterna", "color": ""},
+	"binario": {"name": "Binario fermo", "color": ""},
 	"scatola": {"name": "Scatola", "color": "4f5068"},
 	"cilindro": {"name": "Cilindro", "color": "7f93c9"},
 	"luce": {"name": "Luce", "color": "ffb347"},
 	"alone": {"name": "Alone", "color": "35e0b0"},
 }
 const ORDER := ["barile", "barile_a_terra", "cassa", "ossa", "macerie", "lastra", "cristallo", "colonna", "lanterna",
-	"scatola", "cilindro", "luce", "alone"]
+	"binario", "scatola", "cilindro", "luce", "alone"]
 
 
 static func is_light(spec: Dictionary) -> bool:
@@ -43,13 +46,37 @@ static func has_color(type: String) -> bool:
 
 
 static func display_name(spec: Dictionary) -> String:
-	var type := str(spec.get("type", ""))
+	return type_name(str(spec.get("type", "")))
+
+
+static func type_name(type: String) -> String:
+	if SiteSets.is_chunk(type):
+		return SiteSets.chunk_name(type)
 	return str(TYPES[type]["name"]) if TYPES.has(type) else type
+
+
+## Colore di partenza di un tipo ("" se non ne ha uno suo).
+static func type_color(type: String) -> String:
+	return str(TYPES[type]["color"]) if TYPES.has(type) else ""
+
+
+## I tipi che si possono aggiungere a una scenografia: per un luogo, prima i
+## suoi pezzi e poi quelli di tutti.
+static func order_for(base: String) -> Array:
+	var types: Array = SiteSets.chunk_types(base)
+	types.append_array(ORDER)
+	return types
 
 
 ## Un oggetto nuovo, appoggiato a terra nel punto dato.
 static func new_spec(type: String, at: Vector3) -> Dictionary:
 	var spec := {"type": type, "pos": [snappedf(at.x, 0.01), 0.0, snappedf(at.z, 0.01)], "yaw": 0.0, "scale": [1.0, 1.0, 1.0]}
+	if SiteSets.is_chunk(type):
+		# Un pezzo di un luogo nasce all'altezza che ha nella scena di partenza.
+		var found := SiteSets.parse(type)
+		if not found.is_empty():
+			spec["pos"][1] = snappedf(SiteSets.pivot(found[0], found[1]).y, 0.01)
+		return spec
 	if has_color(type):
 		spec["color"] = str(TYPES[type]["color"])
 	match type:
@@ -71,8 +98,22 @@ static func new_spec(type: String, at: Vector3) -> Dictionary:
 static func build(k: Kit, parent: Node3D, spec: Dictionary, index: int) -> Node3D:
 	var h := k.group(parent)
 	var type := str(spec.get("type", ""))
+	if SiteSets.is_chunk(type):
+		var found := SiteSets.parse(type)
+		if not found.is_empty():
+			var chunk := SiteChunk.new()
+			chunk.k = k
+			chunk.site = found[0]
+			chunk.index = found[1]
+			h.add_child(chunk)
+		return h
 	var color := Color(str(spec.get("color", TYPES[type]["color"] if has_color(type) else "ffffff")))
 	match type:
+		"binario":
+			for z: float in [-0.5, 0.5]:
+				k.box(h, Vector3(4.6, 0.12, 0.08), Vector3(0, 0.16, z), Kit.STEEL_DARK, 0.6)
+			for i in 9:
+				k.box(h, Vector3(0.22, 0.1, 1.5), Vector3(-2.0 + i * 0.5, 0.05, 0), Kit.WOOD, 0.4, Vector3.ZERO, 0.0, Kit.WOOD_DARK)
 		"barile":
 			Models.barrel(k, h, Vector3.ZERO, color)
 		"barile_a_terra":
