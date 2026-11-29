@@ -77,6 +77,7 @@ var hand_layer: Control
 var fx_layer: Control
 var end_turn_button: PlateButton
 var pile_buttons: Array[PlateButton] = []
+var relic_buttons: Array[PlateButton] = []
 var pile_view: PileView
 var overlay: Control
 var overlay_title: PixelLabel
@@ -357,6 +358,10 @@ func _process(delta: float) -> void:
 		for i in pile_buttons.size():
 			if pile_buttons[i]._hover:
 				hud.board.pile_hover = i
+		hud.top.relic_hover = -1
+		for i in relic_buttons.size():
+			if is_instance_valid(relic_buttons[i]) and relic_buttons[i]._hover:
+				hud.top.relic_hover = i
 		# Le spie del ripiano seguono le carte in mano.
 		var slots := []
 		hud.board.card_hover = -1
@@ -592,18 +597,27 @@ func _on_summon_pressed(index: int) -> void:
 func _rebuild_objects() -> void:
 	for child in object_layer.get_children():
 		child.queue_free()
+	relic_buttons.clear()
 	var ids := [character, vehicle]
+	# Le reliquie si vedono appese alla plafoniera 3D: i pulsanti veri sono
+	# invisibili e stanno sopra le targhette.
+	hud.build_objects()
+	var icons := []
+	for id: String in ids:
+		icons.append(RELIC_ICONS.get(id, RELIC_ICONS["_"]))
+	hud.top.set_relics(icons)
 	for i in ids.size():
 		var unit := Roster.get_unit(ids[i])
 		var button: PlateButton = LineButton.create("", UI.SMALL)
-		button.icon = RELIC_ICONS.get(ids[i], RELIC_ICONS["_"])
 		button.sound = ""
-		# In alto a destra; sotto i pulsanti di prova, quando ci sono.
-		button.position = Vector2(UI.SCREEN.x - 23.0 - i * 19, 4.0 if embedded else 19.0)
-		button.size = Vector2(17, 14)
+		var rect := hud.top_relic_rect(i)
+		button.position = rect.position
+		button.size = rect.size
+		button.modulate.a = 0.0
 		_attach_info(button, [{"title": "RELIQUIA DI " + str(unit["name"]).to_upper(),
 			"lines": [unit["object"][scenario]], "dim": false}])
 		object_layer.add_child(button)
+		relic_buttons.append(button)
 
 
 ## I tre mucchi: mazzo, scarti, consumate. Il numero è quante carte ci sono;
@@ -956,9 +970,7 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 		if lost_hp > 0:
 			var power := _power(lost_hp)
 			stage.play_player_hit(power)
-			if hud.board != null:
-				hud.board.jolt(power)
-				hud.front.jolt(power)
+			hud.jolt(power)
 			hud.hit_flash = 0.4 + power * 0.8
 			if kind == "attack":
 				_damage_number(where, lost_hp, Color(1.0, 0.35, 0.25))

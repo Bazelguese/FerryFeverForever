@@ -90,6 +90,9 @@ var _key: Node3D
 var _key_caps: Array = []
 var _key_label: Label3D
 var _alarm: OmniLight3D
+## Quanto le scritte vanno allungate per compensare l'inclinazione: dipende
+## da quanto di sbieco si guarda la superficie su cui stanno.
+var label_stretch := 1.085
 var _kick := 0.0
 var _camera_home := Vector3.ZERO
 var _jolt := 0.0
@@ -123,12 +126,7 @@ func _ready() -> void:
 	env.ambient_light_color = Color("8a7a9a")
 	env.ambient_light_energy = 1.0
 	camera.environment = env
-	# Un punto di vista solo, al centro: quello di chi siede al posto di
-	# guida. Le ali sono piegate verso di lui, e le scritte con loro.
-	var target := Vector3(0, 0.6, 0.55)
-	camera.position = target + Vector3(0, 1.0, 0.42).normalized() * DISTANCE
-	camera.look_at(target, Vector3(0, 0, -1))
-	_camera_home = camera.position
+	_place_camera()
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 1.3
 	sun.light_color = Color("ffe2b8")
@@ -137,6 +135,25 @@ func _ready() -> void:
 	sun.look_at_from_position(Vector3(-4, 9, -4), Vector3.ZERO)
 	_add_outline_pass()
 	_build()
+
+
+## Dove sta chi guarda. Chi estende questo script (vedi hud3d_top.gd) lo
+## cambia insieme a _build e _animate.
+func _place_camera() -> void:
+	# Un punto di vista solo, al centro: quello di chi siede al posto di
+	# guida. Le ali sono piegate verso di lui, e le scritte con loro.
+	var target := Vector3(0, 0.6, 0.55)
+	camera.position = target + Vector3(0, 1.0, 0.42).normalized() * DISTANCE
+	camera.look_at(target, Vector3(0, 0, -1))
+	_camera_home = camera.position
+
+
+## Vibrazione a pixel interi, così le scritte restano nitide.
+func _shake_camera(shake: float) -> void:
+	camera.position = _camera_home + Vector3(
+			roundf(sin(time * 47.0) * shake * 0.7) / PX,
+			0.0,
+			roundf(sin(time * 61.0 + 1.3) * shake) / (PX * 0.922))
 
 
 ## Rettangolo a tutto schermo che disegna il contorno (vedi outline.gdshader),
@@ -194,6 +211,9 @@ func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int =
 		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	label.position = at
 	label.rotation = Vector3(-PI / 2.0, 0, 0)
+	# Un po' più alta: così, schiacciata dall'inclinazione, torna alta giusta
+	# e nessuna riga di pixel sparisce.
+	label.scale = Vector3(1.0, label_stretch, 1.0)
 	parent.add_child(label)
 	return label
 
@@ -345,6 +365,10 @@ const BOOT := 1.3
 
 func _process(delta: float) -> void:
 	time += delta
+	_animate(delta)
+
+
+func _animate(delta: float) -> void:
 	var boot := time < BOOT
 	var boot_sweep := sin(clampf(time / BOOT, 0.0, 1.0) * PI) * TICKS
 	if absf(speed - _speed_seen) > 0.6:
@@ -353,13 +377,8 @@ func _process(delta: float) -> void:
 	_kick = maxf(0.0, _kick - delta * 4.0)
 	_jolt = maxf(0.0, _jolt - delta * 2.5)
 	# Il motore: tutto vibra un poco, di più andando forte o fuori limite.
-	# Si muove a pixel interi, così le scritte restano nitide.
 	var rumble := 0.35 + (clampf(speed, 0.0, TICKS) * 0.11 if running else 0.0) + (0.8 if overspeed > 0 else 0.0)
-	var shake := rumble + _jolt * 4.0
-	camera.position = _camera_home + Vector3(
-			roundf(sin(time * 47.0) * shake * 0.7) / PX,
-			0.0,
-			roundf(sin(time * 61.0 + 1.3) * shake) / (PX * 0.922))
+	_shake_camera(rumble + _jolt * 4.0)
 	# Tachimetro.
 	var needle := boot_sweep if boot else (clampf(speed, 0.0, TICKS) if running else 0.0)
 	var shown := int(roundf(needle))
