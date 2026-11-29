@@ -27,6 +27,12 @@ const PX := 9.77
 const TEXT_DETAIL := 4
 const MONO_FONT := "res://fonts/DepartureMono-Regular.otf"
 const SMALL_FONT := "res://fonts/Micro5.ttf"
+## Gli schermi sono a cristalli liquidi, come quelli dei vecchi cruscotti:
+## fondo verde-grigio appena illuminato, cifre scure, e l'ombra dei segmenti
+## spenti dietro.
+const LCD_BG := Color("a3b08c")
+const LCD_INK := Color("1a2416")
+const LCD_GHOST := Color("8f9c7a")
 const TICKS := 10
 const START := 225.0
 const SWEEP := 270.0
@@ -42,9 +48,9 @@ const SIDE_X := 1.5
 ## L'ala destra tiene libero il lato verso le carte.
 const RIGHT_X := 1.15
 const STACK_X := [-2.0, 1.15, 4.3]
-const STACK_Z := -1.3
-const KEY_Z := 2.5
-const KEY_SIZE := Vector3(8.8, 0.9, 2.3)
+const STACK_Z := -1.7
+const KEY_Z := 3.0
+const KEY_SIZE := Vector3(8.8, 0.7, 1.7)
 
 var k := Kit.new()
 var camera: Camera3D
@@ -163,17 +169,24 @@ func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int =
 
 ## Una targhetta avvitata, col nome di quello che ha accanto.
 func _tag(parent: Node3D, at: Vector3, width: float, text: String) -> void:
-	k.box(parent, Vector3(width, 0.1, 0.95), at + Vector3(0, 0.05, 0), Color("0e0c14"), 0.0)
-	_label(parent, at + Vector3(0, 0.12, 0.0), text, Color("efe6d0"), 11, SMALL_FONT)
+	k.box(parent, Vector3(width + 0.3, 0.08, 1.25), at + Vector3(0, 0.04, 0), Color("0e0c14"), 0.0)
+	k.box(parent, Vector3(width, 0.1, 0.95), at + Vector3(0, 0.05, 0), LCD_BG, 0.0, Vector3.ZERO, 0.3)
+	_label(parent, at + Vector3(0, 0.12, 0.0), text, LCD_INK, 11, SMALL_FONT)
 
 
 func _build() -> void:
 	# Il tratto al centro, più basso: ci passano davanti le carte in mano.
 	# Tiene unite le due ali.
-	k.box(self, Vector3(26.0, 1.2, 2.6), Vector3(0, -0.6, 3.9), Kit.STEEL_DARK, 0.8)
-	k.box(self, Vector3(26.0, 0.5, 0.5), Vector3(0, 0.15, 2.7), Kit.RUST, 0.8)
+	# Il ripiano al centro: unisce le due ali, e ci appoggiano le carte.
+	var tray := Vector3(0, -2.2, 1.6)
+	k.box(self, Vector3(23.6, 1.0, 8.4), tray, Kit.STEEL_DARK, 0.8)
+	k.box(self, Vector3(22.6, 0.12, 7.0), tray + Vector3(0, 0.52, 0.3), Color("14111c"), 0.3)
+	k.box(self, Vector3(23.6, 0.7, 0.6), tray + Vector3(0, 0.75, -3.9), Kit.RUST, 0.8)
 	for i in 9:
-		k.cyl(self, 0.16, 0.14, Vector3(-10.0 + i * 2.5, 0.06, 3.9), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+		k.cyl(self, 0.16, 0.14, tray + Vector3(-10.0 + i * 2.5, 1.14, -3.9), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+	# Le guide in cui si infilano le carte.
+	for i in 10:
+		k.box(self, Vector3(0.14, 0.1, 6.4), tray + Vector3(-10.35 + i * 2.3, 0.6, 0.4), Kit.IRON, 0.5)
 	_left = k.group(self, Vector3(-WING_X, 0, 0.9), Vector3(0, 0, -WING_LEAN))
 	_right = k.group(self, Vector3(WING_X, 0, 0.9), Vector3(0, 0, WING_LEAN))
 	for wing: Node3D in [_left, _right]:
@@ -211,7 +224,10 @@ func _build_left() -> void:
 	_limit_mark = k.group(_left, c + Vector3(0, FACE_Y + 0.36, 0))
 	k.box(_limit_mark, Vector3(0.9, 0.2, 0.26), Vector3(2.95, 0, 0), Kit.CORAL, 0.2, Vector3.ZERO, 0.4)
 	# Le cifre della velocità, sul quadrante.
-	_digits = _label(_left, c + Vector3(0.05, FACE_Y + 0.07, 0.15), "00", Kit.CREAM, 22)
+	k.box(_left, Vector3(3.3, 0.1, 1.95), c + Vector3(0, FACE_Y + 0.05, 0.1), Color("0e0c14"), 0.0)
+	k.box(_left, Vector3(3.0, 0.1, 1.7), c + Vector3(0, FACE_Y + 0.07, 0.1), LCD_BG, 0.0, Vector3.ZERO, 0.3)
+	_label(_left, c + Vector3(0.05, FACE_Y + 0.13, 0.15), "88", LCD_GHOST, 22)
+	_digits = _label(_left, c + Vector3(0.05, FACE_Y + 0.14, 0.15), "00", LCD_INK, 22)
 	# Energia: tre lampadine in colonna, di fianco al tachimetro.
 	for i in 3:
 		var at := Vector3(SIDE_X, 0, -3.0 + i * 1.5)
@@ -224,8 +240,8 @@ func _build_left() -> void:
 	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
 	var at := Vector3(-1.3, 0.2, 3.0)
 	k.box(_left, Vector3(8.8, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
-	k.box(_left, Vector3(8.3, 0.42, 1.5), at + Vector3(0, 0.03, 0), Color("0c1a16"), 0.1)
-	_lcd = _label(_left, at + Vector3(0, 0.25, 0.05), "LIBERO", Kit.TEAL)
+	k.box(_left, Vector3(8.3, 0.42, 1.5), at + Vector3(0, 0.03, 0), LCD_BG, 0.0, Vector3.ZERO, 0.3)
+	_lcd = _label(_left, at + Vector3(0, 0.25, 0.05), "LIBERO", LCD_INK)
 
 
 func _build_right() -> void:
@@ -234,13 +250,18 @@ func _build_right() -> void:
 	var names := ["MAZZO", "SCARTI", "USATE"]
 	for i in 3:
 		var at := Vector3(STACK_X[i], 0.14, STACK_Z)
-		k.box(_right, Vector3(2.7, 0.16, 2.7), at, Color("14111c"), 0.3)
-		var lit := k.box(_right, Vector3(2.9, 0.12, 2.9), at + Vector3(0, -0.02, 0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
-		var body := k.box(_right, Vector3(2.2, 1.0, 2.0), at, Kit.CREAM, 0.35)
-		var top := k.box(_right, Vector3(2.2, 0.08, 2.0), at, tops[i], 0.2, Vector3(0, [0.0, 0.14, -0.1][i], 0))
+		k.box(_right, Vector3(2.7, 0.16, 2.3), at, Color("14111c"), 0.3)
+		var lit := k.box(_right, Vector3(2.9, 0.12, 2.5), at + Vector3(0, -0.02, 0), Kit.LAMP, 0.0, Vector3.ZERO, 1.0)
+		var body := k.box(_right, Vector3(2.2, 1.0, 1.8), at, Kit.CREAM, 0.35)
+		var top := k.box(_right, Vector3(2.2, 0.08, 1.8), at, tops[i], 0.2, Vector3(0, [0.0, 0.14, -0.1][i], 0))
 		_stacks.append([body, top, lit])
-		_tag(_right, Vector3(STACK_X[i], 0.14, STACK_Z - 2.05), 3.0, names[i])
-		_counters.append(_label(_right, at + Vector3(0, 0.3, 0.1), "0", Kit.CREAM))
+		_tag(_right, Vector3(STACK_X[i], 0.14, STACK_Z - 1.85), 3.0, names[i])
+		# Il contatore: uno schermetto sotto il mucchio.
+		var screen := Vector3(STACK_X[i], 0.14, STACK_Z + 2.2)
+		k.box(_right, Vector3(2.7, 0.1, 1.3), screen + Vector3(0, 0.04, 0), Color("0e0c14"), 0.0)
+		k.box(_right, Vector3(2.4, 0.12, 1.05), screen + Vector3(0, 0.06, 0), LCD_BG, 0.0, Vector3.ZERO, 0.3)
+		_label(_right, screen + Vector3(0, 0.13, 0.05), "88", LCD_GHOST)
+		_counters.append(_label(_right, screen + Vector3(0, 0.14, 0.05), "0", LCD_INK))
 	# Il tasto di fine turno: una barra larga in tre versioni.
 	k.box(_right, Vector3(KEY_SIZE.x + 0.5, 0.3, KEY_SIZE.z + 0.5), Vector3(RIGHT_X, 0.2, KEY_Z), Kit.RUST_DARK, 0.6)
 	_key = k.group(_right, Vector3(RIGHT_X, 0.35, KEY_Z))
@@ -271,20 +292,18 @@ func _process(delta: float) -> void:
 	if limit >= 0:
 		_limit_mark.rotation.y = deg_to_rad(START - limit * SWEEP / TICKS)
 	_digits.text = speed_text if running else "--"
-	_digits.modulate = Kit.CORAL if overspeed > 0 else (Kit.CREAM if running else Color("5c5568"))
+	_digits.modulate = LCD_GHOST if (overspeed > 0 and fmod(time, 0.6) > 0.4) else LCD_INK
 	# Schermo del limite.
+	_lcd.modulate = LCD_INK
 	if not running:
 		_lcd.text = "A PIEDI"
-		_lcd.modulate = Color("3a6a5a")
 	elif overspeed > 0:
 		_lcd.text = "-%d VITA" % overspeed
-		_lcd.modulate = Kit.CORAL if fmod(time, 0.6) < 0.4 else Color("7a2a30")
+		_lcd.modulate = LCD_INK if fmod(time, 0.6) < 0.4 else LCD_GHOST
 	elif limit >= 0:
 		_lcd.text = "LIMITE %d" % limit
-		_lcd.modulate = Kit.LAMP
 	else:
 		_lcd.text = "LIBERO"
-		_lcd.modulate = Kit.TEAL
 	# Energia.
 	for i in _bulbs.size():
 		var on := i < energy
@@ -305,8 +324,6 @@ func _process(delta: float) -> void:
 		top.position.y = 0.26 + height
 		_stacks[i][2].visible = pile_hover == i
 		_counters[i].text = str(n)
-		_counters[i].position.y = (0.32 + height) if n > 0 else 0.24
-		_counters[i].modulate = Color("14111c") if (n > 0 and i == 1) else (Kit.CREAM if n > 0 else Color("8a8498"))
 	# Tasto.
 	var pick_cap := 2 if key_off else (1 if key_hover else 0)
 	for i in 3:
@@ -333,7 +350,7 @@ func _rect(center: Vector3, size: Vector3) -> Rect2:
 
 
 func pile_rect(index: int) -> Rect2:
-	return _rect(Vector3(STACK_X[index], 0.6, STACK_Z), Vector3(2.7, 1.2, 2.7))
+	return _rect(Vector3(STACK_X[index], 0.6, STACK_Z + 0.5), Vector3(2.7, 1.2, 3.4))
 
 
 func key_rect() -> Rect2:
