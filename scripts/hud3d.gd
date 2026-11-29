@@ -12,7 +12,7 @@ extends Node3D
 const Kit := preload("res://scripts/kit.gd")
 
 ## Pixel resi e unità di mondo inquadrate in altezza: 10 pixel per unità.
-const SIZE := Vector2i(92, 100)
+const SIZE := Vector2i(96, 100)
 const FOV := 26.0
 const DISTANCE := 24.0
 ## Fondo di un colore che nessun pezzo usa: viene tolto dopo.
@@ -23,6 +23,11 @@ const SWEEP := 270.0
 ## Altezza del quadrante sopra la base.
 const FACE_Y := 2.3
 
+## Da dove lo si guarda e che punto si inquadra: chi estende questo
+## oggetto (vedi hud3d_board.gd) li cambia prima di entrare in scena.
+var view_dir := Vector3(0.5, 1.0, 0.36)
+var view_target := Vector3(0.0, 1.0, 1.25)
+var view_distance := DISTANCE
 var k := Kit.new()
 var camera: Camera3D
 var time := 0.0
@@ -56,11 +61,10 @@ func _ready() -> void:
 	env.ambient_light_color = Color("8a7a9a")
 	env.ambient_light_energy = 1.0
 	camera.environment = env
-	# Quasi a piombo sul quadrante, appena spostata in basso e a destra: i
-	# fianchi della cassa e della base si vedono da quel lato.
-	var dir := Vector3(0.2, 1.0, 0.34).normalized()
-	camera.position = Vector3(0.0, 1.0, 1.25) + dir * DISTANCE
-	camera.look_at(Vector3(0.0, 1.0, 1.25), Vector3(0, 0, -1))
+	# Quasi a piombo sull'oggetto, ma spostata di lato e un po' in basso:
+	# l'oggetto appare inclinato, e se ne vedono i fianchi.
+	camera.position = view_target + view_dir.normalized() * view_distance
+	camera.look_at(view_target, Vector3(0, 0, -1))
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 1.35
 	sun.light_color = Color("ffe2b8")

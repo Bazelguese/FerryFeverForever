@@ -15,6 +15,7 @@ const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Hud3D := preload("res://scripts/hud3d.gd")
+const Hud3DBoard := preload("res://scripts/hud3d_board.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
@@ -699,41 +700,79 @@ var _gauge_view: TextureRect
 var _gauge_shadow: Control
 
 
-func _build_gauge() -> void:
+## Mette in campo un oggetto 3D dell'interfaccia: lo rende a parte e ne
+## mostra l'immagine ritagliata, dietro alle scritte di questa schermata e
+## con un'ombra a retinatura che lo stacca dalla scena.
+func _add_object(node: Node3D, pixels: Vector2i, shadow: Rect2) -> Array:
 	var viewport := SubViewport.new()
-	viewport.size = Hud3D.SIZE
+	viewport.size = pixels
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
-	_gauge = Hud3D.new()
-	viewport.add_child(_gauge)
-	# Ombra sullo schermo, sotto lo strumento: lo stacca dalla scena.
-	_gauge_shadow = Control.new()
-	_gauge_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gauge_shadow.show_behind_parent = true
-	_gauge_shadow.draw.connect(func() -> void:
-		for y in 74:
-			for x in 58:
+	viewport.add_child(node)
+	var shade := Control.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.show_behind_parent = true
+	shade.draw.connect(func() -> void:
+		for y in int(shadow.size.y):
+			for x in int(shadow.size.x):
 				# Rettangolo dagli angoli smussati, a scacchiera fitta.
-				var corner := minf(minf(x, 57 - x), 6.0) + minf(minf(y, 73 - y), 6.0)
+				var corner := minf(minf(x, shadow.size.x - 1 - x), 6.0) + minf(minf(y, shadow.size.y - 1 - y), 6.0)
 				if corner >= 6.0 and (x + y) % 2 == 0:
-					_gauge_shadow.draw_rect(Rect2(x, y, 1, 1), Color(UI.BLACK, 0.85)))
-	add_child(_gauge_shadow)
-	_gauge_view = TextureRect.new()
-	_gauge_view.texture = viewport.get_texture()
-	_gauge_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_gauge_view.size = Vector2(Hud3D.SIZE)
-	_gauge_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gauge_view.show_behind_parent = true
+					shade.draw_rect(Rect2(x, y, 1, 1), Color(UI.BLACK, 0.85)))
+	add_child(shade)
+	var view := TextureRect.new()
+	view.texture = viewport.get_texture()
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view.size = Vector2(pixels)
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.show_behind_parent = true
 	var cut := ShaderMaterial.new()
 	cut.shader = preload("res://shaders/hud_object.gdshader")
-	_gauge_view.material = cut
-	add_child(_gauge_view)
+	view.material = cut
+	add_child(view)
+	return [view, shade]
+
+
+## Costruisce gli oggetti 3D dell'interfaccia. Va chiamata una volta, appena
+## questa schermata è in scena: da quel momento si sa dove cadono i pezzi.
+func build_objects() -> void:
+	if _gauge != null:
+		return
+	_gauge = Hud3D.new()
+	var made := _add_object(_gauge, Hud3D.SIZE, Rect2(0, 0, 60, 76))
+	_gauge_view = made[0]
+	_gauge_shadow = made[1]
+	board = Hud3DBoard.new()
+	made = _add_object(board, Hud3DBoard.BOARD_SIZE, Rect2(0, 0, 94, 50))
+	_board_view = made[0]
+	_board_shadow = made[1]
+	_board_view.position = BOARD_AT
+	_board_shadow.position = BOARD_AT + Vector2(9, 13)
+
+
+## La plancia 3D in basso a destra e dove sta sullo schermo. I pulsanti veri
+## (invisibili) li mette main.gd sopra i suoi pezzi: vedi board_pile_rect.
+var board: Hud3DBoard
+var _board_view: TextureRect
+var _board_shadow: Control
+const BOARD_AT := Vector2(374, 200)
+## Scritta sul tasto di fine turno e quanto è affondato, impostati da main.gd.
+var board_shift := Vector2.ZERO
+
+
+func board_pile_rect(index: int) -> Rect2:
+	var rect := board.pile_rect(index)
+	return Rect2(rect.position + BOARD_AT, rect.size)
+
+
+func board_key_rect() -> Rect2:
+	var rect := board.key_rect()
+	return Rect2(rect.position + BOARD_AT, rect.size)
 
 
 func _draw_dial() -> void:
-	if _gauge == null:
-		_build_gauge()
+	build_objects()
 	var running := combat.use_speed
 	var limit: int = combat.current_segment()["limit"] if running else -1
 	var over := combat.overspeed_damage() if running else 0
@@ -742,27 +781,51 @@ func _draw_dial() -> void:
 	var at := Vector2(38, 208)
 	_gauge_view.position = (at - _gauge.face_center()).round() + Vector2(0, roundf(arrive * 90.0))
 	_gauge_shadow.position = at + Vector2(-20, -18) + Vector2(0, roundf(arrive * 90.0))
+	_draw_board()
 	_gauge.speed = _needle if running else 0.0
 	_gauge.limit = limit
 	_gauge.energy = combat.energy
 	_gauge.overspeed = over > 0
 	if not running:
 		# A piedi il mezzo è fermo: lo strumento resta, spento, e mostra solo l'energia.
-		_mono(at.x - UI.mono_width("--", UI.MONO_BIG) / 2.0, at.y + 8.0, "--", UI.FAINT, UI.MONO_BIG)
+		_mono(at.x - UI.mono_width("--", UI.MONO_BIG) / 2.0, at.y + 6.0, "--", UI.FAINT, UI.MONO_BIG)
 		return
 	var digits3 := "%02d" % combat.speed
 	var ink3 := UI.RED if over > 0 else UI.BONE
 	if _dial_kick > 0.5:
 		ink3 = UI.AMBER if _dial_gain else UI.SKY
-	_mono(at.x - UI.mono_width(digits3, UI.MONO_BIG) / 2.0, at.y + 8.0 - roundf(_dial_kick * 4.0), digits3, ink3, UI.MONO_BIG)
-	# Accanto allo strumento: il limite del tratto, o l'avviso se lo stai sforando.
-	var side := at.x + 36.0
+	_mono(at.x - UI.mono_width(digits3, UI.MONO_BIG) / 2.0, at.y + 4.0 - roundf(_dial_kick * 4.0), digits3, ink3, UI.MONO_BIG)
+	# Dentro il quadrante, sotto le cifre: il limite del tratto, o quanta vita
+	# perdi se lo stai sforando.
+	var note := "LIBERO"
+	var note_ink := UI.DIM
 	if over > 0:
-		if fmod(time, 0.6) < 0.4:
-			_small(side, at.y - 12.0, "TROPPO VELOCE", UI.RED)
-			_small(side, at.y - 3.0, "PERDI %d VITA" % over, UI.RED)
-	else:
-		_small(side, at.y - 3.0, "LIMITE %d" % limit if limit >= 0 else "NESSUN LIMITE", UI.DIM)
+		note = "-%d VITA" % over
+		note_ink = UI.RED if fmod(time, 0.6) < 0.4 else UI.INK_RED
+	elif limit >= 0:
+		note = "MAX %d" % limit
+		note_ink = UI.AMBER
+	_small(roundf(at.x - UI.width(UI.small(), note, UI.SMALL) / 2.0), at.y + 7.0, note, note_ink)
+
+
+## Le scritte sopra la plancia 3D: quante carte in ogni mucchio, e il nome
+## del tasto, che scende col tasto quando lo premi.
+func _draw_board() -> void:
+	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
+	var slide := Vector2(0, roundf(arrive * 90.0)) + board_shift
+	_board_view.position = BOARD_AT + slide
+	_board_shadow.position = BOARD_AT + Vector2(8, 16) + slide
+	board.counts = [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
+	for i in 3:
+		var rect := board_pile_rect(i)
+		var count := str(board.counts[i])
+		_mono(rect.get_center().x - UI.mono_width(count) / 2.0 + slide.x, rect.position.y + 11.0 + slide.y - mini(board.counts[i], 12) * 0.5,
+			count, UI.BONE if board.counts[i] > 0 else UI.FAINT)
+	var key := board_key_rect()
+	var label := "FINE TURNO"
+	var down := 2.0 if (board.key_down or board.key_off) else 0.0
+	draw_string(UI.mono(), Vector2(roundf(key.get_center().x - UI.mono_width(label) / 2.0 + slide.x), roundf(key.get_center().y + 3.0 + down + slide.y)),
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.MONO, Color("5a5464") if board.key_off else UI.BLACK)
 
 
 ## Il tachimetro piatto di prima: non più usato, tenuto per confronto.
@@ -820,7 +883,7 @@ func _draw_dial_flat() -> void:
 ## qui c'è solo il fondo scuro che li tiene leggibili sopra la scena.
 
 func _draw_corner_right() -> void:
-	draw_rect(BOARD, Color(UI.BLACK, 0.72))
+	pass
 
 
 # --- Energia: attaccata al tachimetro, o da sola negli scontri a piedi -----
