@@ -289,6 +289,16 @@ var _player_recoil := 0.0
 ## la sua resa dopo una sconfitta: tutti e due da 0 a 1.
 var _guard := 0.0
 var _down := 0.0
+## La camminata del personaggio a piedi, da e verso il mezzo fermo: i punti
+## sono misurati dal suo posto. "_walk_length" a zero: non sta camminando.
+var _walk_from := Vector3.ZERO
+var _walk_to := Vector3.ZERO
+var _walk_wait := 0.0
+var _walk_time := 0.0
+var _walk_length := 0.0
+var _walk_shown := Vector3.ZERO  # dov'è adesso, rispetto al suo posto
+var _walk_yaw := 0.0             # da che parte è girato
+var _walking := false
 ## Dov'era il terreno al fotogramma prima, per sapere quanto è scorso: serve
 ## alla trivella battuta, che resta indietro.
 var _scroll_before := 0.0
@@ -653,6 +663,12 @@ func reset() -> void:
 		if foe["smoke"] != null:
 			(foe["smoke"] as CPUParticles3D).emitting = true
 	_down = 0.0
+	if _walking:
+		ModelsAtc.walk(_walker, false)
+	_walking = false
+	_walk_length = 0.0
+	_walk_shown = Vector3.ZERO
+	_walk_yaw = 0.0
 	_place_foes()
 
 
@@ -740,6 +756,47 @@ func play_enemy_hit(index: int, power: float = 0.5) -> void:
 func kill_enemy(index: int) -> void:
 	if index >= 0 and index < foes.size():
 		foes[index]["dead"] = true
+
+
+## Il giocatore esulta: una vittoria, una buona scelta in un luogo.
+func play_cheer() -> void:
+	ModelsAtc.cheer(_cart_worker if scenario == "rail" else _walker)
+
+
+## Il personaggio a piedi arriva al suo posto camminando dal mezzo fermo.
+## "wait": quanti secondi aspetta prima di muoversi (il tempo che la scena
+## compaia).
+func play_walk_in(wait: float = 0.0) -> void:
+	_start_walk(_beside_vehicle(), Vector3.ZERO, wait)
+
+
+## Il personaggio a piedi torna al mezzo fermo, e resta lì. Restituisce
+## quanti secondi ci mette.
+func play_walk_out() -> float:
+	return _start_walk(Vector3.ZERO, _beside_vehicle(), 0.0)
+
+
+## Il punto accanto al mezzo fermo da cui si parte e a cui si torna, misurato
+## dal posto del personaggio.
+func _beside_vehicle() -> Vector3:
+	var toward := Vector3(foot_player.x - parked_pos.x, 0, foot_player.z - parked_pos.z)
+	return toward.normalized() * minf(1.7, toward.length() * 0.6) - toward
+
+
+func _start_walk(from: Vector3, to: Vector3, wait: float) -> float:
+	if scenario != "foot" or from.is_equal_approx(to):
+		return 0.0
+	_walk_from = from
+	_walk_to = to
+	_walk_wait = wait
+	_walk_time = 0.0
+	_walk_length = from.distance_to(to) / ModelsAtc.walk_pace(_walker)
+	_walk_shown = from
+	if not from.is_zero_approx():
+		# Parte già girato verso dove va.
+		_walk_yaw = atan2(from.z - to.z, to.x - from.x)
+	_walking = false
+	return wait + _walk_length
 
 
 ## L'ultimo colpo dello scontro: fermo immagine lungo e scossa piena.
@@ -952,12 +1009,38 @@ func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void
 	_set_eyes(foe, Kit.CORAL if foe["attacking"] else Kit.SHIELD)
 
 
+## Porta avanti la camminata da e verso il mezzo: dove sta il personaggio e
+## da che parte è girato. Parte girandosi verso dove va, arriva girandosi di
+## nuovo verso il nemico.
+func _process_walk(delta: float) -> void:
+	if _walk_length <= 0.0:
+		_walk_yaw = lerp_angle(_walk_yaw, 0.0, minf(1.0, delta * 12.0)) if _walk_shown.is_zero_approx() else _walk_yaw
+		return
+	_walk_time += delta
+	var done := clampf((_walk_time - _walk_wait) / _walk_length, 0.0, 1.0)
+	var way := _walk_to - _walk_from
+	_walk_shown = _walk_from + way * done
+	if done > 0.0 and done < 1.0 and not _walking:
+		_walking = true
+		ModelsAtc.walk(_walker, true)
+	_walk_yaw = lerp_angle(_walk_yaw, atan2(-way.z, way.x), minf(1.0, delta * 12.0))
+	if done >= 1.0:
+		_walking = false
+		_walk_length = 0.0
+		ModelsAtc.walk(_walker, false)
+
+
 func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
+	_process_walk(delta)
+	# Nel colpo avanza e si inclina: i piedi restano a terra (vedi stride).
+	var slide := clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25)
+	var tilt := -clampf(_swing, -1.0, 1.6) * 0.12
 	# Battuto non saltella più: cade (vedi ModelsAtc.pose).
-	w.position = foot_player + Vector3(clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25) - _player_recoil * 0.45,
+	w.position = foot_player + _walk_shown + Vector3(slide - _player_recoil * 0.45,
 		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0) * (1.0 - _down), 0)
-	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
+	w.rotation = Vector3(0, _walk_yaw, tilt + _player_recoil * 0.22)
+	ModelsAtc.stride(_walker, slide, tilt)
 	ModelsAtc.pose(_walker, _swing, time, _player_recoil, _down)
 	ModelsAtc.drive(_parked, {"time": time, "delta": delta})
 	for variant in _walkers:

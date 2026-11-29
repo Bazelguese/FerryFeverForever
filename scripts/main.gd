@@ -323,6 +323,9 @@ func _new_combat() -> void:
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})
 	# La telecamera si sposta fra le inquadrature della scenografia in uso.
 	stage.restart_tour()
+	if scenario == "foot":
+		# Arriva a piedi dal mezzo, appena la scena compare.
+		stage.play_walk_in(0.35)
 	Sound.ambience(scenario)
 	Sound.play("fight")
 	combat.run_deck = run_deck
@@ -971,11 +974,16 @@ func _on_ended(victory: bool) -> void:
 		else:
 			hud.hit_flash = 1.6
 			hud.pulse(cart_anchor() + Vector2(0, 30), UI.RED, 2.0))
+	if victory:
+		# Finito il colpo, esulta.
+		_later(0.75, stage.play_cheer)
 	overlay_title.text = "VITTORIA" if victory else "SCONFITTA"
 	overlay_title.color = UI.AMBER if victory else UI.RED
 	overlay.modulate.a = 0.0
 	overlay.visible = true
-	# Prima lo schianto, poi il motivetto, quando compare la scritta.
+	# Prima lo schianto, poi il motivetto. Alla vittoria la schermata si
+	# scurisce più tardi: prima si vede esultare, fino all'arma alzata.
+	var dark := 2.5 if victory else 1.3
 	Sound.play("explode" if victory else "crash")
 	Sound.play("victory" if victory else "defeat", 1.0, 1.0)
 	# L'interfaccia esce di scena: la mano cade, i pannelli rientrano nei bordi.
@@ -994,9 +1002,9 @@ func _on_ended(victory: bool) -> void:
 		for child in overlay.get_children():
 			if child is PlateButton:
 				child.visible = false
-		get_tree().create_timer(2.6).timeout.connect(func() -> void:
+		get_tree().create_timer(dark + 1.3).timeout.connect(func() -> void:
 			combat_finished.emit(victory, combat.player_hp))
-	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(1.3)
+	create_tween().tween_property(overlay, "modulate:a", 1.0, 0.6).set_delay(dark)
 
 
 func _on_logged(_text: String) -> void:

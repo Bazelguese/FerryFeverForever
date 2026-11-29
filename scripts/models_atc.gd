@@ -7,8 +7,10 @@ extends RefCounted
 ##
 ## Un personaggio è un burattino (puppet.gd) e restituisce {"root", "puppet",
 ## "moves"}: "moves" dice quali animazioni usa per colpire ("strike"), essere
-## colpito ("hit"), cadere a piedi ("fall") e accasciarsi sul mezzo ("slump"),
-## ciascuna come [nome, velocità, secondo da cui parte].
+## colpito ("hit"), cadere a piedi ("fall"), accasciarsi sul mezzo ("slump"),
+## ciascuna come [nome, velocità, secondo da cui parte]; per esultare
+## ("cheer"), una serie di animazioni scritte allo stesso modo; e poi per
+## stare fermo ("idle") e camminare ("walk").
 ## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
 ## "seat" è dove sta in piedi il personaggio (dentro "body"). Lo muove drive().
 
@@ -74,6 +76,7 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 	var fallen := down > (0.12 if seated else 0.02)
 	var leaning := fallen and ride.has("rim") and d.has("shape")
 	if fallen and not bool(d.get("fallen", false)):
+		d.erase("then")
 		if leaning:
 			_lean_on_rim(d, ride)
 			Puppet.act(p, "Sul bordo", 1.0, 0.0, 0.3, true)
@@ -87,9 +90,15 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 		if absf(swing) > 0.05 and float(d.get("swing_before", 0.0)) <= 0.05:
 			var strike: Array = moves["strike"]
 			Puppet.act(p, strike[0], strike[1], strike[2])
+			d.erase("then")
 		elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(swing) <= 0.05:
 			var hit: Array = moves["hit"]
 			Puppet.act(p, hit[0], hit[1], hit[2])
+			d.erase("then")
+		elif not (d.get("then", []) as Array).is_empty() and float(p["busy"]) <= 0.12:
+			# Finita un'animazione di una serie (l'esultanza), parte la seguente.
+			var next: Array = (d["then"] as Array).pop_front()
+			Puppet.act(p, next[0], next[1], next[2], 0.12)
 	if d.has("cape"):
 		# Piegato sul bordo, il mantello ricade dietro invece di restare ritto.
 		var cape: Node3D = d["cape"]
@@ -100,6 +109,47 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 	d["recoil_before"] = recoil
 	d["time_before"] = time
 	Puppet.tick(p, time)
+	var slide := float(d.get("slide", 0.0)) / float(d.get("scale", 1.0))
+	if not fallen and not seated and absf(slide) > 0.002:
+		# Il passo nel colpo: caricando resta piantato il piede davanti,
+		# affondando quello dietro (che si lascia un po' trascinare).
+		var front := Vector3(-slide if slide < 0.0 else 0.0, 0, 0)
+		var back := Vector3(-slide * 0.6 if slide > 0.0 else 0.0, 0, 0)
+		Puppet.plant(p, {"l": front, "r": back}, float(d.get("tilt", 0.0)))
+
+
+## Dice a un personaggio a piedi di quanto la scena lo ha spostato in avanti
+## dal suo posto ("slide", in unità della scena) e inclinato ("tilt", la sua
+## rotazione z in radianti) per il colpo: alla prossima pose terrà i piedi a
+## terra invece di scivolare. Va chiamata prima di pose.
+static func stride(d: Dictionary, slide: float, tilt: float) -> void:
+	d["slide"] = slide
+	d["tilt"] = tilt
+
+
+## Fa camminare un personaggio, o lo ferma. Lo sposta chi chiama: qui cambia
+## solo l'animazione. La velocità giusta per non far scivolare i piedi è
+## walk_pace.
+static func walk(d: Dictionary, on: bool) -> void:
+	if not d.has("puppet"):
+		return
+	var clip: Array = d["moves"]["walk" if on else "idle"]
+	Puppet.idle(d["puppet"], clip[0], clip[1], true)
+
+
+## A che velocità cammina, in unità della scena al secondo.
+static func walk_pace(d: Dictionary) -> float:
+	return float(d["moves"]["walk"][2]) if d.has("puppet") else 1.4
+
+
+## Esulta una volta, poi torna com'era: un salto, poi l'arma alzata (le
+## animazioni di "cheer", una dopo l'altra).
+static func cheer(d: Dictionary) -> void:
+	if d.has("puppet") and not bool(d.get("fallen", false)):
+		var clips: Array = (d["moves"]["cheer"] as Array).duplicate()
+		var first: Array = clips.pop_front()
+		Puppet.act(d["puppet"], first[0], first[1], first[2], 0.15)
+		d["then"] = clips
 
 
 ## Di quanto si piega in avanti chi resta sul bordo del mezzo (radianti).
@@ -337,7 +387,10 @@ static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
 	# va a velocità 2,2.
 	return {"root": root, "puppet": p, "shape": JUNKIDDO_SHAPE, "scale": 0.82,
 		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0],
-			"fall": ["Death_A", 1.0, 0.0], "slump": ["Sit_Floor_Down", 1.2, 0.0]}}
+			"fall": ["Death_A", 1.0, 0.0], "slump": ["Sit_Floor_Down", 1.2, 0.0],
+			# "walk": animazione, velocità, e a che passo va (unità al secondo) perché i piedi non scivolino.
+			"idle": ["Idle", 1.4], "walk": ["Walking_A", 1.5, 1.4],
+			"cheer": [["Jump_Full_Short", 1.3, 0.0], ["Spellcast_Raise", 1.0, 0.0]]}}
 
 
 # --- Junking ---------------------------------------------------------------
@@ -452,7 +505,9 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 	Puppet.idle(p, "Idle", 0.7)
 	return {"root": root, "puppet": p, "shape": JUNKING_SHAPE, "scale": 1.1, "cape": cape_low,
 		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0],
-			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0]}}
+			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0],
+			"idle": ["Idle", 0.7], "walk": ["Walking_A", 1.25, 1.4],
+			"cheer": [["Jump_Full_Short", 1.1, 0.0], ["Spellcast_Raise", 0.9, 0.0]]}}
 
 
 # --- ATSniffer42b ----------------------------------------------------------

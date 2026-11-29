@@ -45,6 +45,8 @@ var scene_set := ""
 var done := false
 var result := ""
 var picking := false
+## Vero da quando si è premuto per ripartire: il personaggio sta tornando al mezzo.
+var _leaving := false
 var face := "rail"
 
 var _viewport: SubViewport
@@ -90,6 +92,8 @@ func _ready() -> void:
 	stage.still = (data.get("shots", []) as Array).size() < 2
 	stage.view_shift = Vector2(-PANEL.size.x / 2.0, BAR_H / 2.0)
 	stage.restart_tour()
+	# Arriva a piedi dal mezzo, appena la scena compare.
+	stage.play_walk_in(0.35)
 	# Il lampo quando si sceglie qualcosa.
 	_flash = ColorRect.new()
 	_flash.color = Color(UI.BONE, 0.0)
@@ -151,7 +155,7 @@ func rebuild() -> void:
 					y += 42.0
 	var leave := _button("RIPARTI", Rect2(PANEL.end.x - 80.0, PANEL.end.y - 28.0, 74, 22), _dynamic)
 	leave.sound = "confirm"
-	leave.pressed.connect(func() -> void: finished.emit())
+	leave.pressed.connect(_leave)
 	if picking:
 		_build_picker()
 	queue_redraw()
@@ -177,6 +181,20 @@ func _button(text: String, rect: Rect2, layer: Control) -> PlateButton:
 	return button
 
 
+## Si riparte: il personaggio torna al mezzo, poi si lascia il luogo.
+func _leave() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	for child in _dynamic.get_children():
+		if child is PlateButton:
+			(child as PlateButton).disabled = true
+	var wait := stage.play_walk_out()
+	if wait > 0.0:
+		await get_tree().create_timer(wait).timeout
+	finished.emit()
+
+
 # --- Le scelte ---------------------------------------------------------------
 
 func _finish(text: String) -> void:
@@ -186,6 +204,7 @@ func _finish(text: String) -> void:
 	_flash.color.a = 0.5
 	create_tween().tween_property(_flash, "color:a", 0.0, 0.5)
 	Sound.play("notice")
+	stage.play_cheer()
 	rebuild()
 
 
