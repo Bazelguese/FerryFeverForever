@@ -12,6 +12,7 @@ const Roster := preload("res://scripts/roster.gd")
 const Tweaks := preload("res://scripts/model_tweaks.gd")
 const Data := preload("res://scripts/workshop_data.gd")
 const SetProps := preload("res://scripts/set_props.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
 
 const CART_X := -4.1
 const ENEMY_X := 4.3
@@ -209,6 +210,11 @@ var _rail_set: Node3D
 var _rail_set_loop: Node3D
 var _foot_set: Node3D
 var scenario := "rail"
+## Un luogo della mappa ("rest", "forge", "relic", "garage"), oppure "". Un
+## luogo è una scena a piedi senza nemico e senza la sala: la riempiono i suoi
+## pezzi, che sono oggetti di scena (site_sets.gd).
+var site := ""
+var _foot_floor: Array = []
 var scroll := 0.0
 var time := 0.0
 var speed_visual := 0.0
@@ -399,9 +405,15 @@ func _place_actors() -> void:
 
 
 func set_scenario(value: String) -> void:
+	site = value if SiteSets.is_site(value) else ""
+	if site != "":
+		value = "foot"
 	scenario = value
 	_rail.visible = value == "rail"
 	_foot.visible = value == "foot"
+	for node: Node3D in _foot_floor:
+		node.visible = site == ""
+	_foot_decor.visible = site == ""
 	player_variant = clampi(player_variant, 0, _walkers.size() - 1)
 	_walker = _walkers[player_variant]
 	for w in _walkers:
@@ -470,7 +482,13 @@ func apply_set(data: Dictionary, rebuild: bool = true) -> void:
 	foot_enemy = FOOT_ENEMY
 	parked_pos = Vector3(-6.9, -Models.RAIL_TOP, -1.3)
 	parked_yaw = 0.18
-	if str(data.get("base", scenario)) == "rail":
+	if site != "":
+		# In un luogo personaggio e mezzo hanno i loro posti di partenza.
+		var staging: Dictionary = SiteSets.STAGING[site]
+		foot_player = Data.vec(actors.get("player"), staging["player"])
+		parked_pos = Data.vec(actors.get("parked"), staging["parked"])
+		parked_yaw = float(actors.get("parked_yaw", staging["parked_yaw"]))
+	elif str(data.get("base", scenario)) == "rail":
 		cart_x = Data.vec(actors.get("player"), Vector3(CART_X, 0, 0)).x
 		enemy_x = Data.vec(actors.get("enemy"), Vector3(ENEMY_X, 0, 0)).x
 	else:
@@ -485,7 +503,7 @@ func apply_set(data: Dictionary, rebuild: bool = true) -> void:
 	_sun.light_energy = float(light.get("sun", 1.0))
 	var decor := bool(data.get("decor", true))
 	_ground_decor.visible = decor
-	_foot_decor.visible = decor
+	_foot_decor.visible = decor and site == ""
 	_place_actors()
 	if rebuild or set_holders.size() != (data.get("props", []) as Array).size():
 		rebuild_props()
@@ -824,7 +842,7 @@ func _process_foot(delta: float) -> void:
 			other.rotation = Vector3(0, -0.6, 0)
 
 	var root: Node3D = _monster["root"]
-	root.visible = not lineup
+	root.visible = not lineup and site == ""
 	if enemy_dead:
 		# Non sprofonda più: cade sul posto (vedi Models.pose_monster).
 		root.position = foot_enemy
@@ -1204,6 +1222,7 @@ func _build_foot() -> void:
 		k.box(_foot, Vector3(rng.randf_range(0.6, 1.8), 0.03, 0.08),
 			Vector3(rng.randf_range(-9, 9), 0.02, rng.randf_range(-5, 5)), Kit.TEAL, 0.0, Vector3(0, rng.randf_range(0, 3), 0), 0.9)
 
+	_foot_floor = _foot.get_children()
 	# Tutto il resto è arredo: una scenografia può toglierlo.
 	_foot_decor = k.group(_foot)
 	_foot_set = k.group(_foot)

@@ -60,12 +60,6 @@ static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0) 
 		d["arm"].rotation.z = -0.5 - swing
 
 
-## Il personaggio esulta (nei luoghi della mappa, dopo una scelta).
-static func cheer(d: Dictionary) -> void:
-	if d.has("puppet"):
-		Puppet.act(d["puppet"], "Cheer", 1.3)
-
-
 ## Un burattino non si mette in posa a mano: gli si dice quando parte il colpo
 ## e quando viene colpito, e lo scheletro fa il resto.
 static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float) -> void:

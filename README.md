@@ -76,6 +76,15 @@ assegnate a quel tipo, sempre la stessa per lo stesso nodo. Se non ce ne sono
 resta la scena di partenza. **PROVA SCONTRO** avvia subito uno scontro con la
 scenografia aperta e poi torna in officina.
 
+**Anche i luoghi della mappa** (infermeria, banco da lavoro, deposito, rimessa)
+sono scenografie: i pulsanti `+INFERM`, `+BANCO`, `+DEPOSI`, `+RIMESS` ne creano
+una già arredata. La scena è fatta di pezzi (tenda, brandina, fornace, porta
+blindata...) che si spostano, girano, scalano, copiano e tolgono come gli altri
+oggetti. Pavimenti e pareti si scelgono dall'elenco, non col clic. `PROVA LUOGO`
+apre il luogo vero e poi torna in officina.
+
+![Un luogo aperto in officina](anteprima/officina-luogo.png)
+
 Comandi nella scena:
 
 | | Modelli | Scenografie |
@@ -204,7 +213,8 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/showcase3d.gd` | La vetrina 3D del menu: un personaggio o un mezzo sulla pedana |
 | `scripts/run.gd` | Stato della discesa: vita, mazzo, reliquie, potenziamenti del mezzo |
 | `scripts/site_screen.gd` | Schermata di un luogo: scena a sinistra, scelte a destra |
-| `scripts/site3d.gd` | Le quattro scene 3D dei luoghi |
+| `scripts/site_sets.gd` | I quattro luoghi come scenografie dell'officina: pezzi, posti di partenza |
+| `scripts/site_chunk.gd` | Come si costruisce ogni pezzo di un luogo (tenda, fornace, porta blindata...) |
 | `scripts/models_atc.gd` | Modelli di Absolute Treasure Corp.: Junkiddo, Junking, ATSniffer42b, TurboDiesel69 |
 | `scripts/info_box.gd` | Riquadro che descrive carte, oggetti ed evocazioni sotto il puntatore |
 | `scripts/game.gd` | Il giro: mappa, scontro, ritorno alla mappa |

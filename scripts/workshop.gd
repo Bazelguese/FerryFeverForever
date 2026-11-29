@@ -15,6 +15,7 @@ const Kit := preload("res://scripts/kit.gd")
 const Data := preload("res://scripts/workshop_data.gd")
 const Tweaks := preload("res://scripts/model_tweaks.gd")
 const SetProps := preload("res://scripts/set_props.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
 const Widgets := preload("res://scripts/workshop_widgets.gd")
 const Roster := preload("res://scripts/roster.gd")
 const Config := preload("res://scripts/config.gd")
@@ -1037,8 +1038,14 @@ func _leave_set() -> bool:
 
 func _new_set(base: String) -> void:
 	_leave_set()
-	set_name = Data.free_name("binari" if base == "rail" else "sala")
-	Data.save_set(set_name, Data.empty_set(base))
+	if SiteSets.is_site(base):
+		# Un luogo nasce già arredato, con tutti i suoi pezzi al loro posto.
+		set_name = Data.free_name(str(SiteSets.FILE_NAMES[base]))
+		Data.save_set(set_name, SiteSets.default_set(base))
+	else:
+		set_name = Data.free_name("binari" if base == "rail" else "sala")
+		Data.save_set(set_name, Data.empty_set(base))
+	add_type = 0
 	_show_set()
 	_say("NUOVA: " + set_name.to_upper())
 	_rebuild()
@@ -1108,13 +1115,20 @@ func _build_sets_panel() -> void:
 		_gap()
 		_buttons([["NUOVA SUI BINARI", _new_set.bind("rail")]])
 		_buttons([["NUOVA A PIEDI", _new_set.bind("foot")]])
+		_gap()
+		_note("Oppure da uno dei luoghi della mappa, già arredato.")
+		_site_buttons()
 		return
 	var data := _sd()
 	var base := str(data["base"])
 	_chooser(set_name, _step_set)
 	_buttons([["NUOVA", _new_set.bind(base)], ["COPIA", _copy_set], ["ELIMINA", _delete_set]])
 	_name_field()
-	_buttons([["SUI BINARI", _set_base.bind("rail"), base != "rail"], ["A PIEDI", _set_base.bind("foot"), base != "foot"]])
+	if SiteSets.is_site(base):
+		_title("LUOGO: " + str(SiteSets.NAMES[base]), UI.CREAM)
+	else:
+		_buttons([["SUI BINARI", _set_base.bind("rail"), base != "rail"], ["A PIEDI", _set_base.bind("foot"), base != "foot"]])
+	_site_buttons()
 	_title("LA USANO I NODI:", UI.CREAM)
 	var uses: Array = []
 	for use: String in Data.USES[base]:
@@ -1135,9 +1149,17 @@ func _build_sets_panel() -> void:
 		"luce":
 			_build_light_tab()
 	_cy = PANEL.end.y - BTN - 4.0
-	_save_button = _buttons([["SALVA", _save_set], ["PROVA SCONTRO", _test_set]])[0]
+	_save_button = _buttons([["SALVA", _save_set], ["PROVA LUOGO" if SiteSets.is_site(base) else "PROVA SCONTRO", _test_set]])[0]
 	if _dirty_set:
 		_mark_dirty()
+
+
+## Una scenografia nuova per ciascun luogo della mappa.
+func _site_buttons() -> void:
+	var entries: Array = []
+	for site: String in SiteSets.SITES:
+		entries.append(["+" + str(SiteSets.NAMES[site]).left(6), _new_set.bind(site)])
+	_buttons(entries)
 
 
 func _name_field() -> void:
@@ -1180,7 +1202,9 @@ func _test_set() -> void:
 # --- Oggetti -------------------------------------------------------------------
 
 func _build_props_tab() -> void:
-	var type := str(SetProps.ORDER[add_type])
+	var order := SetProps.order_for(str(_sd()["base"]))
+	add_type = clampi(add_type, 0, order.size() - 1)
+	var type := str(order[add_type])
 	_button(_panel, "<", Rect2(PX, _cy, 12, BTN), _step_add_type.bind(-1))
 	_button(_panel, ">", Rect2(PX + 78, _cy, 12, BTN), _step_add_type.bind(1))
 	var plate := Control.new()
@@ -1189,7 +1213,7 @@ func _build_props_tab() -> void:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.draw.connect(func() -> void:
 		UI.plate(plate, Rect2(Vector2.ZERO, plate.size), UI.CREAM, UI.GOLD, 1.0, false)
-		UI.text(plate, UI.small(), Rect2(0, 0, plate.size.x, plate.size.y - 1), str(SetProps.TYPES[type]["name"]).to_upper(),
+		UI.text(plate, UI.small(), Rect2(0, 0, plate.size.x, plate.size.y - 1), SetProps.type_name(type).to_upper().left(15),
 			UI.SMALL, UI.DARK_RED))
 	_panel.add_child(plate)
 	_button(_panel, "AGGIUNGI", Rect2(PX + 92, _cy, PW - 92, BTN), _add_prop)
@@ -1251,7 +1275,7 @@ func _build_props_tab() -> void:
 				spec["scale"] = Data.arr(v)
 				_touch_set())
 	if SetProps.has_color(type_sel):
-		_color_chooser(func() -> Color: return Color(str(spec.get("color", SetProps.TYPES[type_sel]["color"]))),
+		_color_chooser(func() -> Color: return Color(str(spec.get("color", SetProps.type_color(type_sel)))),
 			func(c: Color) -> void:
 				spec["color"] = Data.hex(c)
 				_touch_set(true), false)
@@ -1259,14 +1283,14 @@ func _build_props_tab() -> void:
 
 
 func _step_add_type(direction: int) -> void:
-	add_type = posmod(add_type + direction, SetProps.ORDER.size())
+	add_type = posmod(add_type + direction, SetProps.order_for(str(_sd()["base"])).size())
 	_rebuild()
 
 
 func _add_prop() -> void:
 	# Al centro di ciò che si vede, un po' verso chi guarda.
 	var at := stage.cam_target + Vector3(0, 0, 1.5 + randf_range(-0.4, 0.4))
-	_props().append(SetProps.new_spec(str(SetProps.ORDER[add_type]), at))
+	_props().append(SetProps.new_spec(str(SetProps.order_for(str(_sd()["base"]))[add_type]), at))
 	prop_sel = _props().size() - 1
 	actor_sel = ""
 	_touch_set(true)
@@ -1316,6 +1340,8 @@ func _build_actors_tab() -> void:
 		var key := str(actor[0])
 		if rail and key == "parked":
 			continue
+		if stage.site != "" and key == "enemy":
+			continue  # in un luogo non c'è nessun nemico
 		_title(str(actor[1]), UI.YELLOW if actor_sel == key else UI.CREAM)
 		for axis: int in ([0] if rail else [0, 2]):
 			_slider("XYZ"[axis], -12.0, 12.0, 0.05, _actor_start(key)[axis],
@@ -1344,9 +1370,13 @@ func _actor_start(key: String) -> Vector3:
 	var rail := str(_sd()["base"]) == "rail"
 	match key:
 		"player":
+			if stage.site != "":
+				return SiteSets.STAGING[stage.site]["player"]
 			return Vector3(Stage3D.CART_X, 0, 0) if rail else Stage3D.FOOT_PLAYER
 		"enemy":
 			return Vector3(Stage3D.ENEMY_X, 0, 0) if rail else Stage3D.FOOT_ENEMY
+	if stage.site != "":
+		return SiteSets.STAGING[stage.site]["parked"]
 	return Vector3(-6.9, 0, -1.3)
 
 
@@ -1657,7 +1687,7 @@ func _press(mouse: Vector2) -> void:
 		if SetProps.is_marker(props[i]):
 			if stage.screen_position(holder.global_position).distance_to(mouse) < 7.0:
 				distance = 0.0
-		else:
+		elif not SiteSets.is_backdrop(str(props[i].get("type", ""))):
 			distance = _hit_tree(holder, ray)
 		if distance < found_distance:
 			found_distance = distance
@@ -1665,7 +1695,7 @@ func _press(mouse: Vector2) -> void:
 	var actor := ""
 	for key: String in ["player", "enemy", "parked"]:
 		var root := _actor_root(key)
-		if root != null:
+		if root != null and not (stage.site != "" and key == "enemy"):
 			var distance := _hit_tree(root, ray)
 			if distance < found_distance:
 				found_distance = distance
