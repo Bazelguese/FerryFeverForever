@@ -441,7 +441,13 @@ func _draw_lanes() -> void:
 	for i in combat.alive_enemies():
 		var e: Dictionary = combat.enemies[i]
 		var lit := hover_target == i and (targeting or hover_target >= 0)
-		_lane_token(left, lane_w, bottom, int(e["lane"]), int(e["speed"]), int(e["size"]), UI.BONE if lit else UI.RED)
+		# Chi sta a cavallo dei binari ha una pedina su ognuno, unite.
+		var lanes: Array = range(Config.LANES) if combat.is_wide(i) else [int(e["lane"])]
+		for lane: int in lanes:
+			_lane_token(left, lane_w, bottom, lane, int(e["speed"]), int(e["size"]), UI.BONE if lit else UI.RED)
+		if lanes.size() > 1:
+			var y := bottom - (int(e["speed"]) + 1) * CELL_H + 4.0
+			draw_rect(Rect2(left + lane_w - 1.0, y, 3.0, 2.0), UI.BONE if lit else UI.RED)
 
 
 ## "cell" è la casella del muso; chi è più lungo occupa anche quelle dietro.
@@ -580,7 +586,12 @@ func _draw_enemy(i: int) -> void:
 		var move := "CAMBIA BINARIO"
 		if drive["type"] == "speed":
 			move = "ACCELERA +%d" % drive["amount"] if int(drive["amount"]) >= 0 else "FRENA %d" % drive["amount"]
-		move = ("" if group else "PILOTA: ") + move
+		elif drive["type"] == "jump":
+			move = "SALTA AVANTI %d" % drive["amount"] if int(drive["amount"]) >= 0 else "SALTA INDIETRO %d" % -int(drive["amount"])
+		elif drive["type"] == "switch" and combat.is_wide(i):
+			move = ""
+		if move != "":
+			move = ("" if group else "PILOTA: ") + move
 		var move_w := UI.width(UI.small(), move, UI.SMALL)
 		_small(roundf(clampf(anchor.x, move_w / 2.0 + 4.0, UI.SCREEN.x - move_w / 2.0 - 4.0) - move_w / 2.0),
 			anchor.y - 34.0, move, UI.AMBER)

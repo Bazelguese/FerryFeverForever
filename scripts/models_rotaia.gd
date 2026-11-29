@@ -1,7 +1,7 @@
 extends RefCounted
-## Tre nemici nuovi su rotaia, in PROVA: solo modelli e movimenti, fuori dagli
-## scontri (nomi, vita e intenzioni sono decisioni di Davide). La tavola per
-## guardarli è proposte/nemici.tscn.
+## Tre nemici su rotaia (DESIGN.md §6.3): granchio cingolato, sfera
+## sparabulloni, ragno a muro. Sono negli scontri in corsa; nomi e numeri
+## stanno in config.gd. La tavola per guardarli da soli è proposte/nemici.tscn.
 ##
 ## Ognuno prende spunto da un'immagine di riferimento senza copiarla; le armi
 ## sono diventate attrezzi da rottamaio. Nessuno mostra un pilota.
