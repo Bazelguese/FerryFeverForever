@@ -315,6 +315,21 @@ Da qui si ricavano tutti i numeri dello scontro. Carte e nemici vanno ricalcolat
 
 **Velocità**: è sia una **posizione** sui binari sia una **risorsa** che le carte consumano.
 
+**Più strade per vincere**: non tutte le coppie devono avere carte che fanno danno diretto in corsa. Un mazzo di manovre (accelerare, cambiare binario, frenare) deve poter vincere con scontri tra mezzi, bordo e limite del tratto, come un mazzo d'attacco.
+
+**Listino dei prezzi** (per costruire le carte; 1 energia = 5 punti)
+
+| Cosa | Prezzo |
+|---|---|
+| 1 danno o 1 scudo | 1 punto |
+| +1 velocità ottenuta | 2 punti |
+| Velocità persa come costo della carta | +2 punti per ogni velocità |
+| Pesca 1 carta | 2-3 punti |
+| "Si consuma" | +2 punti |
+| "Solo sullo stesso binario" | +2 punti |
+
+Esempio: una carta da 1 energia che fa perdere 2 velocità vale 5 + 4 = 9 scudo.
+
 **Obiettivi di uno scontro giocato bene**
 
 | Scontro | Durata | Vita persa (sulla vita massima) |
