@@ -56,6 +56,17 @@ Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, co
 - Le carte del **mezzo** sono carte da **Veicolo**: sono quello che il mezzo fa con la velocità (scudo, danni).
 - I nemici a bordo di un mezzo seguono la stessa divisione: un'azione da pilota e una da mezzo per turno (§6.2).
 
+**Statistiche di partenza** (i valori sono segnaposto)
+- **Personaggio**: solo la **Vita**, per ora. Il suo carattere lo danno le carte e l'oggetto.
+- **Mezzo**: **Vita**, **Velocità di partenza** (la casella da cui comincia in corsa), **Stazza** (quante caselle occupa e chi sposta chi negli scontri di fianco) e **Urto** (il danno che infligge quando è lui a colpire in uno scontro; chi colpisce ne subisce 0,75).
+
+| Mezzo | Vita | Velocità di partenza | Stazza | Urto |
+|---|---|---|---|---|
+| ATSniffer42b | 40 | 4 | 1 | 10 |
+| TurboDiesel69 | 30 | 2 | 1 | 6 |
+
+La Stazza è 1 per entrambi per ora (decisione di Davide). I nemici hanno urto 8.
+
 **Protagonista e supporto**
 - **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
 - **Sul mezzo (in corsa)**: il mezzo è il protagonista; il personaggio è a bordo e lo aiuta.
@@ -246,7 +257,7 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **Chi è già sul bordo davanti e accelera** non avanza: è l'altro a scivolare indietro di una casella.
 - **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
 - **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
-- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è fisso per ora. Lo scudo assorbe.
+- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe.
 - **Scontro da dietro**: chi avanza con l'altro davanti sullo stesso binario lo colpisce e lo spinge avanti, così avanzano entrambi.
 - **Scontro di fianco** (cambiando binario dentro una casella occupata): se chi colpisce è **più grosso**, sposta l'altro sul binario accanto e ne prende il posto; se è **pari o più piccolo**, lo scontro avviene ma resta sul suo binario.
 - **Contro il muro**: chi viene spostato di lato e non ha un binario dove andare sbatte contro il muro: prende danno come chi finisce oltre il fondo, e perde 1 velocità.

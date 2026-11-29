@@ -252,12 +252,12 @@ func _draw_overlay() -> void:
 		var hp := "VITA %d" % unit["hp"]
 		# Per i mezzi anche la velocità da cui partono in corsa.
 		if unit.has("start_speed"):
-			hp += "  VEL %d" % unit["start_speed"]
+			hp += "  VEL %d  URTO %d  STAZZA %d" % [unit["start_speed"], unit["impact"], unit["size"]]
 		var hp_rect := Rect2(win.end.x - UI.width(small, hp, UI.SMALL) - 12.0, win.position.y + 4.0,
 			UI.width(small, hp, UI.SMALL) + 8.0, 10)
 		UI.frame_box(_overlay, hp_rect, UI.RED, Color(UI.BLACK, 0.8))
 		UI.text(_overlay, small, hp_rect, hp, UI.SMALL, UI.BONE)
-		UI.text(_overlay, small, Rect2(win.position.x, win.position.y + 4.0, win.size.x, 10), "TRASCINA PER GIRARE", UI.SMALL,
+		UI.text(_overlay, small, Rect2(win.position.x, win.position.y + 16.0, win.size.x, 10), "TRASCINA PER GIRARE", UI.SMALL,
 			Color(UI.BONE, 0.45))
 		var name_rect := _name_rect(win)
 		UI.frame_box(_overlay, name_rect, UI.DIM, Color(UI.BLACK, 0.9))
