@@ -3,8 +3,8 @@ extends RefCounted
 ## di testo (JSON) nella cartella "dati" del progetto.
 ##
 ## - dati/modelli/<id>.json       ritocchi a un modello costruito a codice
-## - dati/scenografie/<nome>.json una scena di scontro:
-##     {"base": "rail|foot", "uso": [tipi di nodo], "decor": true,
+## - dati/scenografie/<nome>.json una scena di scontro o di un luogo:
+##     {"base": "rail|foot|rest|forge|relic|garage", "uso": [tipi di nodo], "decor": true,
 ##      "shots": [{"yaw", "pitch", "zoom", "x", "y", "hold", "move"}, ...],
 ##      "giro": "tondo|va_e_vieni|fermo", "actors": {...}, "light": {...},
 ##      "props": [...]}
@@ -30,8 +30,10 @@ const MODEL_NAMES := {
 const ENEMY_MODEL_IDS := ["trivella", "esattore", "predone", "mostro", "custode", "larva"]
 
 ## Tipi di nodo della mappa che possono richiamare una scenografia, per base.
-const USES := {"rail": ["rail"], "foot": ["foot", "boss"]}
-const USE_NAMES := {"rail": "BINARI", "foot": "A PIEDI", "boss": "FONDO"}
+## Un luogo (site_sets.gd) lo richiama solo il suo nodo.
+const USES := {"rail": ["rail"], "foot": ["foot", "boss"], "rest": ["rest"], "forge": ["forge"], "relic": ["relic"], "garage": ["garage"]}
+const USE_NAMES := {"rail": "BINARI", "foot": "A PIEDI", "boss": "FONDO", "rest": "INFERMERIA", "forge": "BANCO", "relic": "DEPOSITO",
+	"garage": "RIMESSA"}
 
 static var _models := {}
 static var _sets := {}

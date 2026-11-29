@@ -11,6 +11,7 @@ const Workshop := preload("res://scripts/workshop.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Run := preload("res://scripts/run.gd")
+const SiteSets := preload("res://scripts/site_sets.gd")
 const SiteScreen := preload("res://scripts/site_screen.gd")
 const COMBAT_SCENE := preload("res://main.tscn")
 
@@ -127,7 +128,11 @@ func _test_set(set_name: String) -> void:
 	workshop.visible = false
 	# Lo scontro di prova invece si sente, come quelli veri.
 	Sound.enabled = true
-	_start_combat(str(WorkshopData.load_set(set_name)["base"]), set_name)
+	var base := str(WorkshopData.load_set(set_name)["base"])
+	if SiteSets.is_site(base):
+		_open_site(base, set_name)
+	else:
+		_start_combat(base, set_name)
 
 
 func _sync_map() -> void:
@@ -148,17 +153,19 @@ func _on_node_chosen(id: int) -> void:
 		"event":
 			map.show_notice("EVENTO", "Segnaposto: qui ci sarà un evento esterno,\\nda risolvere col secondo mazzo.", "PROSEGUI", func() -> void: map.busy = false)
 		"rest", "forge", "relic", "garage":
-			_open_site(str(data.nodes[id]["type"]))
+			_open_site(str(data.nodes[id]["type"]), WorkshopData.pick_set(str(data.nodes[id]["type"]), id))
 
 
 ## Entra in un luogo: infermeria, banco da lavoro, deposito o rimessa.
-func _open_site(type: String) -> void:
+## "scene_set": la scenografia dell'officina da usare, "" per quella di partenza.
+func _open_site(type: String, scene_set: String = "") -> void:
 	await _fade_to(1.0)
 	map.visible = false
 	run.hp = player_hp
 	site = SiteScreen.new()
 	site.run = run
 	site.site = type
+	site.scene_set = scene_set
 	add_child(site)
 	move_child(site, fade.get_index())
 	site.finished.connect(_close_site)
@@ -170,6 +177,14 @@ func _close_site() -> void:
 	await _fade_to(1.0)
 	site.queue_free()
 	site = null
+	# Dopo una prova dall'officina si torna in officina.
+	if testing:
+		testing = false
+		workshop.visible = true
+		Sound.enabled = false
+		Sound.ambience("")
+		await _fade_to(0.0)
+		return
 	player_hp = run.hp
 	player_max_hp = run.max_hp()
 	_sync_map()
