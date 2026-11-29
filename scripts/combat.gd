@@ -83,6 +83,10 @@ var enemy_drive_index := 0
 ## Quante caselle occupa il nemico. La sua velocità è la casella del muso;
 ## il resto del corpo sta nelle caselle dietro.
 var enemy_size := 1
+## Stazza del mezzo del giocatore e urto (danno da scontro) dei due.
+var player_size := 1
+var player_impact := Config.COLLISION_DAMAGE
+var enemy_impact := Config.COLLISION_DAMAGE
 ## uid della creatura puntata dal prossimo attacco, oppure -1 per il giocatore.
 var intent_target := -1
 
@@ -106,6 +110,9 @@ func start(bonus_speed: int = 0, scenario_name: String = "rail",
 	enemy_drive = enemy.get("drive", []) if use_speed else []
 	enemy_drive_index = 0
 	enemy_size = int(enemy.get("size", 1)) if use_speed else 1
+	enemy_impact = int(enemy.get("impact", Config.COLLISION_DAMAGE))
+	player_size = Roster.size(vehicle)
+	player_impact = Roster.impact(vehicle)
 	turn = 0
 	finished = false
 	victory = false
@@ -306,8 +313,10 @@ func _enemy_back(amount: int) -> void:
 ## Scontro: chi viene colpito subisce il danno pieno, chi colpisce una parte.
 ## Lo scudo assorbe entrambi.
 func _ram(by_player: bool) -> void:
-	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
-	_collision_hit(not by_player, Config.COLLISION_DAMAGE)
+	# Il danno è l'urto di chi colpisce.
+	var impact := player_impact if by_player else enemy_impact
+	var recoil := int(roundf(impact * Config.COLLISION_RECOIL))
+	_collision_hit(not by_player, impact)
 	_collision_hit(by_player, recoil)
 	if by_player:
 		noted.emit("Scontro!", "enemy")
@@ -352,8 +361,8 @@ func _switch(is_player: bool, target: int) -> void:
 	_ram(is_player)
 	if player_hp <= 0 or enemy_hp <= 0:
 		return
-	var my_size := 1 if is_player else enemy_size
-	var their_size := enemy_size if is_player else 1
+	var my_size := player_size if is_player else enemy_size
+	var their_size := enemy_size if is_player else player_size
 	if my_size <= their_size:
 		return  # pari o più piccolo: lo scontro c'è, ma resta dov'è
 	# Più grosso: spinge l'altro nel binario oltre, se esiste.

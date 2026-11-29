@@ -50,6 +50,8 @@ const EDGE_DAMAGE := 6
 ## Scontro tra mezzi: ogni volta che uno sta per entrare in una casella
 ## occupata, da dietro o di fianco. Chi viene colpito subisce questo danno;
 ## chi colpisce ne subisce una parte. Lo scudo assorbe entrambi.
+## Urto di chi non ne ha uno suo (i nemici, per ora). I mezzi del giocatore
+## hanno il proprio in roster.gd.
 const COLLISION_DAMAGE := 8
 const COLLISION_RECOIL := 0.75
 ## Reliquia di Junking: bruciatura in più (a piedi) o inflitta (in corsa).
