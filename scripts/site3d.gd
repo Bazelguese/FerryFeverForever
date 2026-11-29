@@ -577,6 +577,8 @@ func _build_garage() -> void:
 func cheer() -> void:
 	_flash_power = 1.0
 	_cheer = 1.0
+	if not _character.is_empty():
+		ModelsAtc.cheer(_character)
 
 
 func _process(delta: float) -> void:
@@ -587,7 +589,9 @@ func _process(delta: float) -> void:
 		(_flash.material_override as ShaderMaterial).set_shader_parameter("strength", _flash_power * 0.5)
 	_animate(delta)
 	if not _character.is_empty():
-		ModelsAtc.pose(_character, sin(_cheer * PI) * 1.2, time)
+		# L'esultanza è un'animazione dello scheletro (vedi celebrate): qui
+		# il personaggio segue solo il tempo, e fa un saltello.
+		ModelsAtc.pose(_character, 0.0, time)
 		(_character["root"] as Node3D).position.y = sin(_cheer * PI) * 0.25
 	if not _vehicle.is_empty():
 		var body: Node3D = _vehicle["body"]
