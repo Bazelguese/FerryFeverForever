@@ -893,7 +893,7 @@ func _process_rail(delta: float) -> void:
 	ModelsAtc.drive(_cart, {"time": time, "delta": delta, "rolling": true, "speed": speed_visual,
 		"bob": Data.anim(vehicle, "bob", 1.0), "sway": Data.anim(vehicle, "sway", 1.0), "swing": _swing,
 		"recoil": _player_recoil, "guard": _guard, "turbo": player_turbo, "fault": player_fault, "down": _down})
-	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil)
+	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil, _down, true)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
@@ -954,10 +954,11 @@ func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void
 
 func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
+	# Battuto non saltella più: cade (vedi ModelsAtc.pose).
 	w.position = foot_player + Vector3(clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25) - _player_recoil * 0.45,
-		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
+		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0) * (1.0 - _down), 0)
 	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
-	ModelsAtc.pose(_walker, _swing, time, _player_recoil)
+	ModelsAtc.pose(_walker, _swing, time, _player_recoil, _down)
 	ModelsAtc.drive(_parked, {"time": time, "delta": delta})
 	for variant in _walkers:
 		if variant.has("skeleton"):

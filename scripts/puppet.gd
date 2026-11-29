@@ -244,12 +244,16 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 		clip.track_set_key_value(track, 0, local[bone])
 
 
-## L'animazione di fondo, che riprende dopo ogni azione.
-static func idle(p: Dictionary, name: String, speed: float = 1.0) -> void:
+## L'animazione di fondo, che riprende dopo ogni azione. Con "now" interrompe
+## quello che il personaggio sta facendo (per rialzarlo dopo una caduta).
+static func idle(p: Dictionary, name: String, speed: float = 1.0, now: bool = false) -> void:
 	if not _clip(p, name):
 		return
 	p["idle"] = name
 	p["idle_speed"] = speed
+	if now:
+		p["busy"] = 0.0
+		p["stay"] = false
 	if p["busy"] <= 0.0:
 		(p["player"] as AnimationPlayer).play(name, 0.2, speed)
 

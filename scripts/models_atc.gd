@@ -6,7 +6,8 @@ extends RefCounted
 ## una decisione di design. Tutti guardano verso +x.
 ##
 ## Un personaggio è un burattino (puppet.gd) e restituisce {"root", "puppet",
-## "moves"}: "moves" dice quali animazioni usa per colpire ed essere colpito,
+## "moves"}: "moves" dice quali animazioni usa per colpire ("strike"), essere
+## colpito ("hit"), cadere a piedi ("fall") e accasciarsi sul mezzo ("slump"),
 ## ciascuna come [nome, velocità, secondo da cui parte].
 ## Un mezzo restituisce {"root", "body", "wheels", "seat"}: "body" ondeggia,
 ## "seat" è dove sta in piedi il personaggio (dentro "body"). Lo muove drive().
@@ -51,26 +52,38 @@ static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
 
 ## Muove un personaggio. "swing" segue l'animazione del colpo della scena: 0
 ## fermo, verso 1.9 colpo affondato, sotto zero caricamento. "recoil" è il
-## contraccolpo della scena: sale di scatto quando viene colpito.
-static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0) -> void:
+## contraccolpo della scena: sale di scatto quando viene colpito. "down" dice
+## quanto è avanti la resa dopo una sconfitta (0-1): a piedi cade, sul mezzo
+## ("seated") si accascia al suo posto.
+static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, down: float = 0.0, seated: bool = false) -> void:
 	if d.has("puppet"):
-		_pose_puppet(d, swing, time, recoil)
+		_pose_puppet(d, swing, time, recoil, down, seated)
 	elif d.has("arm"):
 		# Il lavoratore generico ha solo un braccio che gira.
 		d["arm"].rotation.z = -0.5 - swing
 
 
-## Un burattino non si mette in posa a mano: gli si dice quando parte il colpo
-## e quando viene colpito, e lo scheletro fa il resto.
-static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float) -> void:
+## Un burattino non si mette in posa a mano: gli si dice quando parte il colpo,
+## quando viene colpito e quando è battuto, e lo scheletro fa il resto.
+static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float, down: float, seated: bool) -> void:
 	var p: Dictionary = d["puppet"]
 	var moves: Dictionary = d["moves"]
-	if absf(swing) > 0.05 and float(d.get("swing_before", 0.0)) <= 0.05:
-		var strike: Array = moves["strike"]
-		Puppet.act(p, strike[0], strike[1], strike[2])
-	elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(swing) <= 0.05:
-		var hit: Array = moves["hit"]
-		Puppet.act(p, hit[0], hit[1], hit[2])
+	# Sul mezzo aspetta lo scossone prima di accasciarsi.
+	var fallen := down > (0.12 if seated else 0.02)
+	if fallen and not bool(d.get("fallen", false)):
+		var end: Array = moves["slump" if seated else "fall"]
+		Puppet.act(p, end[0], end[1], end[2], 0.12, true)
+	elif not fallen and bool(d.get("fallen", false)):
+		# Si ricomincia: di nuovo in piedi.
+		Puppet.idle(p, p["idle"], float(p.get("idle_speed", 1.0)), true)
+	elif not fallen:
+		if absf(swing) > 0.05 and float(d.get("swing_before", 0.0)) <= 0.05:
+			var strike: Array = moves["strike"]
+			Puppet.act(p, strike[0], strike[1], strike[2])
+		elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(swing) <= 0.05:
+			var hit: Array = moves["hit"]
+			Puppet.act(p, hit[0], hit[1], hit[2])
+	d["fallen"] = fallen
 	d["swing_before"] = absf(swing)
 	d["recoil_before"] = recoil
 	Puppet.tick(p, time)
@@ -266,7 +279,8 @@ static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
 	# vuole l'impatto 0,15 secondi dopo l'inizio, quindi si parte da 0,3 e si
 	# va a velocità 2,2.
 	return {"root": root, "puppet": p,
-		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0]}}
+		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0],
+			"fall": ["Death_A", 1.0, 0.0], "slump": ["Sit_Floor_Down", 1.2, 0.0]}}
 
 
 # --- Junking ---------------------------------------------------------------
@@ -374,7 +388,8 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 	# Respira piano. Il colpo è lo stesso di Junkiddo, appena più lento.
 	Puppet.idle(p, "Idle", 0.7)
 	return {"root": root, "puppet": p,
-		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0]}}
+		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0],
+			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0]}}
 
 
 # --- ATSniffer42b ----------------------------------------------------------
