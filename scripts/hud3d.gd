@@ -169,9 +169,8 @@ func _label(parent: Node3D, at: Vector3, text: String, color: Color, size: int =
 
 ## Una targhetta avvitata, col nome di quello che ha accanto.
 func _tag(parent: Node3D, at: Vector3, width: float, text: String) -> void:
-	k.box(parent, Vector3(width + 0.3, 0.08, 1.25), at + Vector3(0, 0.04, 0), Color("0e0c14"), 0.0)
-	k.box(parent, Vector3(width, 0.1, 0.95), at + Vector3(0, 0.05, 0), LCD_BG, 0.0, Vector3.ZERO, 0.3)
-	_label(parent, at + Vector3(0, 0.12, 0.0), text, LCD_INK, 11, SMALL_FONT)
+	k.box(parent, Vector3(width, 0.1, 1.3), at + Vector3(0, 0.05, 0), Color("0e0c14"), 0.0)
+	_label(parent, at + Vector3(0, 0.12, 0.0), text, Color("ffd35a"), 14, SMALL_FONT)
 
 
 func _build() -> void:
@@ -236,7 +235,7 @@ func _build_left() -> void:
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Color("6a6478"), 0.3, 0.0, 1.0),
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Kit.LAMP, 0.0, 1.0, 1.0),
 		])
-	_tag(_left, Vector3(SIDE_X + 0.2, 0.14, 1.35), 3.6, "ENERGIA")
+	_tag(_left, Vector3(SIDE_X + 0.2, 0.14, 1.35), 4.0, "ENERGIA")
 	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
 	var at := Vector3(-1.3, 0.2, 3.0)
 	k.box(_left, Vector3(8.8, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
@@ -255,7 +254,7 @@ func _build_right() -> void:
 		var body := k.box(_right, Vector3(2.2, 1.0, 1.8), at, Kit.CREAM, 0.35)
 		var top := k.box(_right, Vector3(2.2, 0.08, 1.8), at, tops[i], 0.2, Vector3(0, [0.0, 0.14, -0.1][i], 0))
 		_stacks.append([body, top, lit])
-		_tag(_right, Vector3(STACK_X[i], 0.14, STACK_Z - 1.85), 3.0, names[i])
+		_tag(_right, Vector3(STACK_X[i], 0.14, STACK_Z - 1.85), 3.1, names[i])
 		# Il contatore: uno schermetto sotto il mucchio.
 		var screen := Vector3(STACK_X[i], 0.14, STACK_Z + 2.2)
 		k.box(_right, Vector3(2.7, 0.1, 1.3), screen + Vector3(0, 0.04, 0), Color("0e0c14"), 0.0)
