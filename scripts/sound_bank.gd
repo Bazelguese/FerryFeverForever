@@ -153,6 +153,20 @@ const SOUNDS := {
 		{"wave": "noise", "freq": 3000, "to": 150, "len": 0.6, "vol": 0.5, "curve": 0.5},
 		{"wave": "metal", "freq": 2200, "to": 700, "len": 0.3, "vol": 0.2},
 		{"wave": "pulse", "duty": 0.5, "note": 45, "to_note": 24, "len": 0.4, "vol": 0.3}]},
+	# Il mostro battuto che tocca terra: un tonfo grosso e un rimbalzo.
+	"monster_fall": {"voices": [
+		{"wave": "noise", "freq": 1400, "to": 120, "len": 0.45, "vol": 0.4, "curve": 0.5},
+		{"wave": "tri", "note": 36, "to_note": 19, "len": 0.4, "vol": 0.48},
+		{"wave": "noise", "freq": 700, "to": 150, "at": 0.24, "len": 0.2, "vol": 0.16},
+		{"wave": "tri", "note": 31, "to_note": 20, "at": 0.24, "len": 0.22, "vol": 0.28}]},
+	# La trivella che deraglia: lo schianto, la lamiera che striscia, uno
+	# stridio che si allontana.
+	"drill_derail": {"voices": [
+		{"wave": "noise", "freq": 2600, "to": 160, "len": 0.55, "vol": 0.32, "curve": 0.5},
+		{"wave": "tri", "note": 38, "to_note": 20, "len": 0.4, "vol": 0.36},
+		{"wave": "metal", "freq": 3200, "to": 500, "len": 0.5, "vol": 0.22, "curve": 0.6},
+		{"wave": "metal", "freq": 5200, "to": 2400, "at": 0.3, "len": 0.5, "vol": 0.1, "hold": 0.3,
+			"trem": 0.6, "trem_cycles": 7}]},
 	"victory": {"voices": [
 		{"wave": "pulse", "duty": 0.25, "note": 72, "len": 0.09, "vol": 0.26, "end": 0.8},
 		{"wave": "pulse", "duty": 0.25, "note": 76, "at": 0.09, "len": 0.09, "vol": 0.26, "end": 0.8},

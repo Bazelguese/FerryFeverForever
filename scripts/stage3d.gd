@@ -7,6 +7,7 @@ extends Node3D
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
 const ModelsEnemies := preload("res://scripts/models_enemies.gd")
+const Sound := preload("res://scripts/sound.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
 const Tweaks := preload("res://scripts/model_tweaks.gd")
@@ -243,6 +244,9 @@ var time := 0.0
 var speed_visual := 0.0
 var segment := "Rettilineo"
 var player_block := 0
+## Quanto Turbo e quanto Guasto ha addosso il giocatore: il mezzo li fa vedere.
+var player_turbo := 0
+var player_fault := 0
 var player_dead := false
 var shake := 0.0
 ## Di quanto va spostata l'immagine resa, in pixel della griglia, perché il
@@ -281,6 +285,13 @@ var _glyphs: Array = []
 var _swing := 0.0
 ## Contraccolpo di chi è stato appena colpito (da 1 a 0) e quanto forte.
 var _player_recoil := 0.0
+## Quanto il mezzo del giocatore è in guardia (ha scudo), e quanto è avanti
+## la sua resa dopo una sconfitta: tutti e due da 0 a 1.
+var _guard := 0.0
+var _down := 0.0
+## Dov'era il terreno al fotogramma prima, per sapere quanto è scorso: serve
+## alla trivella battuta, che resta indietro.
+var _scroll_before := 0.0
 ## Fermo immagine all'impatto: per questi secondi la scena quasi si ferma.
 var _hitstop := 0.0
 var _player_flash := 0.0
@@ -447,7 +458,7 @@ func set_enemies(models: Array) -> void:
 		var foe := {"model": id, "d": d, "mats": [], "eye_mats": [], "smoke": null,
 			"shield": _shield(self, float(MODEL_SHIELD.get(id, 1.0))),
 			"cell": 3, "lane": 1, "size": 1, "block": 0, "attacking": true, "dead": false,
-			"recoil": 0.0, "flash": 0.0, "lunge": 0.0, "swipe": 0.0, "death": 0.0,
+			"recoil": 0.0, "flash": 0.0, "lunge": 0.0, "swipe": 0.0, "rear": 0.0, "death": 0.0, "wreck": 0.0,
 			"cell_shown": 0.0, "z": LANE_GAP, "at": Vector2.ZERO, "spot": Vector3.ZERO, "phase": i * 1.37}
 		if d.has("smoke_at"):
 			var smoke := k.particles(d["root"], d["smoke_at"], Color("8d93b8"), 0.24)
@@ -637,8 +648,11 @@ func reset() -> void:
 		foe["death"] = 0.0
 		foe["lunge"] = 0.0
 		foe["swipe"] = 0.0
+		foe["rear"] = 0.0
+		foe["wreck"] = 0.0
 		if foe["smoke"] != null:
 			(foe["smoke"] as CPUParticles3D).emitting = true
+	_down = 0.0
 	_place_foes()
 
 
@@ -810,6 +824,11 @@ func play_lunge(index: int = 0) -> void:
 	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, 0.0, 1.0, 0.08)
 	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, 1.0, -0.6, 0.12)
 	swipe.tween_method(func(v: float) -> void: foe["swipe"] = v, -0.6, 0.0, 0.3)
+	# Mentre arretra carica il colpo: il mostro si impenna e cala le braccia
+	# nell'affondo, la trivella si siede indietro e manda la punta su di giri.
+	var rear := create_tween()
+	rear.tween_method(func(v: float) -> void: foe["rear"] = v, 0.0, 1.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	rear.tween_method(func(v: float) -> void: foe["rear"] = v, 1.0, 0.0, 0.08)
 
 
 func _pull(direction: Vector3) -> void:
@@ -834,7 +853,11 @@ func _process(delta: float) -> void:
 		for m: ShaderMaterial in foe["mats"]:
 			m.set_shader_parameter("flash", float(foe["flash"]) * 0.75)
 		if foe["dead"]:
-			foe["death"] = minf(1.0, float(foe["death"]) + delta * 0.7)
+			var before := float(foe["death"])
+			foe["death"] = minf(1.0, before + delta * 0.7)
+			_foe_lands(foe, before)
+	_guard = lerpf(_guard, 1.0 if player_block > 0 else 0.0, minf(1.0, delta * 6.0))
+	_down = minf(1.0, _down + delta * 0.8) if player_dead else 0.0
 	if scenario == "rail":
 		_process_rail(delta)
 	else:
@@ -867,16 +890,10 @@ func _process_rail(delta: float) -> void:
 	_cart_light.position = Vector3(_player_at.x + 0.5, 3.2, _player_at.y + 2.4)
 
 	var wheel_spin := (4.0 + speed_visual * 2.5) * delta * (0.0 if player_dead else 1.0)
-	var body: Node3D = _cart["body"]
-	var bob := Data.anim(vehicle, "bob", 1.0)
-	var sway := Data.anim(vehicle, "sway", 1.0)
-	body.position.y = sin(time * (9.0 + speed_visual * 2.0)) * (0.012 + speed_visual * 0.004) * bob
-	body.rotation.z = sin(time * 3.3) * 0.01 * (1.0 + speed_visual * 0.4) * sway
-	body.rotation.x = sin(time * 2.1) * 0.008 * (1.0 + speed_visual * 0.4) * sway
-	for wheel: Node3D in _cart["wheels"]:
-		wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-	ModelsAtc.pose(_cart_worker, _swing, time)
-	ModelsAtc.animate_vehicle(_cart, time, delta)
+	ModelsAtc.drive(_cart, {"time": time, "delta": delta, "rolling": true, "speed": speed_visual,
+		"bob": Data.anim(vehicle, "bob", 1.0), "sway": Data.anim(vehicle, "sway", 1.0), "swing": _swing,
+		"recoil": _player_recoil, "guard": _guard, "turbo": player_turbo, "fault": player_fault, "down": _down})
+	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil, _down, _cart)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
@@ -884,6 +901,7 @@ func _process_rail(delta: float) -> void:
 
 	for i in foes.size():
 		_process_rail_foe(foes[i], wheel_spin, delta)
+	_scroll_before = scroll
 
 
 ## Un nemico in corsa: corre nella tua stessa direzione, col muso in avanti;
@@ -898,7 +916,18 @@ func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void
 	var death := float(foe["death"])
 	var recoil := float(foe["recoil"])
 	var lunge := float(foe["lunge"])
-	if foe["dead"]:
+	var drill := id == "trivella"
+	if foe["dead"] and drill:
+		# La trivella non rotola via: senza più spinta resta indietro, e il
+		# terreno se la porta via. Come deraglia lo decide Models.pose_drill.
+		foe["wreck"] = float(foe["wreck"]) + (scroll - _scroll_before) * (smoothstep(0.1, 0.5, death) * 0.12
+			+ smoothstep(0.62, 1.0, death) * 0.88)
+		enemy.position = Vector3(at.x + center - float(foe["wreck"]), 0, at.y)
+		enemy.rotation = Vector3(0, PI, 0)
+		enemy.visible = float(foe["wreck"]) < 60.0
+		if foe["smoke"] != null:
+			(foe["smoke"] as CPUParticles3D).emitting = false
+	elif foe["dead"]:
 		enemy.position = Vector3(at.x + center - death * 9.0, -death * death * 2.0, at.y - death * 2.0)
 		enemy.rotation = Vector3(death * 0.8, PI, -death * 0.9)
 		enemy.visible = death < 1.0
@@ -908,28 +937,29 @@ func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void
 		enemy.visible = true
 		var away := (at - _player_at).normalized()
 		var toward := -away * lunge * Data.anim(id, "lunge", 3.0) * 0.5 + away * recoil * 0.7
+		# La trivella sobbalza per conto suo, sulle sospensioni.
+		var bob := 0.0 if drill else sin(time * 8.0 + 1.0 + float(foe["phase"])) * 0.012 * Data.anim(id, "bob", 1.0)
 		enemy.rotation = Vector3(0, PI, recoil * 0.09)
-		enemy.position = Vector3(at.x + center + toward.x,
-			sin(time * 8.0 + 1.0 + float(foe["phase"])) * 0.012 * Data.anim(id, "bob", 1.0) + recoil * 0.12, at.y + toward.y)
-		if id == "trivella":
-			for wheel: Node3D in d["wheels"]:
-				wheel.rotate_object_local(Vector3.UP, -wheel_spin)
-			d["drill"].rotate_object_local(Vector3.UP, delta * (5.0 + speed_visual * 1.2) * Data.anim("trivella", "spin", 1.0))
-			for gear: Dictionary in d["gears"]:
-				gear["node"].rotate_object_local(Vector3.UP, delta * (2.0 + speed_visual * 0.5) * float(gear["ratio"]))
-		else:
+		enemy.position = Vector3(at.x + center + toward.x, bob + recoil * 0.12, at.y + toward.y)
+		if not drill:
 			ModelsEnemies.animate(id, d, time, lunge, float(foe["swipe"]), wheel_spin, float(foe["phase"]))
+	if drill:
+		# Deragliando si rovescia dalla parte opposta a chi l'ha battuta.
+		Models.pose_drill(d, time + float(foe["phase"]), delta, speed_visual, Data.anim("trivella", "bob", 1.0),
+			Data.anim("trivella", "spin", 1.0), float(foe["rear"]), lunge, 0.0 if foe["dead"] else recoil,
+			death if foe["dead"] else 0.0, 1.0 if _player_at.y >= at.y else -1.0)
 	(foe["shield"] as Node3D).position = Vector3(at.x, 1.5, at.y + 1.4)
 	_set_eyes(foe, Kit.CORAL if foe["attacking"] else Kit.SHIELD)
 
 
 func _process_foot(delta: float) -> void:
 	var w: Node3D = _walker["root"]
+	# Battuto non saltella più: cade (vedi ModelsAtc.pose).
 	w.position = foot_player + Vector3(clampf(_swing, -1.0, 1.6) * Data.anim(character, "step", 0.25) - _player_recoil * 0.45,
-		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0), 0)
+		absf(sin(time * 2.2)) * 0.025 * Data.anim(character, "bounce", 1.0) * (1.0 - _down), 0)
 	w.rotation.z = -clampf(_swing, -1.0, 1.6) * 0.12 + _player_recoil * 0.22
-	ModelsAtc.pose(_walker, _swing, time)
-	ModelsAtc.animate_vehicle(_parked, time, delta)
+	ModelsAtc.pose(_walker, _swing, time, _player_recoil, _down)
+	ModelsAtc.drive(_parked, {"time": time, "delta": delta})
 	for variant in _walkers:
 		if variant.has("skeleton"):
 			Models.synty_pose(variant, _swing if variant == _walker else 0.0)
@@ -963,7 +993,14 @@ func _process_foot_foe(foe: Dictionary) -> void:
 	var lunge := float(foe["lunge"])
 	var swipe := float(foe["swipe"])
 	var t := time + float(foe["phase"])
-	if foe["dead"]:
+	var monster := id == "mostro"
+	if foe["dead"] and monster:
+		# Il mostro non sprofonda: cade sul posto e resta lì (vedi
+		# Models.pose_monster).
+		root.position = spot
+		root.rotation = Vector3(0, PI, 0)
+		root.scale = Vector3.ONE * scale
+	elif foe["dead"]:
 		root.position = spot + Vector3(0, -death * 1.4, 0)
 		root.rotation = Vector3(0, PI, -death * 0.9)
 		root.scale = Vector3.ONE * scale * maxf(0.01, 1.0 - death * 0.25)
@@ -972,25 +1009,11 @@ func _process_foot_foe(foe: Dictionary) -> void:
 		root.position = spot + Vector3(-lunge * Data.anim(id, "lunge", 2.6) + recoil * 0.55, lunge * 0.3, lunge * 0.4)
 		root.rotation = Vector3(0, PI, recoil * 0.12)
 		root.scale = Vector3.ONE * scale
-		if id == "mostro":
-			var breath := sin(t * 1.6) * Data.anim("mostro", "breath", 1.0)
-			var wave := Data.anim("mostro", "tendrils", 1.0)
-			d["torso"].scale = Vector3(1.0 + breath * 0.025, 1.0 + breath * 0.035, 1.0 + breath * 0.025)
-			d["head"].position.y = 1.86 + breath * 0.04
-			d["head"].rotation.z = sin(t * 0.9) * 0.08 - lunge * 0.3
-			d["jaw"].rotation.z = -0.12 - absf(sin(t * 1.1)) * 0.12 - lunge * 0.7
-			var arms: Array = d["arms"]
-			arms[0].rotation.z = sin(t * 1.3) * 0.05
-			arms[1].rotation.z = sin(t * 1.3 + 1.0) * 0.05 + swipe * Data.anim("mostro", "swipe", 1.3)
-			var tendrils: Array = d["tendrils"]
-			for n in tendrils.size():
-				var chain: Array = tendrils[n]
-				for i in chain.size():
-					if i > 0:
-						chain[i].rotation.z = sin(t * 1.7 + i * 0.7 + n * 2.0) * 0.3 * wave
-						chain[i].rotation.x = cos(t * 1.3 + i * 0.6 + n) * 0.25 * wave
-		else:
+		if not monster:
 			ModelsEnemies.animate(id, d, time, lunge, swipe * Data.anim(id, "swipe", 1.0), 0.0, float(foe["phase"]))
+	if monster:
+		Models.pose_monster(d, t, Data.anim("mostro", "breath", 1.0), Data.anim("mostro", "tendrils", 1.0), float(foe["rear"]),
+			lunge, 0.0 if foe["dead"] else recoil, death if foe["dead"] else 0.0, Data.anim("mostro", "swipe", 1.3))
 	(foe["shield"] as Node3D).position = root.position + Vector3(-1.9 * scale if id != "larva" else -1.0, 1.6 if id != "larva" else 0.8, 0)
 	if id == "mostro":
 		var pulse := 0.7 + 0.3 * sin(t * 2.4)
@@ -1005,6 +1028,25 @@ func _process_foot_foe(foe: Dictionary) -> void:
 		_set_eyes(foe, Color("ff7a3d") if foe["attacking"] else Color("ffd24a"))
 
 
+## Un nemico battuto tocca terra: scossa, un lampo e il suo suono. Vale per
+## chi ha una caduta sua (il mostro si rovescia, la trivella deraglia).
+func _foe_lands(foe: Dictionary, before: float) -> void:
+	var now := float(foe["death"])
+	var root: Node3D = foe["d"]["root"]
+	if scenario == "foot" and foe["model"] == "mostro" and before < Models.MONSTER_LANDS and now >= Models.MONSTER_LANDS:
+		Sound.play("monster_fall")
+		shake = maxf(shake, 1.3)
+		_punch = maxf(_punch, 0.6)
+		_burst_enemy.amount = 30
+		_impact(_burst_enemy, root.position + Vector3(0.4, 0.3, 1.2), Kit.ROCK_LIGHT, Vector3(0, 1.0, 0.3), 0.7)
+	elif scenario == "rail" and foe["model"] == "trivella" and before < Models.DRILL_LANDS and now >= Models.DRILL_LANDS:
+		Sound.play("drill_derail")
+		shake = maxf(shake, 1.4)
+		_punch = maxf(_punch, 0.6)
+		_burst_enemy.amount = 34
+		_impact(_burst_enemy, root.position + Vector3(0, 0.4, 0.8), Kit.LAMP, Vector3(-0.6, 1.0, 0.3), 0.8)
+
+
 ## Gli occhi di un nemico: rossi se sta per attaccare, spenti se è a terra.
 func _set_eyes(foe: Dictionary, color: Color) -> void:
 	var pulse := 0.75 + 0.25 * sin(time * 5.0)
@@ -1013,10 +1055,12 @@ func _set_eyes(foe: Dictionary, color: Color) -> void:
 	for m: ShaderMaterial in foe["eye_mats"]:
 		m.set_shader_parameter("base", Kit.IRON if off else color.lightened(0.25 * pulse))
 		m.set_shader_parameter("emissive", 0.0 if off else 1.0)
-	var glow: MeshInstance3D = d.get("eye_glow")
-	if glow:
-		glow.material_override.set_shader_parameter("color", color)
-		glow.material_override.set_shader_parameter("strength", 0.0 if off else 0.35)
+	# Di solito l'alone è uno; la trivella ne ha due, uno per fianco.
+	var glows: Array = d.get("eye_glows", [d.get("eye_glow")])
+	for glow: MeshInstance3D in glows:
+		if glow:
+			glow.material_override.set_shader_parameter("color", color)
+			glow.material_override.set_shader_parameter("strength", 0.0 if off else 0.35)
 	var light: OmniLight3D = d.get("eye_light")
 	if light:
 		light.light_color = color

@@ -495,6 +495,8 @@ func _refresh() -> void:
 	stage.player_cell = combat.speed
 	stage.player_lane = combat.player_lane
 	stage.player_block = combat.player_block
+	stage.player_turbo = combat.turbo
+	stage.player_fault = combat.guasto
 	for i in mini(combat.enemies.size(), stage.foes.size()):
 		var e: Dictionary = combat.enemies[i]
 		var foe: Dictionary = stage.foes[i]

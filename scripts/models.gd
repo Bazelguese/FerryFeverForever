@@ -407,8 +407,11 @@ static func cart(k: Kit, parent: Node3D) -> Dictionary:
 ## ingranaggi a vista, punta elicoidale. Invasa da cristalli. Guarda -x.
 static func drill(k: Kit, parent: Node3D) -> Dictionary:
 	var root := k.group(parent)
-	var wheels := wheel_set(k, root, [-0.85, 0.0, 0.85], 0.26)
-	var e := k.group(root)
+	# Tutta la macchina, ruote comprese: è questo che si rovescia quando deraglia.
+	var all := k.group(root)
+	var wheels := wheel_set(k, all, [-0.85, 0.0, 0.85], 0.26)
+	# La cassa, che balla sulle sospensioni.
+	var e := k.group(all)
 	for z: float in [-0.46, 0.46]:
 		k.loft(e, [[Kit.rrect(2.9, 0.18, 0.04, 2), 0.6], [Kit.rrect(2.9, 0.18, 0.04, 2), 0.76]], Vector3(0, 0, z), Kit.IRON, 0.4)
 	# Gonne corazzate a strisce di pericolo.
@@ -441,7 +444,7 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 	# Manometro.
 	k.lathe(e, [Vector2(0.15, 0.0), Vector2(0.15, 0.05), Vector2(0.12, 0.06)], Vector3(0.5, 1.5, 0.7), Kit.GOLD, 0.4, Kit.Z_AXIS, 10)
 	k.lathe(e, [Vector2(0.11, 0.0), Vector2(0.11, 0.015)], Vector3(0.5, 1.5, 0.762), Kit.CREAM, 0.0, Kit.Z_AXIS, 10)
-	k.box(e, Vector3(0.1, 0.02, 0.02), Vector3(0.53, 1.53, 0.78), Kit.CORAL, 0.0, Vector3(0, 0, 0.8))
+	var needle := k.box(e, Vector3(0.1, 0.02, 0.02), Vector3(0.53, 1.53, 0.78), Kit.CORAL, 0.0, Vector3(0, 0, 0.8))
 	# Duomo, ciminiere svasate, tubo con le curve e volantino.
 	k.lathe(e, [Vector2(0.26, 0.0), Vector2(0.26, 0.2), Vector2(0.2, 0.32), Vector2(0.06, 0.38)], Vector3(-0.2, 2.2, 0), Kit.YELLOW, 0.7)
 	k.lathe(e, [Vector2(0.17, 0.0), Vector2(0.15, 0.9), Vector2(0.22, 1.1), Vector2(0.25, 1.14), Vector2(0.2, 1.16)],
@@ -459,10 +462,11 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 		var gear := k.extrude(e, Kit.gear_outline(g[2], g[3], 0.07), 0.08, Vector3(g[0], g[1], 0.8), g[4], 0.6, Kit.Z_AXIS)
 		k.cyl(gear, 0.07, 0.12, Vector3.ZERO, Kit.IRON)
 		gears.append({"node": gear, "ratio": g[5]})
-	# Pistoni laterali.
+	# Pistoni laterali: gli steli vanno avanti e indietro con le ruote.
+	var rods: Array = []
 	for z: float in [-0.84, 0.84]:
 		k.lathe(e, [Vector2(0.11, 0.0), Vector2(0.11, 0.5), Vector2(0.09, 0.52)], Vector3(-0.7, 0.98, z), Kit.STEEL_DARK, 0.5, Kit.X_AXIS, 8)
-		k.cyl(e, 0.035, 0.7, Vector3(-1.4, 0.98, z), Kit.CREAM, 0.0, Kit.X_AXIS)
+		rods.append(k.cyl(e, 0.035, 0.7, Vector3(-1.4, 0.98, z), Kit.CREAM, 0.0, Kit.X_AXIS))
 	# Occhio: alloggiamento tornito, palpebra, lente che cambia colore.
 	k.lathe(e, [Vector2(0.4, 0.0), Vector2(0.4, 0.12), Vector2(0.34, 0.18), Vector2(0.3, 0.12)], Vector3(-0.75, 1.72, 0.52), Kit.IRON, 0.4,
 		Vector3(PI / 2.0 - 0.3, 0, 0), 12)
@@ -472,8 +476,53 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 		eyes.append(k.lathe(e, [Vector2(0.08, 0.0), Vector2(0.1, 0.06)], Vector3(-1.26, 2.14 - absf(z) * 0.3, z), Kit.CORAL, 0.0, Kit.X_AXIS, 8, 1.0))
 	k.box(e, Vector3(0.1, 0.3, 0.06), Vector3(-0.82, 1.82, 0.9), Kit.NAVY, 0.0, Vector3(-0.3, 0, 0))
 	k.box(e, Vector3(0.66, 0.08, 0.26), Vector3(-0.75, 2.1, 0.66), Kit.IRON, 0.4, Vector3(-0.3, 0, 0.1))
-	var eye_glow := k.glow(e, Vector3(-0.75, 1.8, 1.1), 2.0, Kit.CORAL, 0.35)
-	var eye_light := k.light(e, Vector3(-0.9, 1.8, 1.4), Kit.CORAL, 3.0, 3.5)
+	var eye_glows: Array = [k.glow(e, Vector3(-0.75, 1.8, 1.1), 2.0, Kit.CORAL, 0.35)]
+
+	# L'altro fianco, quello che si vede negli scontri: un secondo occhio, un
+	# volano col suo pignone, la scaletta e il finestrino della cabina, una
+	# lanterna, un tubo con la valvola, una targa di pericolo.
+	k.lathe(e, [Vector2(0.4, 0.0), Vector2(0.4, 0.12), Vector2(0.34, 0.18), Vector2(0.3, 0.12)], Vector3(-0.75, 1.72, -0.52), Kit.IRON, 0.4,
+		Vector3(-(PI / 2.0 - 0.3), 0, 0), 12)
+	k.ring(e, 0.4, 0.06, Vector3(-0.75, 1.76, -0.66), Kit.YELLOW, Vector3(-(PI / 2.0 - 0.3), 0, 0), 0.0, 0.6)
+	eyes.append(k.ball(e, 0.26, Vector3(-0.75, 1.75, -0.62), Kit.CORAL, 0.0, 1.0))
+	k.box(e, Vector3(0.1, 0.3, 0.06), Vector3(-0.82, 1.82, -0.9), Kit.NAVY, 0.0, Vector3(0.3, 0, 0))
+	k.box(e, Vector3(0.66, 0.08, 0.26), Vector3(-0.75, 2.1, -0.66), Kit.IRON, 0.4, Vector3(0.3, 0, 0.1))
+	eye_glows.append(k.glow(e, Vector3(-0.75, 1.8, -1.1), 2.0, Kit.CORAL, 0.35))
+	# La luce dell'occhio sta da questa parte: è quella che la telecamera vede.
+	var eye_light := k.light(e, Vector3(-0.9, 1.8, -1.4), Kit.CORAL, 3.0, 3.5)
+	k.box(e, Vector3(1.3, 0.7, 0.05), Vector3(0.1, 1.12, -0.74), Kit.IRON, 0.5)
+	for g: Array in [[-0.05, 1.18, 0.42, 16, Kit.YELLOW, 0.6], [0.52, 1.02, 0.19, 7, Kit.STEEL, -0.6 * 16.0 / 7.0]]:
+		var wheel := k.extrude(e, Kit.gear_outline(g[2], g[3], 0.06), 0.08, Vector3(g[0], g[1], -0.8), g[4], 0.6, Kit.Z_AXIS)
+		k.cyl(wheel, 0.08, 0.14, Vector3.ZERO, Kit.IRON)
+		gears.append({"node": wheel, "ratio": g[5]})
+	# Il volano ha un perno fuori centro: girando si vede.
+	k.cyl(gears[3]["node"], 0.05, 0.16, Vector3(0.26, 0, 0), Kit.CORAL, 0.4)
+	for x: float in [0.96, 1.44]:
+		k.box(e, Vector3(0.04, 1.5, 0.04), Vector3(x, 1.55, -0.79), Kit.YELLOW, 0.6)
+	for i in 5:
+		k.box(e, Vector3(0.5, 0.04, 0.04), Vector3(1.2, 0.95 + i * 0.3, -0.79), Kit.YELLOW, 0.6)
+	k.box(e, Vector3(0.6, 0.24, 0.06), Vector3(1.2, 2.3, -0.76), Kit.CORAL, 0.0, Vector3.ZERO, 1.0)
+	k.box(e, Vector3(0.05, 0.05, 0.3), Vector3(-1.2, 1.36, -0.82), Kit.IRON, 0.4)
+	k.lathe(e, [Vector2(0.09, 0.0), Vector2(0.11, 0.05), Vector2(0.11, 0.2), Vector2(0.04, 0.26)], Vector3(-1.2, 1.08, -0.95), Kit.IRON, 0.4,
+		Vector3.ZERO, 6)
+	k.ball(e, 0.08, Vector3(-1.2, 1.2, -0.95), Kit.LAMP, 0.0, 1.0)
+	k.glow(e, Vector3(-1.2, 1.2, -1.2), 1.1, Kit.LAMP, 0.3)
+	k.tube(e, PackedVector3Array([Vector3(0.7, 1.74, -0.8), Vector3(0.3, 1.96, -0.8), Vector3(-0.5, 1.96, -0.78), Vector3(-0.9, 2.2, -0.5)]),
+		0.055, Vector3.ZERO, Kit.CORAL, 0.6, 6, 0.0, Kit.RUST_DARK)
+	k.ring(e, 0.13, 0.03, Vector3(-0.1, 1.96, -0.9), Kit.YELLOW, Kit.Z_AXIS, 0.0, 0.4)
+	k.box(e, Vector3(0.24, 0.03, 0.03), Vector3(-0.1, 1.96, -0.9), Kit.IRON)
+	k.box(e, Vector3(0.03, 0.24, 0.03), Vector3(-0.1, 1.96, -0.9), Kit.IRON)
+	k.box(e, Vector3(0.44, 0.26, 0.04), Vector3(-0.72, 1.3, -0.75), Kit.YELLOW, 0.5)
+	for i in 3:
+		k.box(e, Vector3(0.06, 0.3, 0.05), Vector3(-0.86 + i * 0.14, 1.3, -0.76), Kit.NAVY, 0.0, Vector3(0, 0, 0.5))
+	for cable: Array in [[1.5, 2.6, -0.72, 0.5, 1.6, -0.8]]:
+		var sag := PackedVector3Array()
+		for i in 8:
+			var t := i / 7.0
+			sag.append(Vector3(lerpf(cable[0], cable[3], t), lerpf(cable[1], cable[4], t) - sin(t * PI) * 0.3, lerpf(cable[2], cable[5], t) - sin(t * PI) * 0.1))
+		k.tube(e, sag, 0.035, Vector3.ZERO, Kit.FLESH_DARK, 0.3, 5, 0.0, Kit.TEAL.darkened(0.3))
+		k.ball(e, 0.06, sag[3], Kit.TEAL, 0.0, 1.0)
+		k.ball(e, 0.05, sag[5], Kit.TEAL, 0.0, 1.0)
 	# Riduttore e punta elicoidale.
 	k.lathe(boiler, [Vector2(0.84, 1.22), Vector2(0.84, 1.34), Vector2(0.7, 1.4), Vector2(0.7, 1.56), Vector2(0.78, 1.58),
 		Vector2(0.78, 1.66), Vector2(0.6, 1.7)], Vector3.ZERO, Kit.IRON, 0.5, Vector3.ZERO, 16)
@@ -508,8 +557,64 @@ static func drill(k: Kit, parent: Node3D) -> Dictionary:
 		k.ball(e, 0.06, path[3], Kit.TEAL, 0.0, 1.0)
 		k.ball(e, 0.05, path[5], Kit.TEAL, 0.0, 1.0)
 	k.light(e, Vector3(1.3, 3.0, 1.0), Kit.TEAL, 2.5, 3.0)
-	return {"root": root, "body": e, "wheels": wheels, "drill": cone, "eyes": eyes, "gears": gears,
-		"eye_glow": eye_glow, "eye_light": eye_light, "smoke_at": Vector3(0.45, 3.45, -0.15)}
+	return {"root": root, "all": all, "body": e, "wheels": wheels, "drill": cone, "ram": pivot, "rods": rods, "needle": needle,
+		"eyes": eyes, "gears": gears, "eye_glows": eye_glows, "eye_light": eye_light, "smoke_at": Vector3(0.45, 3.45, -0.15)}
+
+
+## Quanto è avanti la fine ("death", da 0 a 1) nel momento in cui la trivella,
+## deragliata, tocca terra: la scena lo usa per la scossa di quell'istante.
+const DRILL_LANDS := 0.6
+
+## Muove la trivella: è una macchina su rotaia, e si muove da macchina.
+##   time, delta  il tempo della scena e quanto ne è passato
+##   speed        la velocità della corsa
+##   bob, spin    quanto sobbalza e quanto gira la punta (dall'officina)
+##   rear         quanto sta caricando il colpo (0-1)
+##   lunge        l'affondo della scena: sotto zero mentre arretra, 1 all'impatto
+##   recoil       il contraccolpo di un colpo subito
+##   death        quanto è avanti la fine dopo essere stata battuta (0-1)
+##   side         da che parte si rovescia: 1 verso il suo fianco destro, -1 l'altro
+static func pose_drill(d: Dictionary, time: float, delta: float, speed: float, bob: float, spin: float, rear: float,
+		lunge: float, recoil: float, death: float, side: float) -> void:
+	# Battuta: la punta si inceppa e tutto vibra forte, poi esce dal binario,
+	# si corica su un fianco, rimbalza appena e resta lì spenta.
+	var run := 1.0 - smoothstep(0.0, 0.12, death)
+	var seize := smoothstep(0.0, 0.08, death) * (1.0 - smoothstep(0.2, 0.5, death))
+	var fall := clampf((death - 0.2) / (DRILL_LANDS - 0.2), 0.0, 1.0)
+	var after := maxf(0.0, death - DRILL_LANDS)
+	var roll := (fall * fall * 1.4 - sin(after * 24.0) * 0.08 * exp(-after * 8.0)) * side
+	var all: Node3D = d["all"]
+	all.rotation.x = roll
+	all.position = Vector3(0, absf(sin(roll)) * 0.7, -sin(roll) * 0.9)
+
+	# Ruote e pistoni vanno insieme; la punta sale di giri mentre carica e
+	# nell'affondo, cala se viene colpita; gli ingranaggi a un colpo si
+	# impuntano e scattano all'indietro.
+	var slam := maxf(lunge, 0.0)
+	var turn := (4.0 + speed * 2.5) * delta * run
+	for wheel: Node3D in d["wheels"]:
+		wheel.rotate_object_local(Vector3.UP, -turn)
+	d["stroke"] = float(d.get("stroke", 0.0)) + turn
+	var rods: Array = d["rods"]
+	for i in rods.size():
+		(rods[i] as Node3D).position.x = -1.4 + sin(float(d["stroke"]) + i * PI) * 0.13
+	var rev := maxf(1.0 + rear * 2.5 + slam * 1.5 - recoil * 0.7, 0.15)
+	(d["drill"] as Node3D).rotate_object_local(Vector3.UP, delta * (5.0 + speed * 1.2) * spin * rev * run)
+	for gear: Dictionary in d["gears"]:
+		(gear["node"] as Node3D).rotate_object_local(Vector3.UP,
+			delta * (2.0 + speed * 0.5) * float(gear["ratio"]) * maxf(1.0 - recoil * 1.6, -0.4) * run)
+	# La punta rientra mentre carica ed esce di scatto nell'affondo.
+	(d["ram"] as Node3D).position.x = -2.72 + rear * 0.14 - slam * 0.4
+	# Il manometro: la pressione sale mentre carica, e crolla quando si ferma.
+	(d["needle"] as Node3D).rotation.z = 0.8 - rear * 1.3 + sin(time * 23.0) * 0.12 * run + (1.0 - run) * 1.5
+
+	# La cassa sulle sospensioni: trema col motore, si siede indietro per
+	# caricare, picchia col muso nell'affondo, sbanda via da chi la colpisce.
+	var body: Node3D = d["body"]
+	var shudder := sin(time * 61.0) * (0.004 * run + 0.035 * seize)
+	body.position = Vector3(shudder, sin(time * 8.0 + 1.0) * 0.012 * bob * run + recoil * 0.05, 0)
+	body.rotation = Vector3(sin(time * 2.1) * 0.008 * run + recoil * 0.07 * side, 0,
+		sin(time * 3.3) * 0.006 * run - rear * 0.06 + slam * 0.05)
 
 
 # --- Mostro a piedi (nemico segnaposto) ------------------------------------
@@ -533,8 +638,14 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 			k.tube(body, arc(Vector3(0.74, 0.1, z * 1.15 + c), Vector3(1.12, 0.02, z * 1.15 + c * 1.3), Vector3(0.04, 0.16, 0), 5),
 				taper(0.07, 0.008, 6), Vector3.ZERO, Kit.BONE, 0.0, 5)
 
+	# Tutto ciò che sta sopra le zampe gira attorno al bacino: così può
+	# impennarsi restando piantato a terra. I pezzi si aggiungono a "u" con le
+	# coordinate di sempre.
+	var hip := Vector3(-0.1, 1.5, 0)
+	var upper := k.group(body, hip)
+	var u := k.group(upper, -hip)
 	# Torso: bacino stretto, petto enorme, gobba che sale dietro.
-	var torso := k.group(body, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
+	var torso := k.group(u, Vector3(0.1, 1.9, 0), Vector3(0, 0, -0.5))
 	k.blob(torso, [[-1.05, 0.34, 0.4, 0.0, 0.0], [-0.7, 0.62, 0.7, 0.0, 0.0], [-0.2, 0.9, 1.0, -0.04, 0.0], [0.3, 0.98, 1.08, -0.12, 0.0],
 		[0.75, 0.8, 0.9, -0.26, 0.0], [1.05, 0.48, 0.56, -0.34, 0.0], [1.2, 0.16, 0.2, -0.36, 0.0]], Vector3.ZERO, Kit.FLESH, 0.6,
 		Vector3.ZERO, 14, 0.0, Kit.FLESH_DARK)
@@ -565,10 +676,11 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.blob(torso, [[0.0, 0.2, 0.26, 0.0, 0.0], [0.14, 0.3, 0.34, 0.03, 0.0], [0.26, 0.14, 0.2, 0.0, 0.03]], Vector3(r[0], r[1], r[2]),
 			Kit.ROCK_LIGHT, 0.4, Vector3(0.6, r[0] * 3.0, 1.3), 6, 0.0, Kit.ROCK, false)
 	k.light(torso, Vector3(-0.9, 1.4, 0), Kit.TEAL, 2.5, 3.5)
-	# Coda che striscia a terra.
-	k.tube(body, PackedVector3Array([Vector3(-0.5, 1.3, 0), Vector3(-1.1, 0.8, 0.1), Vector3(-1.6, 0.3, 0.3), Vector3(-2.1, 0.14, 0.2),
-		Vector3(-2.6, 0.1, -0.1), Vector3(-2.9, 0.16, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
-	k.crystal(body, 0.1, 0.5, Vector3(-2.96, 0.3, -0.46), Vector3(0.6, 0, 0.9))
+	# Coda che striscia a terra: gira attorno alla sua radice.
+	var tail := k.group(body, Vector3(-0.5, 1.3, 0))
+	k.tube(tail, PackedVector3Array([Vector3.ZERO, Vector3(-0.6, -0.5, 0.1), Vector3(-1.1, -1.0, 0.3), Vector3(-1.6, -1.16, 0.2),
+		Vector3(-2.1, -1.2, -0.1), Vector3(-2.4, -1.14, -0.4)]), [0.36, 0.3, 0.22, 0.16, 0.1, 0.03], Vector3.ZERO, Kit.FLESH, 0.6, 8, 0.0, Kit.FLESH_DARK)
+	k.crystal(tail, 0.1, 0.5, Vector3(-2.46, -1.0, -0.46), Vector3(0.6, 0, 0.9))
 	# Viticci che ondeggiano, con la punta che brilla.
 	var tendrils: Array = []
 	for t: Array in [[-0.9, -0.1, 0.5], [-0.95, 0.4, -0.4], [-0.8, -0.5, -0.1]]:
@@ -583,11 +695,11 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 		k.ball(node, 0.07, Vector3.ZERO, Kit.TEAL, 0.0, 1.0)
 		tendrils.append(chain)
 	# Collo.
-	k.tube(body, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
+	k.tube(u, PackedVector3Array([Vector3(0.5, 2.3, 0), Vector3(0.8, 2.1, 0), Vector3(1.0, 1.9, 0)]), [0.4, 0.34, 0.3], Vector3.ZERO,
 		Kit.FLESH_DARK, 0.5, 9, 0.0, Kit.ROCK)
 
 	# Testa: teschio allungato, orbite, occhi a grappolo, zanne, mascella.
-	var head := k.group(body, Vector3(1.05, 1.86, 0))
+	var head := k.group(u, Vector3(1.05, 1.86, 0))
 	var forward := Vector3(0, 0, -PI / 2.0)
 	k.blob(head, [[-0.4, 0.26, 0.3, 0.0, 0.0], [-0.1, 0.4, 0.42, 0.04, 0.0], [0.25, 0.36, 0.38, 0.03, 0.0], [0.55, 0.24, 0.28, -0.03, 0.0],
 		[0.8, 0.17, 0.2, -0.06, 0.0], [0.9, 0.08, 0.1, -0.07, 0.0]], Vector3.ZERO, Kit.BONE, 0.45, forward, 12, 0.0, Kit.FLESH_DARK)
@@ -622,7 +734,7 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 	# Braccia da gorilla: spalla grossa, avambraccio più largo, mano con artigli.
 	var arms: Array[Node3D] = []
 	for z: float in [-1.0, 1.0]:
-		var arm := k.group(body, Vector3(0.5, 2.3, z * 0.96))
+		var arm := k.group(u, Vector3(0.5, 2.3, z * 0.96))
 		k.ball(arm, 0.4, Vector3.ZERO, Kit.FLESH, 0.6, 0.0, -1.0, Kit.FLESH_DARK)
 		k.tube(arm, PackedVector3Array([Vector3.ZERO, Vector3(0.1, -0.5, z * 0.06), Vector3(0.24, -0.96, z * 0.08), Vector3(0.5, -1.4, z * 0.04),
 			Vector3(0.74, -1.8, 0)]), [0.34, 0.27, 0.24, 0.34, 0.3], Vector3.ZERO, Kit.FLESH, 0.6, 9, 0.0, Kit.FLESH_DARK)
@@ -640,9 +752,77 @@ static func monster(k: Kit, parent: Node3D) -> Dictionary:
 				k.ring(arm, 0.08, 0.025, Vector3(0.4, -1.56 - i * 0.12, 0.4), Kit.IRON,
 					Vector3(PI / 2.0, 0, 0) if i % 2 == 0 else Vector3(PI / 2.0, PI / 2.0, 0), 0.0, 0.5)
 		arms.append(arm)
-	return {"root": root, "body": body, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
-		"tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,
+	return {"root": root, "body": body, "upper": upper, "hip": hip, "torso": torso, "head": head, "jaw": jaw, "arms": arms,
+		"tail": tail, "tendrils": tendrils, "eyes": eyes, "eye_glow": eye_glow, "chest_light": chest_light,
 		"chest_glow": chest_glow}
+
+
+## Quanto è avanti la caduta ("death", da 0 a 1) nel momento in cui il mostro
+## tocca terra: la scena lo usa per far tremare tutto in quell'istante.
+const MONSTER_LANDS := 0.56
+
+## Muove il mostro. Sta su quattro appoggi, con le mani a terra: i suoi
+## movimenti sono scritti qui apposta, non vengono da uno scheletro umano.
+##   time     il tempo della scena
+##   breath   quanto respira, "wave" quanto ondeggiano i viticci (dall'officina)
+##   rear     quanto è impennato per caricare il colpo (0-1)
+##   lunge    l'affondo della scena: sotto zero mentre arretra, 1 all'impatto
+##   recoil   il contraccolpo di un colpo subito
+##   death    quanto è avanti la caduta dopo essere stato battuto (0-1)
+##   raise    quanto alza le braccia quando si impenna (dall'officina)
+static func pose_monster(d: Dictionary, time: float, breath: float, wave: float, rear: float, lunge: float, recoil: float,
+		death: float, raise: float) -> void:
+	var body: Node3D = d["body"]
+	var upper: Node3D = d["upper"]
+	var head: Node3D = d["head"]
+	var jaw: Node3D = d["jaw"]
+	var tail: Node3D = d["tail"]
+	var arms: Array = d["arms"]
+	# Battuto: un ultimo sussulto con la testa in alto, poi si rovescia su un
+	# fianco come un albero abbattuto, rimbalza appena e resta lì, molle.
+	var alive := 1.0 - smoothstep(0.0, 0.18, death)
+	var gasp := smoothstep(0.0, 0.14, death) * (1.0 - smoothstep(0.26, 0.46, death))
+	var fall := clampf((death - 0.2) / (MONSTER_LANDS - 0.2), 0.0, 1.0)
+	var after := maxf(0.0, death - MONSTER_LANDS)
+	var roll := fall * fall * 1.42 - sin(after * 26.0) * 0.07 * exp(-after * 9.0)
+	var limp := smoothstep(0.45, 0.9, death)
+	body.rotation.x = roll
+	body.position = Vector3(0, sin(roll) * 0.8, -sin(roll) * 1.2)
+
+	# Da vivo: respira, sposta il peso da un lato all'altro, ogni tanto ringhia.
+	var air := sin(time * 1.6) * breath * alive
+	var sway := sin(time * 0.8) * alive
+	var beat := fmod(time, 7.0)
+	var snarl := (sin(beat / 0.7 * PI) if beat < 0.7 else 0.0) * alive * (1.0 - clampf(absf(lunge) * 4.0 + rear, 0.0, 1.0))
+	var slam := maxf(lunge, 0.0)
+	rear = maxf(rear, gasp * 0.8)
+	(d["torso"] as Node3D).scale = Vector3(1.0 + air * 0.025, 1.0 + air * 0.035, 1.0 + air * 0.025)
+	# Il busto: si impenna per caricare, si schiaccia nell'impatto, sobbalza
+	# all'indietro se colpito.
+	upper.position = (d["hip"] as Vector3) + Vector3(snarl * 0.1, air * 0.02, sway * 0.04)
+	upper.rotation = Vector3(sway * 0.035, 0, rear * 0.34 - slam * 0.16 + recoil * 0.2 - snarl * 0.05)
+	# Le braccia: piantate a terra da fermo (restano dritte mentre il busto
+	# dondola), in alto tutte e due quando si impenna, giù di schianto.
+	for i in arms.size():
+		var arm: Node3D = arms[i]
+		arm.rotation = Vector3(-sway * 0.035 + limp * (0.5 if i == 1 else -0.2), 0,
+			sin(time * 1.3 + i) * 0.04 * alive + rear * raise - slam * 0.22 + recoil * 0.3 + limp * 0.45)
+	# Testa e mascella.
+	head.position.y = 1.86 + air * 0.04
+	head.rotation = Vector3(limp * 0.35, 0,
+		sin(time * 0.9) * 0.08 * alive - lunge * 0.3 + rear * 0.3 + recoil * 0.45 - snarl * 0.18 - limp * 0.3)
+	jaw.rotation.z = -0.12 - absf(sin(time * 1.1)) * 0.12 * alive - maxf(lunge, 0.0) * 0.7 - rear * 0.55 - recoil * 0.35 \
+		- snarl * 0.55 - limp * 0.4
+	# La coda spazza il terreno, e frusta quando viene colpito.
+	tail.rotation = Vector3(0, sin(time * 0.9 + 1.0) * 0.12 * alive + sin(time * 31.0) * recoil * 0.22 - rear * 0.2, -rear * 0.1)
+	# I viticci ondeggiano; da battuto si afflosciano.
+	var tendrils: Array = d["tendrils"]
+	for t in tendrils.size():
+		var chain: Array = tendrils[t]
+		for i in chain.size():
+			if i > 0:
+				chain[i].rotation.z = sin(time * 1.7 + i * 0.7 + t * 2.0) * 0.3 * wave * alive - limp * 0.3
+				chain[i].rotation.x = cos(time * 1.3 + i * 0.6 + t) * 0.25 * wave * alive
 
 
 # --- Oggetti di scena ------------------------------------------------------

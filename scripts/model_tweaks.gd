@@ -5,8 +5,7 @@ extends RefCounted
 ## - lo si scala, sposta e gira tutto insieme;
 ## - si cambia un colore in tutto il modello;
 ## - si sposta, gira, scala, nasconde o ricolora un singolo pezzo;
-## - si aggiungono pezzi semplici (scatola, cilindro, sfera);
-## - si cambiano i numeri della posa di un personaggio.
+## - si aggiungono pezzi semplici (scatola, cilindro, sfera).
 ##
 ## Un pezzo è riconosciuto dalla sua posizione nell'albero del modello (per
 ## esempio "0/3/1"): se il codice del modello cambia l'ordine dei pezzi, i
@@ -18,16 +17,12 @@ extends RefCounted
 ##    "parts": {"0/3/1": {"pos": [..], "rot": [..], "scale": [..], "hidden": true, "color": "…"}},
 ##    "added": [{"shape": "box", "parent": "0/3", "pos": [..], "rot": [..], "scale": [..], "color": "…",
 ##               "grime": 0.3, "emissive": 0.0}],
-##    "pose": {"tempo": 1.5, "rest": [..], "strike": [..], ...},
 ##    "anim": {"bob": 1.0, ...}}
 
 const Kit := preload("res://scripts/kit.gd")
 const Data := preload("res://scripts/workshop_data.gd")
 
 const SHAPES := {"box": "Scatola", "cyl": "Cilindro", "ball": "Sfera"}
-## Numeri della posa di un personaggio: quelli semplici e quelli a tre angoli.
-const POSE_NUMBERS := ["tempo", "breath", "sway", "weapon_sway"]
-const POSE_ANGLES := ["rest", "strike"]
 
 ## L'officina lo accende: ogni modello viene preparato appena costruito, anche
 ## se non ha ancora ritocchi, così i suoi pezzi si possono elencare.
@@ -77,15 +72,6 @@ static func apply(k: Kit, d: Dictionary, id: String) -> void:
 		added_nodes.append(node)
 	d["added_nodes"] = added_nodes
 
-	if d.has("rig"):
-		var rig: Dictionary = d["rig"]
-		var pose: Dictionary = data.get("pose", {})
-		var orig: Dictionary = d["rig_orig"]
-		for key: String in POSE_NUMBERS:
-			rig[key] = float(pose.get(key, orig[key]))
-		for key: String in POSE_ANGLES:
-			rig[key] = Data.vec(pose.get(key), orig[key])
-
 
 ## La prima volta: mette tutto il modello dentro un gruppo da scalare e
 ## spostare, e ricorda com'era ogni pezzo.
@@ -104,8 +90,6 @@ static func _prepare(d: Dictionary) -> void:
 	d["added_nodes"] = []
 	if d.has("seat"):
 		d["seat_orig"] = d["seat"]
-	if d.has("rig"):
-		d["rig_orig"] = (d["rig"] as Dictionary).duplicate()
 
 
 static func _collect(node: Node, path: String, out: Array) -> void:

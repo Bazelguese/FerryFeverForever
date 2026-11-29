@@ -65,8 +65,9 @@ ottone, larva):
   aggiungono scatole, cilindri e sfere, attaccati al gruppo del pezzo scelto
   (un pezzo aggiunto alla testa si muove con la testa).
 - *Colori*: un colore si cambia in tutto il modello in una volta.
-- *Pose*: ritmo, respiro, dondolio, angoli del braccio a riposo e nel colpo
-  per i personaggi; sobbalzi, affondi e simili per mezzi e nemici.
+- *Pose*: passo e saltello per i personaggi; sobbalzi, affondi e simili per
+  mezzi e nemici. Le animazioni dei personaggi vengono dallo scheletro e si
+  scelgono in `scripts/models_atc.gd`, non da qui.
 
 **Banco delle scenografie** — ogni scenografia parte da una delle due scene
 (sui binari o a piedi) e ci aggiunge:
@@ -245,6 +246,8 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
 | `scripts/models_enemies.gd` | Modelli e animazioni dei nemici nuovi: carro esattore, carrello predone, custode di ottone, larva |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
+| `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio; accetta anche pose fatte a mano |
+| `modelli/` | Lo scheletro umano con le sue 76 animazioni (KayKit, licenza CC0, inclusa) e lo strumento che lo ricava |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |
 | `scripts/line_button.gd` | Pulsante a bordo sottile dello scontro |
@@ -323,4 +326,9 @@ provvisorio e serve solo a far girare il prototipo:
 - creature e pezzi sono targhe a schermo, non hanno ancora un modello;
 - tutti i suoni: quali sono, come suonano e quanto forte;
 - l'aspetto dei due personaggi e dei due mezzi è una proposta ricavata dai
-  nomi e dagli stili di gioco.
+  nomi e dagli stili di gioco;
+- Junkiddo e Junking sono appesi a uno scheletro con animazioni registrate:
+  quali usa ciascuno, e a che velocità, sta in `scripts/models_atc.gd`.
+  Mostro e trivella hanno movimenti scritti apposta in `scripts/models.gd`
+  (`pose_monster`, `pose_drill`), i due mezzi del giocatore in
+  `scripts/models_atc.gd` (`drive`).
