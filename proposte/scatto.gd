@@ -40,6 +40,8 @@ func _process(_delta: float) -> void:
 	frames += 1
 	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
 		main.card_views[int(args[4])]._on_hover(true)
+	if frames == 150 and "reliquie" in args:
+		main.relic_toggle.pressed.emit()
 	if frames == 150 and "bersaglio" in args:
 		for i in main.card_views.size():
 			if main.combat.needs_target(i) and main.combat.can_play(i):

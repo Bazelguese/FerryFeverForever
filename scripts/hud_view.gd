@@ -15,6 +15,7 @@ const Combat := preload("res://scripts/combat.gd")
 const UI := preload("res://scripts/ui.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Hud3D := preload("res://scripts/hud3d.gd")
+const Hud3DTop := preload("res://scripts/hud3d_top.gd")
 
 const SPEED_MAX := 10
 const BAR_W := 64.0
@@ -316,7 +317,7 @@ func _mono(x: float, y: float, value: String, color: Color, font_size: int = UI.
 
 ## Dove comincia l'elenco delle evocazioni, a sinistra.
 func summons_top() -> float:
-	return 24.0 if combat != null and combat.use_speed else 40.0
+	return 46.0 if combat != null and combat.use_speed else 40.0
 
 
 ## In corsa a sinistra c'è il percorso: le evocazioni gli stanno accanto.
@@ -340,122 +341,52 @@ func _edge_texture() -> Texture2D:
 
 # --- In alto: turno e pannello del percorso --------------------------------
 
+## Passa alla plafoniera 3D (vedi hud3d_top.gd) quello che deve mostrare:
+## turno, percorso, corsie. Scritte e pedine stanno lì.
 func _draw_top() -> void:
-	var turn := Rect2(4, 3, 70, 15)
-	UI.frame_box(self, turn, UI.FAINT, Color(UI.BLACK, 0.86))
-	UI.mono_text(self, turn.position.x + 6.0, turn.position.y + 11.0, "TURNO %d" % combat.turn, UI.BONE, UI.MONO, false)
+	build_objects()
+	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
+	_top_view.position = Vector2(0, -roundf(arrive * 70.0))
+	top.running = combat.use_speed
+	top.turn = combat.turn
+	top.speed = _needle
+	top.scroll = _scroll
 	if not combat.use_speed:
-		_small(turn.end.x + 6.0, 6, "SCONTRO A PIEDI", UI.DIM)
 		return
-	# Il percorso: una striscia di binario divisa in tratti. Quello in cui
-	# sei è grande, a sinistra; gli altri arrivano da destra. Ogni tratto
-	# dice il suo nome e la velocità massima consentita.
-	var panel := Rect2(78, 3, 300, 30)
-	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
-	var small := UI.small()
-	# Al cambio di turno i tratti scorrono di un posto verso sinistra.
-	var slide := roundf((1.0 - Motion.ease_out(1.0 - _track_slide, false)) * 54.0)
-	var x := panel.position.x + 3.0 + slide
-	for k in 5:
-		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + k) % Config.TRACK.size()]
-		var limit: int = segment["limit"]
-		var current := k == 0
-		var w := 78.0 if current else 51.0
-		var tile := Rect2(x, panel.position.y + 3.0, w, 18.0)
-		# Quello che esce dal pannello a destra non si disegna.
-		if tile.end.x > panel.end.x - 2.0:
-			break
-		var over := current and combat.overspeed_damage() > 0
-		if current:
-			var pulse := 0.5 + 0.5 * sin(time * 4.0)
-			draw_rect(tile, Color(UI.RED if over else UI.AMBER, 0.14 + 0.08 * pulse))
-			UI.frame_box(self, tile, UI.RED if over else UI.AMBER, Color(0, 0, 0, 0))
-		else:
-			UI.frame_box(self, tile, UI.FAINT, Color(0, 0, 0, 0))
-		# Riga sopra: quando ci arrivi. Riga sotto: il nome del tratto.
-		UI.text(self, small, Rect2(tile.position.x + 4, tile.position.y, 40, 9), "SEI QUI" if current else "TRA %d" % k, UI.SMALL,
-			UI.AMBER if current else UI.FAINT, HORIZONTAL_ALIGNMENT_LEFT)
-		UI.text(self, small, Rect2(tile.position.x + 4, tile.position.y + 8, w - 6, 9), str(segment["name"]).to_upper(), UI.SMALL,
-			UI.BONE if current else UI.DIM, HORIZONTAL_ALIGNMENT_LEFT)
-		# Cartello del limite: disco rosso col numero, come sulla strada.
-		var sign := Vector2(tile.end.x - 7.0, tile.position.y + 6.0)
-		if limit >= 0:
-			var blink := over and fmod(time, 0.5) < 0.25
-			_disc(sign, 5, UI.BONE if blink else UI.RED)
-			_disc(sign, 3, UI.RED if blink else UI.BONE)
-			UI.text(self, small, Rect2(sign.x - 6, sign.y - 5, 13, 9), str(limit), UI.SMALL, UI.BLACK)
-		else:
-			draw_rect(Rect2(sign.x - 3, sign.y, 7, 1), UI.FAINT)
-		x += w + 3.0
-	# Il binario sotto i tratti: le traversine scorrono più in fretta se corri.
-	var rail_y := panel.end.y - 6.0
-	draw_rect(Rect2(panel.position.x + 3, rail_y, panel.size.x - 6, 1), UI.DIM)
-	draw_rect(Rect2(panel.position.x + 3, rail_y + 3, panel.size.x - 6, 1), UI.DIM)
-	var shift := fmod(_scroll, 8.0)
-	var sx := panel.end.x - 4.0 - shift
-	while sx > panel.position.x + 3.0:
-		draw_rect(Rect2(roundf(sx), rail_y - 1, 2, 6), UI.FAINT)
-		sx -= 8.0
-	# Il tuo mezzo sul binario, sotto il tratto in cui sei.
-	# Sobbalza sulle traversine, e fa un salto quando cambia tratto.
-	var hop := roundf(sin(_track_slide * PI) * 4.0) + (1.0 if fmod(_scroll, 16.0) < 2.0 else 0.0)
-	var cart := Vector2(panel.position.x + 42.0, rail_y - hop)
-	draw_rect(Rect2(cart.x - 5, cart.y - 3, 11, 4), UI.AMBER)
-	draw_rect(Rect2(cart.x - 4, cart.y + 1, 2, 2), UI.BONE)
-	draw_rect(Rect2(cart.x + 3, cart.y + 1, 2, 2), UI.BONE)
-	_draw_lanes()
-
-
-## I binari affiancati, in verticale a sinistra: una colonna di caselle per
-## binario, e si corre verso l'alto. Chi ha più velocità sta più in alto.
-## Le caselle oltre il limite del tratto fanno danno a fine turno; chi viene
-## spinto oltre il fondo prende danno. Tu sei la pedina ambra, il nemico la
-## rossa.
-const ROUTE := Rect2(4, 21, 25, 106)
-const CELL_H := 10.0
-
-func _draw_lanes() -> void:
-	var panel := ROUTE
-	UI.frame_box(self, panel, UI.FAINT, Color(UI.BLACK, 0.86))
-	var cells := Config.TRACK_CELLS
-	var top := panel.position.y + 3.0
-	var bottom := top + cells * CELL_H
-	var limit: int = combat.current_segment()["limit"]
-	var lane_w := 9.0
-	var left := panel.position.x + 3.0
-	# Le traversine scorrono verso il basso, più in fretta se corri.
-	var shift := fmod(_scroll, 5.0)
-	for lane in Config.LANES:
-		var x := left + lane * (lane_w + 1.0)
-		for i in cells:
-			var cell := Rect2(x, bottom - (i + 1) * CELL_H, lane_w, CELL_H - 1.0)
-			var danger := limit >= 0 and i > limit
-			if danger:
-				draw_rect(cell, Color(UI.RED, 0.2 + 0.1 * sin(time * 4.0 + i)))
-			UI.frame_box(self, cell, UI.RED if danger else UI.FAINT, Color(0, 0, 0, 0))
-		var sy := top + shift
-		while sy < bottom - 1.0:
-			draw_rect(Rect2(x + 3.0, roundf(sy), lane_w - 6.0, 1), Color(UI.FAINT, 0.6))
-			sy += 5.0
-	_lane_token(left, lane_w, bottom, combat.player_lane, combat.speed, combat.player_size, UI.AMBER)
+	top.limit = int(combat.current_segment()["limit"])
+	top.overspeed = combat.overspeed_damage()
+	var ahead := []
+	for i in Hud3DTop.NEXT + 1:
+		var segment: Dictionary = Config.TRACK[(combat.turn - 1 + i) % Config.TRACK.size()]
+		ahead.append([segment["name"], segment["limit"]])
+	top.segments = ahead
+	top.player_token = [combat.player_lane, combat.speed, combat.player_size]
+	var foes := []
 	for i in combat.alive_enemies():
 		var e: Dictionary = combat.enemies[i]
-		var lit := hover_target == i and (targeting or hover_target >= 0)
-		# Chi sta a cavallo dei binari ha una pedina su ognuno, unite.
-		var lanes: Array = range(Config.LANES) if combat.is_wide(i) else [int(e["lane"])]
-		for lane: int in lanes:
-			_lane_token(left, lane_w, bottom, lane, int(e["speed"]), int(e["size"]), UI.BONE if lit else UI.RED)
-		if lanes.size() > 1:
-			var y := bottom - (int(e["speed"]) + 1) * CELL_H + 4.0
-			draw_rect(Rect2(left + lane_w - 1.0, y, 3.0, 2.0), UI.BONE if lit else UI.RED)
+		# Chi sta a cavallo dei binari (il ragno a muro) ha una pedina larga
+		# quanto tutti, in mezzo.
+		var wide := combat.is_wide(i)
+		var lane: float = (Config.LANES - 1) / 2.0 if wide else float(e["lane"])
+		foes.append([lane, int(e["speed"]), int(e["size"]), hover_target == i, wide])
+	top.foe_tokens = foes
 
 
-## "cell" è la casella del muso; chi è più lungo occupa anche quelle dietro.
-func _lane_token(left: float, lane_w: float, bottom: float, lane: int, cell: int, length: int, color: Color) -> void:
-	var rect := Rect2(left + lane * (lane_w + 1.0) + 1.0, bottom - (cell + 1) * CELL_H + 1.0, lane_w - 2.0,
-		CELL_H * length - 3.0)
-	draw_rect(rect, color)
-	draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 2.0, rect.size.x - 4.0, 2), UI.BLACK)
+## Dove sta, sullo schermo, il binario delle corsie: chi disegna accanto
+## (evocazioni, vita del giocatore) gli sta alla larga.
+const ROUTE := Rect2(12, 42, 34, 86)
+
+
+## Uno scossone a tutti i pezzi 3D dell'interfaccia.
+func jolt(power: float) -> void:
+	for piece: Hud3D in [board, front, top]:
+		if piece != null:
+			piece.jolt(power)
+
+
+## Rettangolo sullo schermo della targhetta di una reliquia.
+func top_relic_rect(index: int) -> Rect2:
+	return top.relic_rect(index)
 
 
 func _disc(center: Vector2, radius: int, color: Color) -> void:
@@ -726,7 +657,23 @@ func build_objects() -> void:
 	cut.shader = preload("res://shaders/hud_object.gdshader")
 	_board_view.material = cut
 	add_child(_board_view)
-	# I pezzi davanti alle carte (bordo del ripiano, pinze) sono resi una
+	# La plafoniera in alto: turno, percorso, corsie, reliquie.
+	var top_viewport := SubViewport.new()
+	top_viewport.size = Hud3DTop.TOP
+	top_viewport.own_world_3d = true
+	top_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(top_viewport)
+	top = Hud3DTop.new()
+	top_viewport.add_child(top)
+	_top_view = TextureRect.new()
+	_top_view.texture = top_viewport.get_texture()
+	_top_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_top_view.size = Vector2(Hud3DTop.TOP)
+	_top_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_view.show_behind_parent = true
+	_top_view.material = cut
+	add_child(_top_view)
+	# I pezzi davanti alle carte (il bordo del ripiano) sono resi una
 	# seconda volta da soli: quell'immagine la mette in scena main.gd, sopra
 	# la mano, così le carte stanno infilate nel cruscotto.
 	var front_viewport := SubViewport.new()
@@ -751,6 +698,8 @@ var board: Hud3D
 var _board_view: TextureRect
 var lip: TextureRect
 var front: Hud3D
+var top: Hud3DTop
+var _top_view: TextureRect
 const BOARD_AT := Vector2(0, 174)
 
 
