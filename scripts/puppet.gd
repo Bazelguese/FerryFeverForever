@@ -212,6 +212,21 @@ static func _clip(p: Dictionary, name: String) -> bool:
 	return true
 
 
+## Da "di quanto è girato ogni osso nello spazio del personaggio" (vedi hold)
+## alla rotazione che va scritta nell'animazione, che è rispetto all'osso padre.
+static func _local_turns(p: Dictionary, turns: Dictionary) -> Dictionary:
+	var skeleton: Skeleton3D = p["skeleton"]
+	var turned := {}
+	var local := {}
+	for bone: String in turns:
+		var turn: Basis = TO_SKELETON * (turns[bone] as Basis) * TO_SKELETON.inverse()
+		turned[bone] = turn * (p["rest"][bone] as Transform3D).basis
+		var parent_bone := skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))
+		var parent_basis: Basis = turned[parent_bone] if turned.has(parent_bone) else (p["rest"][parent_bone] as Transform3D).basis
+		local[bone] = (parent_basis.inverse() * (turned[bone] as Basis)).get_rotation_quaternion()
+	return local
+
+
 ## Cambia un'animazione per questo personaggio: le ossa indicate restano
 ## ferme in una posa sua (per esempio l'arma appoggiata alla spalla), il
 ## resto continua a muoversi. "turns" è {osso: Basis}: di quanto è girato
@@ -224,15 +239,7 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 	if clip.has_meta("held"):
 		return
 	clip.set_meta("held", true)
-	var skeleton: Skeleton3D = p["skeleton"]
-	var turned := {}
-	var local := {}
-	for bone: String in turns:
-		var turn: Basis = TO_SKELETON * (turns[bone] as Basis) * TO_SKELETON.inverse()
-		turned[bone] = turn * (p["rest"][bone] as Transform3D).basis
-		var parent_bone := skeleton.get_bone_name(skeleton.get_bone_parent(skeleton.find_bone(bone)))
-		var parent_basis: Basis = turned[parent_bone] if turned.has(parent_bone) else (p["rest"][parent_bone] as Transform3D).basis
-		local[bone] = (parent_basis.inverse() * (turned[bone] as Basis)).get_rotation_quaternion()
+	var local := _local_turns(p, turns)
 	for track in clip.get_track_count():
 		if clip.track_get_type(track) != Animation.TYPE_ROTATION_3D:
 			continue
@@ -242,6 +249,31 @@ static func hold(p: Dictionary, name: String, turns: Dictionary) -> void:
 		while clip.track_get_key_count(track) > 1:
 			clip.track_remove_key(track, clip.track_get_key_count(track) - 1)
 		clip.track_set_key_value(track, 0, local[bone])
+
+
+## Una posa ferma fatta a mano, da usare poi come un'animazione qualunque (con
+## act). "turns" è come in hold: di quanto è girato ogni osso, nello spazio
+## del personaggio, rispetto a quando sta a braccia aperte; le ossa non
+## elencate seguono il padre. "hips" sposta il bacino, sempre nello spazio del
+## personaggio.
+static func make_pose(p: Dictionary, name: String, turns: Dictionary, hips: Vector3 = Vector3.ZERO) -> void:
+	var library: AnimationLibrary = _libraries[p["id"]]
+	if library.has_animation(name) or not _clip(p, "Idle"):
+		return
+	var prefix := str(library.get_animation("Idle").track_get_path(0)).get_slice(":", 0) + ":"
+	var skeleton: Skeleton3D = p["skeleton"]
+	var local := _local_turns(p, turns)
+	var clip := Animation.new()
+	clip.length = 1.0
+	for bone: String in p["rest"]:
+		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
+		clip.track_set_path(track, NodePath(prefix + bone))
+		clip.rotation_track_insert_key(track, 0.0,
+			local.get(bone, skeleton.get_bone_rest(skeleton.find_bone(bone)).basis.get_rotation_quaternion()))
+	var place := clip.add_track(Animation.TYPE_POSITION_3D)
+	clip.track_set_path(place, NodePath(prefix + "hips"))
+	clip.position_track_insert_key(place, 0.0, (p["hips_now"] as Vector3) + TO_SKELETON * hips)
+	library.add_animation(name, clip)
 
 
 ## L'animazione di fondo, che riprende dopo ogni azione. Con "now" interrompe

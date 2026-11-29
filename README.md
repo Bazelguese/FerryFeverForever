@@ -246,7 +246,7 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/models.gd` | Modelli: lavoratore, carrello, trivella, mostro, oggetti di scena |
 | `scripts/models_enemies.gd` | Modelli e animazioni dei nemici nuovi: carro esattore, carrello predone, custode di ottone, larva |
 | `scripts/kit.gd` | Mattoni e tavolozza con cui si costruiscono i modelli |
-| `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio |
+| `scripts/puppet.gd` | Il burattino: uno scheletro con animazioni registrate a cui si appendono i pezzi di un personaggio; accetta anche pose fatte a mano |
 | `modelli/` | Lo scheletro umano con le sue 76 animazioni (KayKit, licenza CC0, inclusa) e lo strumento che lo ricava |
 | `scripts/ui.gd` | Tavolozza, caratteri e targhe condivisi |
 | `scripts/card_view.gd` | Aspetto delle carte |

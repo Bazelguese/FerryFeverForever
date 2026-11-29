@@ -53,11 +53,12 @@ static func vehicle(k: Kit, parent: Node3D, id: String) -> Dictionary:
 ## Muove un personaggio. "swing" segue l'animazione del colpo della scena: 0
 ## fermo, verso 1.9 colpo affondato, sotto zero caricamento. "recoil" è il
 ## contraccolpo della scena: sale di scatto quando viene colpito. "down" dice
-## quanto è avanti la resa dopo una sconfitta (0-1): a piedi cade, sul mezzo
-## ("seated") si accascia al suo posto.
-static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, down: float = 0.0, seated: bool = false) -> void:
+## quanto è avanti la resa dopo una sconfitta (0-1): a piedi cade; a bordo di
+## un mezzo ("ride", il mezzo stesso) si accascia al suo posto, oppure, se il
+## mezzo ha un bordo a cui appoggiarsi ("rim"), ci si piega sopra.
+static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, down: float = 0.0, ride: Dictionary = {}) -> void:
 	if d.has("puppet"):
-		_pose_puppet(d, swing, time, recoil, down, seated)
+		_pose_puppet(d, swing, time, recoil, down, ride)
 	elif d.has("arm"):
 		# Il lavoratore generico ha solo un braccio che gira.
 		d["arm"].rotation.z = -0.5 - swing
@@ -65,14 +66,20 @@ static func pose(d: Dictionary, swing: float, time: float, recoil: float = 0.0, 
 
 ## Un burattino non si mette in posa a mano: gli si dice quando parte il colpo,
 ## quando viene colpito e quando è battuto, e lo scheletro fa il resto.
-static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float, down: float, seated: bool) -> void:
+static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float, down: float, ride: Dictionary) -> void:
 	var p: Dictionary = d["puppet"]
 	var moves: Dictionary = d["moves"]
+	var seated := not ride.is_empty()
 	# Sul mezzo aspetta lo scossone prima di accasciarsi.
 	var fallen := down > (0.12 if seated else 0.02)
+	var leaning := fallen and ride.has("rim") and d.has("shape")
 	if fallen and not bool(d.get("fallen", false)):
-		var end: Array = moves["slump" if seated else "fall"]
-		Puppet.act(p, end[0], end[1], end[2], 0.12, true)
+		if leaning:
+			_lean_on_rim(d, ride)
+			Puppet.act(p, "Sul bordo", 1.0, 0.0, 0.3, true)
+		else:
+			var end: Array = moves["slump" if seated else "fall"]
+			Puppet.act(p, end[0], end[1], end[2], 0.12, true)
 	elif not fallen and bool(d.get("fallen", false)):
 		# Si ricomincia: di nuovo in piedi.
 		Puppet.idle(p, p["idle"], float(p.get("idle_speed", 1.0)), true)
@@ -83,10 +90,60 @@ static func _pose_puppet(d: Dictionary, swing: float, time: float, recoil: float
 		elif recoil > float(d.get("recoil_before", 0.0)) + 0.05 and absf(swing) <= 0.05:
 			var hit: Array = moves["hit"]
 			Puppet.act(p, hit[0], hit[1], hit[2])
+	if d.has("cape"):
+		# Piegato sul bordo, il mantello ricade dietro invece di restare ritto.
+		var cape: Node3D = d["cape"]
+		var passed := clampf(time - float(d.get("time_before", time)), 0.0, 0.1)
+		cape.rotation.z = move_toward(cape.rotation.z, RIM_LEAN - 0.25 if leaning else 0.0, passed * 3.0)
 	d["fallen"] = fallen
 	d["swing_before"] = absf(swing)
 	d["recoil_before"] = recoil
+	d["time_before"] = time
 	Puppet.tick(p, time)
+
+
+## Di quanto si piega in avanti chi resta sul bordo del mezzo (radianti).
+const RIM_LEAN := 1.05
+
+
+## La posa di chi, battuto, resta piegato sul bordo del mezzo: petto sul
+## bordo, testa giù dall'altra parte, braccia fuori con gli avambracci
+## appoggiati sul tetto. Del mezzo ("ride") servono "rim", il punto del bordo
+## misurato da dove sta in piedi il personaggio, e "rim_wall", quanto è alta
+## la parete sotto il bordo, dal lato di fuori. Il bacino si sposta quanto
+## serve perché le spalle arrivino oltre il bordo, qualunque sia la statura.
+static func _lean_on_rim(d: Dictionary, ride: Dictionary) -> void:
+	var shape: Dictionary = d["shape"]
+	var scale: float = d["scale"]
+	var rim: Vector3 = ride["rim"]
+	var hips: Vector3 = shape["hips"]
+	var torso := (shape["shoulder"] as Vector3).y - hips.y
+	var shoulders := Vector3(rim.x / scale + 0.12, rim.y / scale + 0.14, 0)
+	var seat := shoulders - Vector3(sin(RIM_LEAN), cos(RIM_LEAN), 0) * torso
+	var bent := Basis(Vector3.BACK, -RIM_LEAN)
+	var turns := {"spine": bent, "chest": bent, "head": Basis(Vector3.BACK, -RIM_LEAN - 0.55)}
+	# Quanto stanno le spalle sopra il tetto del mezzo, nelle misure del personaggio.
+	var above := shoulders.y - rim.y / scale + float(ride.get("rim_wall", 0.3)) / scale
+	var rest: Dictionary = d["puppet"]["rest"]
+	for side: String in ["l", "r"]:
+		# A braccia aperte puntano di lato: prima giù lungo il fianco, poi in avanti.
+		var hang := Basis(Vector3.RIGHT, PI / 2.0 if side == "r" else -PI / 2.0)
+		# Il braccio scende fuori dalla parete finché c'è posto, poi
+		# l'avambraccio si stende in avanti sul tetto.
+		var room := above - 0.1
+		var fore := 1.35
+		if side == "r":
+			# La destra impugna: la mano resta piatta e più in alto di quanto
+			# l'arma le sta sotto, così l'arma si stende sul tetto senza entrarci.
+			var under := ((rest["handslot.r"] as Transform3D).origin - (rest["wrist.r"] as Transform3D).origin).length()
+			room = above - under - 0.05
+			fore = PI / 2.0
+		var upper := maxf(0.3, acos(clampf(room / float(shape["upper_arm"]), 0.0, 1.0)))
+		turns["upperarm." + side] = Basis(Vector3.BACK, upper) * hang
+		turns["lowerarm." + side] = Basis(Vector3.BACK, fore) * hang
+		if side == "r":
+			turns["wrist.r"] = hang
+	Puppet.make_pose(d["puppet"], "Sul bordo", turns, seat - Vector3(0, hips.y, 0))
 
 
 ## Muove un mezzo del giocatore. "s" dice cosa sta succedendo; quello che
@@ -278,7 +335,7 @@ static func junkiddo(k: Kit, parent: Node3D) -> Dictionary:
 	# Il colpo: nell'animazione il piede di porco cala a 0,63 secondi; la scena
 	# vuole l'impatto 0,15 secondi dopo l'inizio, quindi si parte da 0,3 e si
 	# va a velocità 2,2.
-	return {"root": root, "puppet": p,
+	return {"root": root, "puppet": p, "shape": JUNKIDDO_SHAPE, "scale": 0.82,
 		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.2, 0.3], "hit": ["Hit_A", 1.3, 0.0],
 			"fall": ["Death_A", 1.0, 0.0], "slump": ["Sit_Floor_Down", 1.2, 0.0]}}
 
@@ -328,13 +385,19 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 		Vector3.ZERO, Kit.LEATHER, 0.5)
 	k.lathe(u, [Vector2(0.2, 0.0), Vector2(0.3, 0.05), Vector2(0.3, 0.13), Vector2(0.18, 0.18)], Vector3(-0.02, 1.52, 0),
 		Kit.BONE, 0.4, Vector3.ZERO, 9, 0.0, Kit.ROCK)
-	# Mantello: una falda dietro e brandelli che pendono.
-	k.loft(u, [[Kit.rrect(0.1, 0.62, 0.04, 2), 0.36], [Kit.rrect(0.1, 0.78, 0.04, 2), 0.9], [Kit.rrect(0.14, 0.66, 0.05, 2), 1.56]],
+	# Mantello: una falda dietro e brandelli che pendono. La metà di sotto è
+	# snodata all'altezza della vita ("cape"): quando lui si piega in avanti
+	# può ricadere invece di restare ritta.
+	k.loft(u, [[Kit.rrect(0.1, 0.78, 0.04, 2), 0.9], [Kit.rrect(0.14, 0.66, 0.05, 2), 1.56]],
 		Vector3(-0.3, 0, 0), cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
+	var cape_hinge := Vector3(-0.3 - 0.9 * sin(0.08), 0.9 * cos(0.08), 0)
+	var cape_low := k.group(u, cape_hinge)
+	k.loft(cape_low, [[Kit.rrect(0.1, 0.62, 0.04, 2), 0.36], [Kit.rrect(0.1, 0.78, 0.04, 2), 0.9]],
+		Vector3(-0.3, 0, 0) - cape_hinge, cape, 0.5, Vector3(0, 0, 0.08), true, 0.0, Kit.RUST_DARK)
 	for i in 5:
 		var z := -0.3 + i * 0.15
-		k.tube(u, PackedVector3Array([Vector3(-0.33, 0.5, z), Vector3(-0.38, 0.3, z + 0.02), Vector3(-0.36, 0.1 + (i % 2) * 0.1, z)]),
-			[0.07, 0.06, 0.02], Vector3.ZERO, cape, 0.5, 4, 0.0, Kit.RUST_DARK)
+		k.tube(cape_low, PackedVector3Array([Vector3(-0.33, 0.5, z), Vector3(-0.38, 0.3, z + 0.02), Vector3(-0.36, 0.1 + (i % 2) * 0.1, z)]),
+			[0.07, 0.06, 0.02], -cape_hinge, cape, 0.5, 4, 0.0, Kit.RUST_DARK)
 	# Spallacci: uno pneumatico a sinistra, un cofano d'auto a destra.
 	k.ring(u, 0.24, 0.1, Vector3(0.0, 1.56, -0.4), Kit.RUBBER, Vector3(0.5, 0, 0), 0.0, 0.3)
 	k.lathe(u, [Vector2(0.1, -0.04), Vector2(0.13, 0.0), Vector2(0.1, 0.04)], Vector3(0.0, 1.56, -0.4), Kit.STEEL, 0.5, Vector3(0.5, 0, 0), 8)
@@ -387,7 +450,7 @@ static func junking(k: Kit, parent: Node3D) -> Dictionary:
 		"wrist.r": wrist, "hand.r": wrist})
 	# Respira piano. Il colpo è lo stesso di Junkiddo, appena più lento.
 	Puppet.idle(p, "Idle", 0.7)
-	return {"root": root, "puppet": p,
+	return {"root": root, "puppet": p, "shape": JUNKING_SHAPE, "scale": 1.1, "cape": cape_low,
 		"moves": {"strike": ["1H_Melee_Attack_Chop", 2.0, 0.33], "hit": ["Hit_A", 1.0, 0.0],
 			"fall": ["Death_A", 0.85, 0.0], "slump": ["Sit_Floor_Down", 1.0, 0.0]}}
 
@@ -480,7 +543,9 @@ static func atsniffer42b(k: Kit, parent: Node3D) -> Dictionary:
 	k.lathe(dish, [Vector2(0.02, 0.0), Vector2(0.2, 0.05), Vector2(0.26, 0.14)], Vector3.ZERO, Kit.STEEL, 0.5,
 		Vector3(0, 0, -1.0), 10)
 	k.ball(dish, 0.04, Vector3(0.17, 0.11, 0), Kit.TEAL, 0.0, 1.0)
-	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 0.86, 0.0),
+	# "rim": il bordo davanti della torretta, misurato dal posto del pilota;
+	# "rim_wall": quanto sporge la torretta dal tetto.
+	return {"root": root, "body": b, "wheels": wheels, "seat": Vector3(-0.5, 0.86, 0.0), "rim": Vector3(0.46, 1.08, 0), "rim_wall": 0.28,
 		"dish": dish, "mast": mast, "snout": snout, "snout_rest": snout.rotation.z, "glows": glows, "lamps": lamps}
 
 

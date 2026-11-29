@@ -893,7 +893,7 @@ func _process_rail(delta: float) -> void:
 	ModelsAtc.drive(_cart, {"time": time, "delta": delta, "rolling": true, "speed": speed_visual,
 		"bob": Data.anim(vehicle, "bob", 1.0), "sway": Data.anim(vehicle, "sway", 1.0), "swing": _swing,
 		"recoil": _player_recoil, "guard": _guard, "turbo": player_turbo, "fault": player_fault, "down": _down})
-	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil, _down, true)
+	ModelsAtc.pose(_cart_worker, _swing, time, _player_recoil, _down, _cart)
 	_sparks.emitting = speed_visual > 1.5 and not player_dead
 	_sparks.initial_velocity_min = 2.5 + speed_visual * 0.35
 	_sparks.initial_velocity_max = 5.0 + speed_visual * 0.7
