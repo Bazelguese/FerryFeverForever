@@ -68,6 +68,10 @@ var pile_hover := -1
 var key_hover := false
 var key_down := false
 var key_off := false
+## Dove stanno le carte in mano (x al centro, in pixel dello schermo) e
+## quale ha il puntatore sopra: sotto ognuna si accende una spia.
+var card_slots: Array = []
+var card_hover := -1
 
 var _left: Node3D
 var _right: Node3D
@@ -84,6 +88,17 @@ var _key_caps: Array = []
 var _key_label: Label3D
 var _alarm: OmniLight3D
 var _kick := 0.0
+var _camera_home := Vector3.ZERO
+var _jolt := 0.0
+var _pile_kick := [0.0, 0.0, 0.0]
+var _pile_seen := [-1, -1, -1]
+var _bulb_kick := [0.0, 0.0, 0.0]
+var _energy_seen := -1
+var _lcd_seen := ""
+var _lcd_blank := 0.0
+var _slot_lamps: Array = []
+var _key_glow: OmniLight3D
+var _counter_blink := [0.0, 0.0, 0.0]
 var _speed_seen := 0.0
 
 
@@ -105,6 +120,7 @@ func _ready() -> void:
 	var target := Vector3(0, 0.6, 0.55)
 	camera.position = target + Vector3(0, 1.0, 0.42).normalized() * DISTANCE
 	camera.look_at(target, Vector3(0, 0, -1))
+	_camera_home = camera.position
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 1.3
 	sun.light_color = Color("ffe2b8")
@@ -180,9 +196,21 @@ func _build() -> void:
 	var tray := Vector3(0, -2.2, 1.6)
 	k.box(self, Vector3(23.6, 1.0, 8.4), tray, Kit.STEEL_DARK, 0.8)
 	k.box(self, Vector3(22.6, 0.12, 7.0), tray + Vector3(0, 0.52, 0.3), Color("14111c"), 0.3)
-	k.box(self, Vector3(23.6, 0.7, 0.6), tray + Vector3(0, 0.75, -3.9), Kit.RUST, 0.8)
+	k.box(self, Vector3(23.6, 1.0, 1.2), tray + Vector3(0, 0.0, -4.4), Kit.STEEL_DARK, 0.8)
+	k.box(self, Vector3(23.6, 0.7, 0.6), tray + Vector3(0, 0.75, -4.5), Kit.RUST, 0.8)
 	for i in 9:
-		k.cyl(self, 0.16, 0.14, tray + Vector3(-10.0 + i * 2.5, 1.14, -3.9), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+		k.cyl(self, 0.16, 0.14, tray + Vector3(-10.0 + i * 2.5, 1.14, -4.5), Kit.CREAM, 0.5, Vector3.ZERO, -1.0, 6)
+	# Il bordo davanti: le carte ci stanno infilate dietro (questa striscia
+	# viene ridisegnata sopra le carte, vedi hud_view.gd).
+	k.box(self, Vector3(23.6, 1.1, 2.4), tray + Vector3(0, 0.25, 4.0), Kit.RUST, 0.8)
+	k.box(self, Vector3(23.6, 0.2, 0.3), tray + Vector3(0, 0.86, 2.95), Kit.GOLD, 0.6)
+	# Le spie: una sotto ogni carta, sul bordo davanti e sulla sponda dietro.
+	for i in 12:
+		_slot_lamps.append([
+			k.box(self, Vector3(1.6, 0.16, 0.4), tray + Vector3(0, 0.84, 3.5), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
+			k.box(self, Vector3(2.4, 0.2, 0.55), tray + Vector3(0, 0.86, 3.5), Kit.CREAM, 0.0, Vector3.ZERO, 1.0),
+			k.box(self, Vector3(1.2, 0.14, 0.3), tray + Vector3(0, 1.14, -4.5), Kit.LAMP, 0.0, Vector3.ZERO, 1.0),
+		])
 	# Le guide in cui si infilano le carte.
 	for i in 10:
 		k.box(self, Vector3(0.14, 0.1, 6.4), tray + Vector3(-10.35 + i * 2.3, 0.6, 0.4), Kit.IRON, 0.5)
@@ -235,7 +263,11 @@ func _build_left() -> void:
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Color("6a6478"), 0.3, 0.0, 1.0),
 			k.ball(_left, 0.52, at + Vector3(0, 0.8, 0), Kit.LAMP, 0.0, 1.0, 1.0),
 		])
-	_tag(_left, Vector3(SIDE_X + 0.2, 0.14, 1.35), 4.0, "ENERGIA")
+	# La targa dell'energia: più grande delle altre, col bordo acceso.
+	var plate := Vector3(0.95, 0.14, 1.4)
+	k.box(_left, Vector3(5.5, 0.1, 1.5), plate + Vector3(0, 0.04, 0), Kit.LAMP, 0.0, Vector3.ZERO, 0.8)
+	k.box(_left, Vector3(5.2, 0.12, 1.2), plate + Vector3(0, 0.06, 0), Color("0e0c14"), 0.0)
+	_label(_left, plate + Vector3(0, 0.14, 0.02), "ENERGIA", Color("ffd35a"))
 	# Lo schermo in basso: dice il limite del tratto, o cosa costa sforarlo.
 	var at := Vector3(-1.3, 0.2, 3.0)
 	k.box(_left, Vector3(8.8, 0.4, 2.0), at, Kit.RUST_DARK, 0.6)
@@ -270,66 +302,129 @@ func _build_right() -> void:
 		k.box(_key, KEY_SIZE, Vector3(0, KEY_SIZE.y / 2.0, 0), Color("4a4458"), 0.5),
 	]
 	_key_label = _label(_key, Vector3(0, KEY_SIZE.y + 0.04, 0.05), "FINE TURNO", Color("14111c"))
+	_key_glow = k.light(_right, Vector3(RIGHT_X, 2.2, KEY_Z), Kit.LAMP, 0.0, 7.0)
+
+
+## Uno scossone: il cruscotto trema, più forte quanto più è grave il colpo.
+func jolt(power: float) -> void:
+	_jolt = maxf(_jolt, clampf(power, 0.0, 1.0))
+
+
+## All'avvio gli strumenti fanno il giro di prova, come quando si gira la
+## chiave: lancetta a fondo scala e ritorno, tutto acceso per un momento.
+const BOOT := 1.3
 
 
 func _process(delta: float) -> void:
 	time += delta
+	var boot := time < BOOT
+	var boot_sweep := sin(clampf(time / BOOT, 0.0, 1.0) * PI) * TICKS
 	if absf(speed - _speed_seen) > 0.6:
 		_kick = 1.0
 		_speed_seen = speed
 	_kick = maxf(0.0, _kick - delta * 4.0)
+	_jolt = maxf(0.0, _jolt - delta * 2.5)
+	# Il motore: tutto vibra un poco, di più andando forte o fuori limite.
+	# Si muove a pixel interi, così le scritte restano nitide.
+	var rumble := 0.35 + (clampf(speed, 0.0, TICKS) * 0.11 if running else 0.0) + (0.8 if overspeed > 0 else 0.0)
+	var shake := rumble + _jolt * 4.0
+	camera.position = _camera_home + Vector3(
+			roundf(sin(time * 47.0) * shake * 0.7) / PX,
+			0.0,
+			roundf(sin(time * 61.0 + 1.3) * shake) / PX)
 	# Tachimetro.
-	var shown := int(roundf(clampf(speed, 0.0, TICKS))) if running else 0
+	var needle := boot_sweep if boot else (clampf(speed, 0.0, TICKS) if running else 0.0)
+	var shown := int(roundf(needle))
 	for i in TICKS:
-		var beyond := limit >= 0 and i >= limit
+		var beyond := limit >= 0 and i >= limit and not boot
 		var pick := (3 if i < shown else 2) if beyond else (1 if i < shown else 0)
 		for v in 4:
 			_ticks[i][v].visible = v == pick
-	var wobble := sin(time * 31.0) * (0.5 + _kick * 5.0 + (2.5 if overspeed > 0 else 0.0))
-	_needle.rotation.y = deg_to_rad(START - (clampf(speed, 0.0, TICKS) if running else 0.0) * SWEEP / TICKS + wobble)
+	var wobble := sin(time * 31.0) * (0.8 + _kick * 5.0 + _jolt * 8.0 + (2.5 if overspeed > 0 else 0.0))
+	_needle.rotation.y = deg_to_rad(START - needle * SWEEP / TICKS + wobble)
 	_limit_mark.visible = limit >= 0
 	if limit >= 0:
 		_limit_mark.rotation.y = deg_to_rad(START - limit * SWEEP / TICKS)
-	_digits.text = speed_text if running else "--"
+	_digits.text = "88" if boot else (speed_text if running else "--")
 	_digits.modulate = LCD_GHOST if (overspeed > 0 and fmod(time, 0.6) > 0.4) else LCD_INK
-	# Schermo del limite.
-	_lcd.modulate = LCD_INK
-	if not running:
-		_lcd.text = "A PIEDI"
+	_digits.scale = Vector3.ONE * (1.0 + _kick * 0.18)
+	# Schermo del limite: quando cambia scritta si spegne un attimo.
+	var text := "LIBERO"
+	if boot:
+		text = "8888888"
+	elif not running:
+		text = "A PIEDI"
 	elif overspeed > 0:
-		_lcd.text = "-%d VITA" % overspeed
-		_lcd.modulate = LCD_INK if fmod(time, 0.6) < 0.4 else LCD_GHOST
+		text = "-%d VITA" % overspeed
 	elif limit >= 0:
-		_lcd.text = "LIMITE %d" % limit
-	else:
-		_lcd.text = "LIBERO"
-	# Energia.
+		text = "LIMITE %d" % limit
+	if text != _lcd_seen:
+		_lcd_seen = text
+		_lcd_blank = 0.14
+	_lcd_blank = maxf(0.0, _lcd_blank - delta)
+	_lcd.text = text
+	var lcd_on := _lcd_blank <= 0.0 and not (overspeed > 0 and fmod(time, 0.6) > 0.4)
+	_lcd.modulate = LCD_INK if lcd_on else LCD_GHOST
+	# Energia: le lampadine sobbalzano quando si accendono o si spengono.
+	if energy != _energy_seen:
+		for i in _bulbs.size():
+			if (i < energy) != (i < _energy_seen):
+				_bulb_kick[i] = 1.0
+		_energy_seen = energy
 	for i in _bulbs.size():
-		var on := i < energy
+		_bulb_kick[i] = maxf(0.0, _bulb_kick[i] - delta * 5.0)
+		var on := i < energy or boot
 		var flick := on and fmod(time * 9.0 + i * 3.7, 23.0) < 0.5
+		var size: float = 1.0 + _bulb_kick[i] * 0.5 + (0.05 * sin(time * 3.0 + i * 1.1) if on else 0.0)
+		for v in 2:
+			_bulbs[i][v].scale = Vector3.ONE * size
 		_bulbs[i][0].visible = not on or flick
 		_bulbs[i][1].visible = on and not flick
 	_alarm.light_energy = (2.5 + 2.0 * sin(time * 11.0)) if overspeed > 0 else 0.0
-	# Mucchi.
+	# Mucchi: saltano quando ricevono o perdono carte.
 	for i in 3:
 		var n: int = counts[i]
+		if n != _pile_seen[i]:
+			if _pile_seen[i] >= 0:
+				_pile_kick[i] = 1.0
+				_counter_blink[i] = 0.3
+			_pile_seen[i] = n
+		_pile_kick[i] = maxf(0.0, _pile_kick[i] - delta * 5.0)
+		_counter_blink[i] = maxf(0.0, _counter_blink[i] - delta)
+		var hop := sin(_pile_kick[i] * PI) * 0.5
 		var height := clampf(n * 0.1, 0.0, 1.2)
 		var body: MeshInstance3D = _stacks[i][0]
 		var top: MeshInstance3D = _stacks[i][1]
 		body.visible = n > 0
 		top.visible = n > 0
 		body.scale.y = maxf(0.05, height)
-		body.position.y = 0.22 + height / 2.0
-		top.position.y = 0.26 + height
-		_stacks[i][2].visible = pile_hover == i
+		body.position.y = 0.22 + height / 2.0 + hop
+		top.position.y = 0.26 + height + hop
+		top.rotation.y = [0.0, 0.14, -0.1][i] + _pile_kick[i] * 0.5
+		_stacks[i][2].visible = pile_hover == i or _pile_kick[i] > 0.5
 		_counters[i].text = str(n)
-	# Tasto.
+		_counters[i].modulate = LCD_GHOST if fmod(_counter_blink[i], 0.1) > 0.05 else LCD_INK
+	# Tasto: quando si può premere, respira.
 	var pick_cap := 2 if key_off else (1 if key_hover else 0)
 	for i in 3:
 		_key_caps[i].visible = i == pick_cap
 	var want := -0.5 if (key_down or key_off) else 0.0
 	_key.position.y = lerpf(_key.position.y, 0.35 + want, minf(1.0, delta * 30.0))
 	_key_label.modulate = Color("6a6478") if key_off else Color("14111c")
+	_key_glow.light_energy = 0.0 if key_off else (1.2 + 0.9 * sin(time * 2.4) + (1.5 if key_hover else 0.0))
+	# Spie delle carte.
+	for i in _slot_lamps.size():
+		var lamp: Array = _slot_lamps[i]
+		var here := i < card_slots.size() and not boot
+		var hot := here and i == card_hover
+		if here:
+			var x := (float(card_slots[i]) - SIZE.x / 2.0) / PX
+			for v in 3:
+				lamp[v].position.x = x
+		var wave := fmod(time * 1.6 - i * 0.18, 2.4) < 1.9
+		lamp[0].visible = here and not hot and wave
+		lamp[1].visible = hot
+		lamp[2].visible = here and (hot or wave)
 
 
 ## Rettangolo sullo schermo del cruscotto (in pixel della sua immagine) di

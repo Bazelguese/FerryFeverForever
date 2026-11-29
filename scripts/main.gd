@@ -41,7 +41,7 @@ const InfoBox := preload("res://scripts/info_box.gd")
 const WorkshopData := preload("res://scripts/workshop_data.gd")
 
 const HAND_CENTER_X := 240.0
-const HAND_TOP := 210.0
+const HAND_TOP := 203.0
 const SCENE_SHIFT := Vector2.ZERO
 const DECK_POS := Vector2(410, 280)
 
@@ -158,6 +158,7 @@ func _build() -> void:
 	# Il tasto vero è invisibile: sta sopra quello 3D della plancia, che è
 	# ciò che si vede (vedi hud3d_board.gd).
 	hud.build_objects()
+	add_child(hud.lip)
 	var key_rect := hud.board_key_rect()
 	end_turn_button.position = key_rect.position
 	end_turn_button.size = key_rect.size
@@ -356,6 +357,15 @@ func _process(delta: float) -> void:
 		for i in pile_buttons.size():
 			if pile_buttons[i]._hover:
 				hud.board.pile_hover = i
+		# Le spie del ripiano seguono le carte in mano.
+		var slots := []
+		hud.board.card_hover = -1
+		for view in card_views:
+			if is_instance_valid(view) and view.in_hand and not view.dropped:
+				if view.hovered or view.dragging:
+					hud.board.card_hover = slots.size()
+				slots.append(view.rest_position.x + CardView.SIZE.x / 2.0)
+		hud.board.card_slots = slots
 	var target_speed := float(combat.speed)
 	speed_visual = lerpf(speed_visual, target_speed, minf(1.0, delta * 3.0))
 	var scroll_speed := 150.0 + speed_visual * 110.0
@@ -689,7 +699,7 @@ func _rebuild_hand(deal: bool) -> void:
 		view.rest_rotation = offset * 0.03
 		if deal:
 			# Ogni carta arriva dal mazzo, una dopo l'altra.
-			view.position = DECK_POS
+			view.position = _deck_pos()
 			view.rotation = -0.9
 			view.moving = true
 			var delay := wait + i * 0.07
@@ -700,6 +710,14 @@ func _rebuild_hand(deal: bool) -> void:
 			view.position = target
 			view.rotation = view.rest_rotation
 		card_views.append(view)
+
+
+## Da dove partono le carte distribuite: dal mucchio del mazzo sul cruscotto.
+func _deck_pos() -> Vector2:
+	if pile_buttons.is_empty():
+		return DECK_POS
+	var button := pile_buttons[0]
+	return button.position + button.size / 2.0 - CardView.SIZE / 2.0
 
 
 ## Una carta lascia la mano e finisce in uno dei mucchi (0 mazzo, 1 scarti,
@@ -937,6 +955,8 @@ func _on_player_hit(lost_hp: int, kind: String, speed_loss: int) -> void:
 		if lost_hp > 0:
 			var power := _power(lost_hp)
 			stage.play_player_hit(power)
+			if hud.board != null:
+				hud.board.jolt(power)
 			hud.hit_flash = 0.4 + power * 0.8
 			if kind == "attack":
 				_damage_number(where, lost_hp, Color(1.0, 0.35, 0.25))

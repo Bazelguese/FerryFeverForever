@@ -715,12 +715,27 @@ func build_objects() -> void:
 	cut.shader = preload("res://shaders/hud_object.gdshader")
 	_board_view.material = cut
 	add_child(_board_view)
+	# Il bordo davanti del ripiano, ridisegnato sopra le carte: così le
+	# carte ci stanno infilate dietro. Lo mette in scena main.gd, sopra la
+	# mano.
+	var strip := AtlasTexture.new()
+	strip.atlas = viewport.get_texture()
+	strip.region = Rect2(LIP.position, LIP.size)
+	lip = TextureRect.new()
+	lip.texture = strip
+	lip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lip.size = LIP.size
+	lip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lip.material = cut
 
 
 ## Il cruscotto e dove sta sullo schermo: in fondo, largo quanto lo schermo.
 ## I pulsanti veri (invisibili) li mette main.gd sopra i suoi pezzi.
 var board: Hud3D
 var _board_view: TextureRect
+var lip: TextureRect
+## La parte dell'immagine del cruscotto che fa da bordo davanti.
+const LIP := Rect2(124, 91, 232, 5)
 const BOARD_AT := Vector2(0, 174)
 
 
@@ -740,6 +755,7 @@ func _draw_dial() -> void:
 	build_objects()
 	var arrive := 1.0 - Motion.ease_out(_enter, _leave_wait < 0.0)
 	_board_view.position = BOARD_AT + Vector2(0, roundf(arrive * 100.0))
+	lip.position = _board_view.position + LIP.position
 	board.running = combat.use_speed
 	board.speed = _needle
 	board.speed_text = "%02d" % combat.speed
