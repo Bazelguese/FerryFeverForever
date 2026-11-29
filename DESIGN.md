@@ -284,9 +284,19 @@ Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri
 | In corsa | **Trivella automatica** | singolo (esistente) | 60 | 2 caselle, attacchi e difesa |
 | In corsa | **Carro esattore** | singolo | 75 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 10. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
 | In corsa | **Carrelli predoni** | gruppo di 3 | 16 l'uno | Draisine di scavatori rivali. 1 casella, urto 5, colpi piccoli, guidano molto |
+| In corsa | **Granchio cingolato** | singolo | 45 | Guscio a cupola su un cingolo, due lanciarottami a tamburo. 1 casella, urto 8: raffiche piccole (3 x 3) e si chiude nel guscio |
+| In corsa | **Sfere sparabulloni** | gruppo di 2 | 22 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 6. Un turno prendono la mira (scudo 4), quello dopo sparano 12; in coppia una mira mentre l'altra spara |
+| In corsa | **Ragno a muro** | singolo | 90 | Largo quanto i due binari, urto 12. Avanza, indietreggia e salta (vedi sotto) |
 | A piedi | **Creatura dello strato** | singolo (esistente) | 70 | Attacchi e difesa |
 | A piedi | **Custode di ottone** | singolo | 80 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 3, poi colpisce forte |
 | A piedi | **Larve dell'avidità** | gruppo di 3 | 14 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
+
+Granchio, sfere e ragno sono modelli presi come spunto da immagini di riferimento di Davide, senza copiarle; Davide ha chiesto di metterli negli scontri. Come si presentano (granchio da solo, due sfere insieme, ragno da solo) e le regole del ragno sono scelte di Davide; i numeri sono proposte di Claude.
+
+**Il ragno a muro** (scelte di Davide)
+- **Sta a cavallo dei due binari**, su una casella: la occupa su entrambi. Non lo si supera cambiando binario, è sempre "sul tuo binario" (Sputafuoco lo colpisce sempre) e non cambia mai binario.
+- Quando avanza urta chi ha davanti su qualunque binario, anche due mezzi insieme, e li spinge.
+- **Salto** (mossa da pilota): salta di 3 caselle avanti o indietro, scavalcando chi c'è in mezzo. Chi sta dove atterra è **schiacciato**: prende il suo urto (lo scudo assorbe) e arretra di una casella; se è già in fondo prende anche il danno del fondo. Se il posto resta occupato, atterra nella prima casella libera tornando verso dove era partito.
 
 **Regole dei gruppi**
 - Ogni nemico ha vita, scudo, stati, intenzione e (in corsa) mossa da pilota suoi, tutti visibili sopra di lui.
@@ -305,7 +315,7 @@ Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri
 
 **Sulla mappa**: ogni nodo sceglie uno scontro del suo tipo, sempre lo stesso per lo stesso nodo. Il fondo dello strato per ora è sempre la creatura.
 
-Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; il fondo dello strato vero.
+Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; il fondo dello strato vero; se il ragno deve occupare più di una casella in lunghezza (ora le zampe, più lunghe di una casella, sfiorano chi gli sta accanto).
 
 ---
 

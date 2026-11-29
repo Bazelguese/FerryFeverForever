@@ -311,6 +311,7 @@ func _new_combat() -> void:
 	combat.enemy_hit.connect(_on_enemy_hit)
 	combat.enemy_acted.connect(_on_enemy_acted)
 	combat.enemy_died.connect(_on_enemy_died)
+	combat.enemy_jumped.connect(_on_enemy_jumped)
 	combat.player_hit.connect(_on_player_hit)
 	combat.ended.connect(_on_ended)
 	combat.noted.connect(_on_noted)
@@ -535,6 +536,7 @@ func _refresh() -> void:
 		var e: Dictionary = combat.enemies[i]
 		var foe: Dictionary = stage.foes[i]
 		foe["size"] = int(e["size"])
+		foe["wide"] = bool(e.get("wide", false))
 		foe["block"] = int(e["block"])
 		foe["attacking"] = combat.current_intent(i)["type"] == "attack"
 		# Chi è a terra resta dov'era: è la scena a farlo cadere indietro.
@@ -961,6 +963,15 @@ func _show_enemy_action(index: int, intent: Dictionary) -> void:
 		"buff", "debuff":
 			hud.pulse(enemy_anchor(index) + Vector2(0, 30), UI.RED)
 			Sound.play("debuff", 0.8)
+
+
+## Un nemico salta: resta fermo finché non tocca a lui, poi vola e atterra.
+func _on_enemy_jumped(index: int, from: int, to: int) -> void:
+	stage.hold_jump(index, from, to)
+	_later(0.0, func() -> void:
+		stage.play_jump(index)
+		Sound.play("lunge_rail", 0.6)
+		Sound.play("crash", 1.2, Stage3D.JUMP_TIME * 0.8))
 
 
 ## Un nemico è a terra: il suo modello cade, e il bersaglio scelto si libera.

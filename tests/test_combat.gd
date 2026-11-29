@@ -49,6 +49,8 @@ func _init() -> void:
 	test_targets()
 	test_group_rails()
 	test_enemy_intents()
+	test_wide_enemy()
+	test_jump()
 	test_random_playthroughs()
 	test_random_encounters()
 	print("%d controlli, %d falliti" % [checks, failures])
@@ -1152,3 +1154,117 @@ func test_random_encounters() -> void:
 				check(c.victory == c.alive_enemies().is_empty(), "%s: vittoria solo coi nemici tutti a terra" % id)
 				wins += 1 if c.victory else 0
 			print("scontro %-4s %-9s %3d su %d vinte" % [scenario, id, wins, games])
+
+
+## Un ragno nuovo, senza mosse da pilota, e il giocatore fermo dove serve.
+func wide_combat(player_cell: int, player_lane: int, spider_cell: int) -> Combat:
+	var c := Combat.new()
+	c.rng.seed = 1
+	c.start(0, "rail", "junkiddo", "turbodiesel69", -1, "ragno")
+	c.enemies[0]["drive"] = []
+	c.speed = player_cell
+	c.player_lane = player_lane
+	c.enemies[0]["speed"] = spider_cell
+	c.player_impact = Config.COLLISION_DAMAGE
+	return c
+
+
+## Il ragno a muro sta a cavallo dei due binari: lo si ha davanti su tutti.
+func test_wide_enemy() -> void:
+	var c := wide_combat(5, 0, 6)
+	check(c.is_wide(0), "il ragno sta a cavallo dei binari")
+	for lane in Config.LANES:
+		c.player_lane = lane
+		check(c.same_lane_as(0), "il ragno è sul tuo binario, qualunque sia (%d)" % lane)
+		check(c._occupant(lane, 6, c.PLAYER) == 0, "occupa la sua casella su ogni binario (%d)" % lane)
+	# Cambiare binario non serve a superarlo: lo tamponi lo stesso.
+	c.player_lane = 0
+	c._switch(c.PLAYER, 1)
+	check(c.player_lane == 1, "accanto al ragno si cambia binario senza scontri")
+	var hp: int = c.enemies[0]["hp"]
+	c._advance(c.PLAYER, 1)
+	check(c.enemies[0]["hp"] == hp - c.player_impact, "accelerando sull'altro binario lo tamponi lo stesso")
+	check(c.speed == 6 and c.enemies[0]["speed"] == 7, "e lo spingi avanti")
+	# Il ragno non cambia binario.
+	var lane_before: int = c.enemies[0]["lane"]
+	c._enemy_drives(0, {"type": "switch"})
+	check(c.enemies[0]["lane"] == lane_before, "il ragno non cambia binario")
+	# Quando avanza urta chi ha davanti, su qualunque binario sia.
+	c = wide_combat(7, 1, 6)
+	var mine := c.player_hp
+	c._advance(0, 1)
+	check(c.player_hp == mine - int(c.enemies[0]["impact"]), "il ragno che avanza ti urta anche sull'altro binario")
+	# Non si arretra oltre il ragno che sta dietro.
+	c = wide_combat(6, 1, 5)
+	check(c._lose_speed(3) == 0 and c.speed == 6, "col ragno subito dietro non si arretra")
+	# Due nemici su binari diversi davanti al ragno: li urta tutti e due.
+	var g := Combat.new()
+	g.rng.seed = 1
+	g.start(0, "rail", "junkiddo", "atsniffer42b", -1, "sfere")
+	g.enemies[0]["wide"] = true
+	g.enemies[0]["speed"] = 3
+	g.enemies[1]["lane"] = 0
+	g.enemies[1]["speed"] = 4
+	g.speed = 4
+	g.player_lane = 1
+	var other: int = g.enemies[1]["hp"]
+	var player_hp := g.player_hp
+	g._advance(0, 1)
+	check(g.enemies[1]["hp"] < other and g.player_hp < player_hp, "chi è a cavallo dei binari urta tutti quelli che ha davanti")
+	check(g.speed == 5 and g.enemies[1]["speed"] == 5 and g.enemies[0]["speed"] == 4, "e li spinge avanti tutti")
+	# Al via non parte mai sopra qualcuno.
+	for vehicle: String in Roster.VEHICLES:
+		for bonus in 10:
+			var d := Combat.new()
+			d.start(bonus, "rail", "junking", vehicle, -1, "ragno")
+			check(d._collisions(0).is_empty(), "il ragno parte in una casella libera (bonus %d)" % bonus)
+
+
+## Il salto del ragno: scavalca chi c'è in mezzo, schiaccia chi trova dove atterra.
+func test_jump() -> void:
+	# Scavalca: tu in mezzo, nessun danno.
+	var c := wide_combat(4, 0, 3)
+	var hp := c.player_hp
+	var jumps := []
+	c.enemy_jumped.connect(func(i: int, a: int, b: int) -> void: jumps.append([i, a, b]))
+	c._jump(0, 3)
+	check(c.enemies[0]["speed"] == 6 and c.player_hp == hp and c.speed == 4, "il salto scavalca chi sta in mezzo")
+	check(jumps == [[0, 3, 6]], "il salto si annuncia, da dove a dove")
+	# Schiaccia: tu dove atterra, prendi il suo urto e arretri.
+	c = wide_combat(6, 1, 3)
+	hp = c.player_hp
+	var impact: int = c.enemies[0]["impact"]
+	c._jump(0, 3)
+	check(c.player_hp == hp - impact, "chi sta dove atterra prende il suo urto")
+	check(c.speed == 5 and c.enemies[0]["speed"] == 6, "e arretra di una casella, il ragno atterra al suo posto")
+	# Lo scudo assorbe.
+	c = wide_combat(6, 0, 3)
+	c.player_block = 20
+	hp = c.player_hp
+	c._jump(0, 3)
+	check(c.player_hp == hp and c.player_block == 20 - impact, "lo scudo assorbe lo schiacciamento")
+	# All'indietro, su chi è già in fondo: urto più il danno del fondo, e il
+	# ragno atterra nella prima casella libera.
+	c = wide_combat(0, 0, 3)
+	hp = c.player_hp
+	c._jump(0, -3)
+	check(c.player_hp == hp - impact - Config.EDGE_DAMAGE, "schiacciato in fondo: urto e danno del fondo")
+	check(c.speed == 0 and c.enemies[0]["speed"] == 1, "il ragno atterra nella prima casella libera")
+	# Non esce dalle caselle.
+	c = wide_combat(0, 0, 8)
+	c._jump(0, 3)
+	check(c.enemies[0]["speed"] == Config.TRACK_CELLS - 1, "il salto si ferma all'ultima casella")
+	# Schiaccia anche un altro nemico.
+	var g := Combat.new()
+	g.rng.seed = 1
+	g.start(0, "rail", "junkiddo", "atsniffer42b", -1, "sfere")
+	g.enemies[0]["wide"] = true
+	g.enemies[0]["speed"] = 2
+	g.enemies[1]["lane"] = 1
+	g.enemies[1]["speed"] = 5
+	g.speed = 0
+	g.player_lane = 0
+	var sphere: int = g.enemies[1]["hp"]
+	g._jump(0, 3)
+	check(g.enemies[1]["hp"] == sphere - int(g.enemies[0]["impact"]), "il salto schiaccia anche un altro nemico")
+	check(g._collisions(0).is_empty() and g.enemies[0]["speed"] == 5, "e poi nessuno sta nella stessa casella")

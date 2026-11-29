@@ -20,14 +20,15 @@ const SETS_DIR := "dati/scenografie"
 
 ## I modelli che l'officina sa ritoccare, nell'ordine in cui li mostra.
 const MODEL_IDS := ["junkiddo", "junking", "atsniffer42b", "turbodiesel69", "trivella", "esattore", "predone",
-	"mostro", "custode", "larva"]
+	"granchio", "sfera", "ragno", "mostro", "custode", "larva"]
 const MODEL_NAMES := {
 	"junkiddo": "Junkiddo", "junking": "Junking", "atsniffer42b": "ATSniffer42b", "turbodiesel69": "TurboDiesel69",
 	"trivella": "Trivella", "esattore": "Carro esattore", "predone": "Carrello predone",
+	"granchio": "Granchio cingolato", "sfera": "Sfera sparabulloni", "ragno": "Ragno a muro",
 	"mostro": "Mostro", "custode": "Custode di ottone", "larva": "Larva",
 }
 ## I modelli dei nemici: in officina si vedono da soli, al posto del nemico.
-const ENEMY_MODEL_IDS := ["trivella", "esattore", "predone", "mostro", "custode", "larva"]
+const ENEMY_MODEL_IDS := ["trivella", "esattore", "predone", "granchio", "sfera", "ragno", "mostro", "custode", "larva"]
 
 ## Tipi di nodo della mappa che possono richiamare una scenografia, per base.
 ## Un luogo (site_sets.gd) lo richiama solo il suo nodo.

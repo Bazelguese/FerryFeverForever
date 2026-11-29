@@ -19,6 +19,8 @@ signal card_played(id: String, hand_index: int)
 signal enemy_hit(index: int, amount: int, absorbed: int)
 signal enemy_acted(index: int, intent: Dictionary)
 signal enemy_died(index: int)
+## Un nemico salta (vedi _jump): dalla casella "from" a "to".
+signal enemy_jumped(index: int, from: int, to: int)
 ## kind: "attack", "overspeed", "edge", "ram", "wall".
 signal player_hit(lost_hp: int, kind: String, speed_loss: int)
 ## Avviso breve da mostrare a schermo. side: "player" oppure "enemy"; index è
@@ -79,6 +81,7 @@ var parry_streak := 0
 ##   uid, type, name, model     chi è
 ##   hp, max_hp, block          vita e scudo
 ##   speed, lane, size, impact  in corsa: casella del muso, binario, caselle, urto
+##   wide                       in corsa: a cavallo di tutti i binari (un muro)
 ##   fragile, burn, fiacco, strength   stati
 ##   intents, intent_index      cosa fa, e a che punto è
 ##   drive, drive_index         mosse da pilota (vuote a piedi)
@@ -98,6 +101,8 @@ var bonus_impact := 0
 var player_impact := Config.COLLISION_DAMAGE
 
 var _next_uid := 1
+## Chi è a mezz'aria in un salto: per un attimo non occupa caselle.
+var _airborne := NOBODY
 
 
 ## Avvia lo scontro. bonus_speed serve per gli eventi o le condizioni che fanno
@@ -161,6 +166,7 @@ func _add_enemy(spec: Dictionary, order: int, group_size: int) -> void:
 		"uid": _next_uid, "type": spec["type"], "name": data["name"], "model": data.get("model", spec["type"]),
 		"hp": int(data["hp"]), "max_hp": int(data["hp"]), "block": 0,
 		"speed": 0, "lane": 0, "size": size, "impact": int(data.get("impact", Config.COLLISION_DAMAGE)),
+		"wide": bool(data.get("wide", false)) and use_speed,
 		"fragile": 0, "burn": 0, "fiacco": 0, "strength": 0,
 		"intents": intents, "intent_index": order % intents.size() if group_size > 1 else 0,
 		"drive": drive, "drive_index": order % drive.size() if group_size > 1 and not drive.is_empty() else 0,
@@ -188,7 +194,7 @@ func _place(index: int, lane: int, cell: int) -> void:
 				continue
 			e["lane"] = l
 			e["speed"] = at
-			if _overlapping(index, l).is_empty():
+			if _collisions(index).is_empty():
 				return
 	# Non c'è posto (non succede con gli scontri previsti): resta dov'è.
 	e["lane"] = lanes[0]
@@ -339,7 +345,7 @@ func same_lane() -> bool:
 
 
 func same_lane_as(index: int) -> bool:
-	return use_speed and is_alive(index) and int(enemies[index]["lane"]) == player_lane
+	return use_speed and is_alive(index) and _on_lane(index, player_lane)
 
 
 ## La casella più indietro occupata dal nemico: il muso è la sua velocità.
@@ -396,15 +402,42 @@ func _unit_name(u: int) -> String:
 
 ## Chi è sui binari: il giocatore e i nemici vivi.
 func _units() -> Array[int]:
-	var out: Array[int] = [PLAYER]
-	out.append_array(alive_enemies())
+	var out: Array[int] = []
+	if _airborne != PLAYER:
+		out.append(PLAYER)
+	for i in alive_enemies():
+		if i != _airborne:
+			out.append(i)
+	return out
+
+
+## Vero se il nemico sta a cavallo di tutti i binari (il ragno a muro).
+func is_wide(index: int) -> bool:
+	return index >= 0 and index < enemies.size() and bool(enemies[index].get("wide", false))
+
+
+func _wide(u: int) -> bool:
+	return u != PLAYER and is_wide(u)
+
+
+## Vero se u corre su quel binario: chi è a cavallo di tutti, su ognuno.
+func _on_lane(u: int, lane: int) -> bool:
+	return _wide(u) or _lane(u) == lane
+
+
+## I binari su cui sta u.
+func _lanes_of(u: int) -> Array[int]:
+	var out: Array[int] = []
+	for lane in Config.LANES:
+		if _on_lane(u, lane):
+			out.append(lane)
 	return out
 
 
 ## Chi occupa quella casella di quel binario, oppure NOBODY.
 func _occupant(lane: int, cell: int, exclude: int) -> int:
 	for v in _units():
-		if v != exclude and _lane(v) == lane and cell >= _rear(v) and cell <= _cell(v):
+		if v != exclude and _on_lane(v, lane) and cell >= _rear(v) and cell <= _cell(v):
 			return v
 	return NOBODY
 
@@ -413,7 +446,27 @@ func _occupant(lane: int, cell: int, exclude: int) -> int:
 func _overlapping(u: int, lane: int) -> Array[int]:
 	var out: Array[int] = []
 	for v in _units():
-		if v != u and _lane(v) == lane and _rear(v) <= _cell(u) and _cell(v) >= _rear(u):
+		if v != u and _on_lane(v, lane) and _rear(v) <= _cell(u) and _cell(v) >= _rear(u):
+			out.append(v)
+	return out
+
+
+## Chi sta nelle caselle di u, su uno qualunque dei suoi binari.
+func _collisions(u: int) -> Array[int]:
+	var out: Array[int] = []
+	for lane in _lanes_of(u):
+		for v in _overlapping(u, lane):
+			if not out.has(v):
+				out.append(v)
+	return out
+
+
+## Chi sta subito davanti a u, su uno qualunque dei suoi binari.
+func _ahead(u: int) -> Array[int]:
+	var out: Array[int] = []
+	for lane in _lanes_of(u):
+		var v := _occupant(lane, _cell(u) + 1, u)
+		if v != NOBODY and not out.has(v):
 			out.append(v)
 	return out
 
@@ -437,15 +490,19 @@ func _advance(u: int, amount: int) -> void:
 				if v != u:
 					_slide_back(v)
 			continue
-		var ahead := _occupant(_lane(u), _cell(u) + 1, u)
-		if ahead != NOBODY:
-			_ram(u, ahead)
-			if _over() or not _unit_alive(u):
-				return
-			if _unit_alive(ahead):
-				_advance(ahead, 1)
-			if _occupant(_lane(u), _cell(u) + 1, u) != NOBODY:
-				continue  # l'altro non si è potuto spostare
+		# Chi è a cavallo dei binari può averne davanti più d'uno: li urta tutti.
+		var ahead := _ahead(u)
+		if not ahead.is_empty():
+			for v in ahead:
+				_ram(u, v)
+				if _over() or not _unit_alive(u):
+					return
+				if _unit_alive(v):
+					_advance(v, 1)
+				if _over() or not _unit_alive(u):
+					return
+			if not _ahead(u).is_empty():
+				continue  # gli altri non si sono potuti spostare
 		_set_cell(u, _cell(u) + 1)
 
 
@@ -474,8 +531,11 @@ func _slide_back(u: int) -> void:
 func _room_behind(u: int) -> int:
 	var room := _rear(u)
 	for v in _units():
-		if v != u and _lane(v) == _lane(u) and _cell(v) < _rear(u):
-			room = mini(room, _rear(u) - _cell(v) - 1)
+		if v == u or _cell(v) >= _rear(u):
+			continue
+		for lane in _lanes_of(u):
+			if _on_lane(v, lane):
+				room = mini(room, _rear(u) - _cell(v) - 1)
 	return maxi(0, room)
 
 
@@ -525,6 +585,8 @@ func _collision_hit(u: int, amount: int) -> void:
 ## spinto e non ha un binario libero dove andare sbatte contro il muro: prende
 ## danno come chi finisce oltre il fondo e perde 1 velocità.
 func _switch(u: int, target: int) -> void:
+	if _wide(u):
+		return  # sta già su tutti i binari
 	var from := _lane(u)
 	var hits := _overlapping(u, target)
 	if hits.is_empty():
@@ -539,8 +601,8 @@ func _switch(u: int, target: int) -> void:
 		_ram(u, v)
 		if _over() or not _unit_alive(u):
 			return
-		if not _unit_alive(v) or _size(u) <= _size(v):
-			continue  # pari o più piccolo: lo scontro c'è, ma resta dov'è
+		if not _unit_alive(v) or _size(u) <= _size(v) or _wide(v):
+			continue  # pari o più piccolo (o un muro): lo scontro c'è, ma resta dov'è
 		var beyond := target + (target - from)
 		if beyond >= 0 and beyond < Config.LANES and _overlapping(v, beyond).is_empty():
 			_set_lane(v, beyond)
@@ -987,11 +1049,70 @@ func _enemy_drives(index: int, drive: Dictionary) -> void:
 			else:
 				logged.emit("%s frena." % name)
 				_enemy_back(index, -amount)
+		"jump":
+			_jump(index, int(drive["amount"]))
 		"switch":
+			if is_wide(index):
+				return
 			# Viene sul tuo binario, o se ne va se c'è già.
 			var lane := _lane(index)
 			var target := player_lane if lane != player_lane else (lane + 1) % Config.LANES
 			_switch(index, target)
+
+
+## Salto: il nemico si stacca da terra e atterra "amount" caselle più avanti
+## (o più indietro, se è negativo), scavalcando chi c'è in mezzo. Chi sta
+## dove atterra viene schiacciato: prende il suo urto (lo scudo assorbe) e
+## arretra di una casella; chi è già in fondo prende anche il danno del fondo.
+## Se resta comunque occupato, atterra nella prima casella libera tornando
+## verso dove era partito.
+func _jump(u: int, amount: int) -> void:
+	if amount == 0 or not _unit_alive(u):
+		return
+	var from := _cell(u)
+	var size := _size(u)
+	var target := clampi(from + amount, size - 1, Config.TRACK_CELLS - 1)
+	if target == from:
+		return
+	var name := _unit_name(u)
+	logged.emit("%s salta %s." % [name, "avanti" if amount > 0 else "indietro"])
+	noted.emit("Salta!", "enemy", u)
+	_airborne = u
+	# Chi sta dove atterra.
+	_set_cell(u, target)
+	var crushed: Array[int] = []
+	for lane in _lanes_of(u):
+		for v in _units():
+			if _on_lane(v, lane) and _rear(v) <= target and _cell(v) >= target - size + 1 and not crushed.has(v):
+				crushed.append(v)
+	_set_cell(u, from)
+	for v in crushed:
+		if _over():
+			break
+		if v == PLAYER:
+			logged.emit("%s ti piomba addosso." % name)
+		else:
+			noted.emit("Schiacciato!", "enemy", v)
+			logged.emit("%s piomba su %s." % [name, _unit_name(v)])
+		_collision_hit(v, _impact(u))
+		if _unit_alive(v):
+			_slide_back(v)
+	_airborne = NOBODY
+	if _over() or not _unit_alive(u):
+		return
+	# Atterra: dove voleva, o il più vicino possibile tornando indietro.
+	var step := -1 if target > from else 1
+	var landing := from
+	var at := target
+	while at != from:
+		_set_cell(u, at)
+		if _collisions(u).is_empty():
+			landing = at
+			break
+		at += step
+	_set_cell(u, landing)
+	if landing != from:
+		enemy_jumped.emit(u, from, landing)
 
 
 func _enemy_attack(index: int, intent: Dictionary) -> void:

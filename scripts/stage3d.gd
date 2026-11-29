@@ -7,6 +7,7 @@ extends Node3D
 const Kit := preload("res://scripts/kit.gd")
 const Models := preload("res://scripts/models.gd")
 const ModelsEnemies := preload("res://scripts/models_enemies.gd")
+const ModelsRotaia := preload("res://scripts/models_rotaia.gd")
 const Sound := preload("res://scripts/sound.gd")
 const ModelsAtc := preload("res://scripts/models_atc.gd")
 const Roster := preload("res://scripts/roster.gd")
@@ -57,13 +58,17 @@ const LANE_GAP := 2.6
 const CELL_STEP := 2.9
 ## Alcuni modelli sono più lunghi da una parte: li si sposta di tanto perché
 ## il loro centro cada sul centro delle loro caselle.
-const MODEL_CENTER := {"trivella": -0.7, "esattore": 0.3, "predone": -0.1}
+const MODEL_CENTER := {"trivella": -0.7, "esattore": 0.3, "predone": -0.1, "granchio": -0.2, "sfera": 0.0, "ragno": 0.0}
 ## Grandezza dei modelli dei nemici (1 se non c'è).
-const MODEL_SCALE := {"mostro": 1.2, "custode": 1.25, "larva": 1.3}
+## Il ragno ha le zampe più lunghe di una casella: un po' più piccolo, così
+## non finisce sopra chi gli sta accanto.
+const MODEL_SCALE := {"mostro": 1.2, "custode": 1.25, "larva": 1.3, "ragno": 0.78}
 ## Altezza, sopra i piedi del modello, del punto da cui partono le scritte.
-const MODEL_TOP := {"trivella": 3.3, "esattore": 3.6, "predone": 2.6, "mostro": 3.9, "custode": 4.5, "larva": 2.1}
+const MODEL_TOP := {"trivella": 3.3, "esattore": 3.6, "predone": 2.6, "mostro": 3.9, "custode": 4.5, "larva": 2.1,
+	"granchio": 2.6, "sfera": 3.0, "ragno": 3.0}
 ## Raggio dell'anello dello scudo attorno a ogni modello.
-const MODEL_SHIELD := {"trivella": 1.3, "esattore": 1.3, "predone": 0.9, "mostro": 1.3, "custode": 1.2, "larva": 0.7}
+const MODEL_SHIELD := {"trivella": 1.3, "esattore": 1.3, "predone": 0.9, "mostro": 1.3, "custode": 1.2, "larva": 0.7,
+	"granchio": 1.1, "sfera": 1.1, "ragno": 2.0}
 ## A piedi, dove sta ogni membro di un gruppo rispetto al punto del nemico
 ## (quello della scenografia). Uno solo sta sul punto.
 const FOOT_FORMATION := {
@@ -74,6 +79,9 @@ const FOOT_FORMATION := {
 ## I nemici in scena, uno per voce. Ognuno ha il suo modello e il suo stato:
 ##   model, d (le parti del modello), mats, eye_mats, shield, smoke
 ##   cell, lane, size, block, attacking, dead   (li imposta la schermata)
+##   wide                       a cavallo dei due binari (il ragno a muro)
+##   jump, jump_from, jump_to   il salto: a che punto è (0-1, 0 a terra) e
+##                              da quale casella a quale
 ##   recoil, flash, lunge, swipe, death         (animazioni)
 ##   cell_shown, z, at, spot, phase             (dove si trova)
 var foes: Array[Dictionary] = []
@@ -98,6 +106,12 @@ var _danger: Array = []         # per ogni casella, i segni rossi dei due binari
 var _danger_flash: Array = []   # le luci ai lati delle caselle rosse
 
 
+## Dove sta di traverso un nemico: sul suo binario, o in mezzo ai due se ci
+## sta a cavallo.
+func _foe_z(foe: Dictionary) -> float:
+	return LANE_GAP * 0.5 if foe.get("wide", false) else int(foe["lane"]) * LANE_GAP
+
+
 ## Posizione lungo il binario di una casella. Il punto a metà tra i due sta
 ## sempre al centro della scena: si vede la distanza, e la telecamera si
 ## allarga quando cresce.
@@ -120,7 +134,7 @@ func _update_lanes(delta: float) -> void:
 		_player_z = player_lane * LANE_GAP
 		for foe: Dictionary in foes:
 			foe["cell_shown"] = float(foe["cell"])
-			foe["z"] = int(foe["lane"]) * LANE_GAP
+			foe["z"] = _foe_z(foe)
 		_lanes_ready = true
 	var step := minf(1.0, delta * 5.0)
 	_mid = lerpf(_mid, goal_mid, minf(1.0, delta * 3.0))
@@ -130,8 +144,14 @@ func _update_lanes(delta: float) -> void:
 	var span_low := _player_at.x
 	var span_high := _player_at.x
 	for foe: Dictionary in foes:
-		foe["cell_shown"] = lerpf(float(foe["cell_shown"]), float(foe["cell"]), step)
-		foe["z"] = lerpf(float(foe["z"]), int(foe["lane"]) * LANE_GAP, step)
+		if foe["jump_from"] >= 0:
+			# In un salto la casella mostrata segue il volo: ferma finché
+			# non si stacca, poi d'un fiato fino a dove atterra.
+			var flight := smoothstep(0.22, 0.8, float(foe["jump"]))
+			foe["cell_shown"] = lerpf(float(foe["jump_from"]), float(foe["jump_to"]), flight)
+		else:
+			foe["cell_shown"] = lerpf(float(foe["cell_shown"]), float(foe["cell"]), step)
+		foe["z"] = lerpf(float(foe["z"]), _foe_z(foe), step)
 		foe["at"] = Vector2(_cell_x(float(foe["cell_shown"]) - (int(foe["size"]) - 1) / 2.0), float(foe["z"]))
 		if not foe["dead"]:
 			span_low = minf(span_low, (foe["at"] as Vector2).x)
@@ -469,6 +489,7 @@ func set_enemies(models: Array) -> void:
 			"shield": _shield(self, float(MODEL_SHIELD.get(id, 1.0))),
 			"cell": 3, "lane": 1, "size": 1, "block": 0, "attacking": true, "dead": false,
 			"recoil": 0.0, "flash": 0.0, "lunge": 0.0, "swipe": 0.0, "rear": 0.0, "death": 0.0, "wreck": 0.0,
+			"wide": id == "ragno", "jump": 0.0, "jump_from": -1, "jump_to": -1,
 			"cell_shown": 0.0, "z": LANE_GAP, "at": Vector2.ZERO, "spot": Vector3.ZERO, "phase": i * 1.37}
 		if d.has("smoke_at"):
 			var smoke := k.particles(d["root"], d["smoke_at"], Color("8d93b8"), 0.24)
@@ -501,6 +522,8 @@ func _build_enemy_model(id: String, parent: Node3D) -> Dictionary:
 			return ModelsEnemies.keeper(k, parent)
 		"larva":
 			return ModelsEnemies.larva(k, parent)
+		"granchio", "sfera", "ragno":
+			return ModelsRotaia.build(k, parent, id)
 	push_error("Modello di nemico sconosciuto: " + id)
 	return Models.drill(k, parent)
 
@@ -660,6 +683,9 @@ func reset() -> void:
 		foe["swipe"] = 0.0
 		foe["rear"] = 0.0
 		foe["wreck"] = 0.0
+		foe["jump"] = 0.0
+		foe["jump_from"] = -1
+		foe["jump_to"] = -1
 		if foe["smoke"] != null:
 			(foe["smoke"] as CPUParticles3D).emitting = true
 	_down = 0.0
@@ -869,6 +895,36 @@ func _update_polish(delta: float) -> void:
 			(f["glow"] as MeshInstance3D).material_override.set_shader_parameter("strength", float(f["strength"]) * level)
 
 
+## Un nemico salterà da una casella a un'altra: finché il salto non parte
+## resta dov'era (lo fa partire play_jump).
+func hold_jump(index: int, from: int, to: int) -> void:
+	if index < 0 or index >= foes.size():
+		return
+	foes[index]["jump_from"] = from
+	foes[index]["jump_to"] = to
+	foes[index]["jump"] = 0.0
+
+
+## Il salto: si raccoglie, si stacca, vola fino alla casella d'arrivo e
+## riatterra. Dura JUMP_TIME secondi.
+const JUMP_TIME := 1.1
+
+func play_jump(index: int) -> void:
+	if index < 0 or index >= foes.size():
+		return
+	var foe := foes[index]
+	var tween := create_tween()
+	tween.tween_method(func(v: float) -> void: foe["jump"] = v, 0.0, 1.0, JUMP_TIME)
+	tween.tween_callback(func() -> void:
+		foe["jump"] = 0.0
+		foe["jump_from"] = -1
+		foe["jump_to"] = -1)
+	# L'atterraggio scuote la scena.
+	get_tree().create_timer(JUMP_TIME * 0.8).timeout.connect(func() -> void:
+		shake = maxf(shake, 1.2)
+		_punch = maxf(_punch, 0.6))
+
+
 ## Un nemico attacca: arretra per caricarsi, poi si avventa.
 func play_lunge(index: int = 0) -> void:
 	if index < 0 or index >= foes.size():
@@ -993,15 +1049,23 @@ func _process_rail_foe(foe: Dictionary, wheel_spin: float, delta: float) -> void
 		enemy.visible = death < 1.0
 		if foe["smoke"] != null:
 			(foe["smoke"] as CPUParticles3D).emitting = false
+		if d.get("smoke") is CPUParticles3D:
+			(d["smoke"] as CPUParticles3D).emitting = false
 	else:
 		enemy.visible = true
+		enemy.scale = Vector3.ONE * float(MODEL_SCALE.get(id, 1.0))
 		var away := (at - _player_at).normalized()
 		var toward := -away * lunge * Data.anim(id, "lunge", 3.0) * 0.5 + away * recoil * 0.7
 		# La trivella sobbalza per conto suo, sulle sospensioni.
 		var bob := 0.0 if drill else sin(time * 8.0 + 1.0 + float(foe["phase"])) * 0.012 * Data.anim(id, "bob", 1.0)
 		enemy.rotation = Vector3(0, PI, recoil * 0.09)
 		enemy.position = Vector3(at.x + center + toward.x, bob + recoil * 0.12, at.y + toward.y)
-		if not drill:
+		if ModelsRotaia.IDS.has(id):
+			# Cammina avanti o indietro verso la sua casella.
+			var walking := clampf((float(foe["cell"]) - float(foe["cell_shown"])) * 2.0, -1.0, 1.0)
+			ModelsRotaia.animate(d, {"time": time + float(foe["phase"]), "delta": delta, "speed": speed_visual,
+				"charge": float(foe["rear"]), "lunge": lunge, "recoil": recoil, "step": walking, "jump": float(foe["jump"])})
+		elif not drill:
 			ModelsEnemies.animate(id, d, time, lunge, float(foe["swipe"]), wheel_spin, float(foe["phase"]))
 	if drill:
 		# Deragliando si rovescia dalla parte opposta a chi l'ha battuta.
