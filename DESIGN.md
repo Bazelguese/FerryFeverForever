@@ -58,7 +58,7 @@ Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, co
 
 **Statistiche di partenza** (i valori sono segnaposto)
 - **Personaggio**: solo la **Vita**, per ora. Il suo carattere lo danno le carte e l'oggetto.
-- **Mezzo**: **Vita**, **Velocità di partenza** (la casella da cui comincia in corsa), **Stazza** (quante caselle occupa e chi sposta chi negli scontri di fianco) e **Urto** (il danno che infligge quando è lui a colpire in uno scontro; chi colpisce ne subisce 0,75).
+- **Mezzo**: **Vita**, **Velocità di partenza** (la casella da cui comincia in corsa), **Stazza** (quante caselle occupa e chi sposta chi negli scontri di fianco) e **Urto** (il danno che infligge quando è lui a colpire in uno scontro; chi colpisce ne subisce il 20%, vedi §6.4).
 
 | Mezzo | Vita | Velocità di partenza | Stazza | Urto |
 |---|---|---|---|---|
@@ -257,7 +257,7 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **Chi è già sul bordo davanti e accelera** non avanza: sono tutti gli altri a scivolare indietro di una casella (con più nemici: tutti, decisione di Davide).
 - **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
 - **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
-- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce 0,75 di X. X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe. Vale anche **tra due nemici** (decisione di Davide): si tamponano, si urtano di fianco e si spingono come col giocatore.
+- **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce il 20% di X (arrotondato all'intero più vicino, minimo 1; §6.4). X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe. Vale anche **tra due nemici** (decisione di Davide): si tamponano, si urtano di fianco e si spingono come col giocatore.
 - **Scontro da dietro**: chi avanza con l'altro davanti sullo stesso binario lo colpisce e lo spinge avanti, così avanzano entrambi.
 - **Scontro di fianco** (cambiando binario dentro una casella occupata): se chi colpisce è **più grosso**, sposta l'altro sul binario accanto e ne prende il posto; se è **pari o più piccolo**, lo scontro avviene ma resta sul suo binario.
 - **Contro il muro**: chi viene spostato di lato e non ha un binario dove andare sbatte contro il muro: prende danno come chi finisce oltre il fondo, e perde 1 velocità.
@@ -317,6 +317,59 @@ Granchio, sfere e ragno sono modelli presi come spunto da immagini di riferiment
 
 Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; il fondo dello strato vero; se il ragno deve occupare più di una casella in lunghezza (ora le zampe, più lunghe di una casella, sfiorano chi gli sta accanto).
 
+### 6.4 Bilanciamento: la base (decisioni di Davide)
+
+Da qui si ricavano tutti i numeri dello scontro. Carte e nemici vanno ricalcolati su questa base: i valori attuali (in §4, §6.3 e nel prototipo) sono ancora quelli segnaposto della scala vecchia.
+
+**Scala**: 1 energia vale circa **5 danni** o **5 scudo**. Un attacco base da 1 energia, senza altri effetti, fa 5. Una carta va oltre solo se ha un prezzo in più (si consuma, costa velocità, vale solo sullo stesso binario); Forza e Fragile si sommano dopo.
+
+**Velocità**: è sia una **posizione** sui binari sia una **risorsa** che le carte consumano.
+
+**Più strade per vincere**: non tutte le coppie devono avere carte che fanno danno diretto in corsa. Un mazzo di manovre (accelerare, cambiare binario, frenare) deve poter vincere con scontri tra mezzi, bordo e limite del tratto, come un mazzo d'attacco.
+
+**Listino dei prezzi** (per costruire le carte; 1 energia = 5 punti)
+
+| Cosa | Prezzo |
+|---|---|
+| 1 danno o 1 scudo | 1 punto |
+| +1 velocità ottenuta | 2 punti |
+| Velocità persa come costo della carta | +2 punti per ogni velocità |
+| Pesca 1 carta | 2-3 punti |
+| "Si consuma" | +2 punti |
+| "Solo sullo stesso binario" | +2 punti |
+
+Esempio: una carta da 1 energia che fa perdere 2 velocità vale 5 + 4 = 9 scudo.
+
+**Obiettivi di uno scontro giocato bene**
+
+| Scontro | Durata | Vita persa (sulla vita massima) |
+|---|---|---|
+| Normale | 4-6 turni | 10-15% |
+| Élite | 6-8 turni | 25-35% |
+| Boss | 10-12 turni | 40-50% |
+
+**Valori di riferimento** (obiettivi da cui partire per carte e nemici)
+
+| Giocatore | |
+|---|---|
+| Energia | 3 a turno |
+| Carte pescate | 5 a turno |
+| Vita (personaggio + mezzo) | circa 60 |
+| Danno medio inflitto | circa 10 a turno |
+
+| Nemico | Vita | Danno medio a turno | Colpo più forte |
+|---|---|---|---|
+| Normale | circa 50 | 7-8 | circa 11 |
+| Élite | circa 75 | circa 10 | circa 16 |
+| Boss | circa 125 | circa 12, in crescita | circa 20 |
+
+| Fonte di danno (in corsa) | Valore | Lo scudo para? |
+|---|---|---|
+| Urto | circa 7 | sì |
+| Contraccolpo di chi colpisce | 20% dell'Urto, all'intero più vicino, minimo 1 | sì |
+| Bordo / muro | 5 | no |
+| Oltre il limite del tratto | 3 per punto | no |
+
 ---
 
 ## 7. Eventi esterni
@@ -375,7 +428,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 ## 9. Da decidere
 
 - Tipi di carta, ruolo della posizione nello scontro.
-- Tutti i valori numerici (vita, energia, carte pescate, soglie di velocità).
+- I valori numerici di carte, nemici, stati e limiti, da ricalcolare sulla base fissata in §6.4.
 - Costi in energia e valori numerici delle carte delle due coppie.
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
