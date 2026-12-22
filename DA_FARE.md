@@ -6,8 +6,10 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 
 ---
 
-## 1. Il cuore del gioco: lo scontro — rimandato
+## 1. Il cuore del gioco: lo scontro — IN CORSO
 
+- **La base del bilanciamento**: FATTO (`DESIGN.md` §6.4). Scala (1 energia ≈ 5 danni), durata e vita persa per tipo di scontro, valori di riferimento, contraccolpo al 20%.
+  - Da fare: ricalcolare carte, nemici, stati e limiti su questa base.
 - **La velocità è divertente?** Oggi si vince giocando carte a caso: va reso il nemico una minaccia e poi giocato davvero.
 - **Regole ancora aperte**: effetti di stato, tipi di carta, ruolo della posizione.
 - **La punizione per la troppa velocità**: provato solo il limite del tratto.
