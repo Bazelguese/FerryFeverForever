@@ -321,7 +321,8 @@ Quanto è duro lo scontro in corsa, una coppia per volta (pochi secondi):
   spostano il mezzo e cambiano binario, le seconde usano la velocità.
 - Scontri tra mezzi: quando una casella occupata sta per essere occupata da un
   altro mezzo, chi viene colpito subisce l'Urto di chi colpisce (ATSniffer42b
-  10, TurboDiesel69 6, nemici 8) e chi colpisce ne subisce 0,75. Di fianco,
+  9, TurboDiesel69 5, nemici da 4 a 10) e chi colpisce ne subisce il 20%,
+  almeno 1. Di fianco,
   il più grosso sposta l'altro; chi finisce contro il muro prende danno e
   perde 1 velocità.
 - Una carta che toglie velocità non si può giocare senza abbastanza velocità; a
@@ -348,7 +349,7 @@ Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
 provvisorio e serve solo a far girare il prototipo:
 
 - costi in energia, danni, scudo, vita;
-- Urto e Stazza dei mezzi, urto dei nemici (8) e danno del muro (6);
+- Stazza dei mezzi (urti, contraccolpo e danno del muro seguono `DESIGN.md` §6.4);
 - nomi ed effetti di cinque carte di Junking (tutte tranne Manovra esperta);
 - il bonus dell'oggetto di Junking (+2 bruciatura);
 - i binari sono due;
@@ -357,7 +358,6 @@ provvisorio e serve solo a far girare il prototipo:
 - c'è una sola reliquia, di prova (Borraccia ammaccata);
 - l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
   fine scontro;
-- la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
 - i quattro nemici nuovi (carro esattore, carrelli predoni, custode di
   ottone, larve dell'avidità): nomi, vita, intenzioni, modelli e quale scontro
   esce su quale nodo;

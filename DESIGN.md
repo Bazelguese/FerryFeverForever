@@ -62,10 +62,10 @@ Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, co
 
 | Mezzo | Vita | Velocità di partenza | Stazza | Urto |
 |---|---|---|---|---|
-| ATSniffer42b | 40 | 4 | 1 | 10 |
-| TurboDiesel69 | 30 | 2 | 1 | 6 |
+| ATSniffer42b | 40 | 4 | 1 | 9 |
+| TurboDiesel69 | 30 | 2 | 1 | 5 |
 
-La Stazza è 1 per entrambi per ora (decisione di Davide). I nemici hanno urto 8.
+La Stazza è 1 per entrambi per ora (decisione di Davide). L'urto dei nemici va da 4 a 10 (§6.3).
 
 **Protagonista e supporto**
 - **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
@@ -290,12 +290,12 @@ Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri
 
 | Scontro | Nemico | Tipo | Vita | Cosa fa |
 |---|---|---|---|---|
-| In corsa | **Trivella automatica** | singolo (esistente) | 96 | 2 caselle, attacchi e difesa |
-| In corsa | **Carro esattore** | singolo | 120 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 10. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
-| In corsa | **Carrelli predoni** | gruppo di 3 | 25 l'uno | Draisine di scavatori rivali. 1 casella, urto 5, colpi piccoli, guidano molto |
-| In corsa | **Granchio cingolato** | singolo | 72 | Guscio a cupola su un cingolo, due lanciarottami a tamburo. 1 casella, urto 8: raffiche piccole (3 x 3) e si chiude nel guscio |
-| In corsa | **Sfere sparabulloni** | gruppo di 2 | 35 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 6. Un turno prendono la mira (scudo 4), quello dopo sparano 12; in coppia una mira mentre l'altra spara |
-| In corsa | **Ragno a muro** | singolo | 112 | Largo quanto i due binari, urto 12. Avanza, indietreggia e salta (vedi sotto) |
+| In corsa | **Trivella automatica** | singolo (esistente) | 50 | 2 caselle, urto 7. Attacchi (al massimo 11) e difesa |
+| In corsa | **Carro esattore** | singolo | 50 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 9. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
+| In corsa | **Carrelli predoni** | gruppo di 3 | 17 l'uno | Draisine di scavatori rivali. 1 casella, urto 4, colpi piccoli, guidano molto |
+| In corsa | **Granchio cingolato** | singolo | 50 | Guscio a cupola su un cingolo, due lanciarottami a tamburo. 1 casella, urto 7: raffiche piccole (3 x 3), un colpo da 11 e si chiude nel guscio |
+| In corsa | **Sfere sparabulloni** | gruppo di 2 | 25 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 5. Un turno prendono la mira (scudo 4), quello dopo sparano 8; in coppia una mira mentre l'altra spara |
+| In corsa | **Ragno a muro** | singolo | 75 | Largo quanto i due binari, urto 10. Avanza, indietreggia e salta (vedi sotto) |
 | A piedi | **Creatura dello strato** | singolo (esistente) | 70 | Attacchi e difesa |
 | A piedi | **Custode di ottone** | singolo | 80 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 3, poi colpisce forte |
 | A piedi | **Larve dell'avidità** | gruppo di 3 | 14 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
@@ -328,7 +328,7 @@ Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaio
 
 ### 6.4 Bilanciamento: la base (decisioni di Davide)
 
-Da qui si ricavano tutti i numeri dello scontro. Carte e nemici vanno ricalcolati su questa base: i valori attuali (in §4, §6.3 e nel prototipo) sono ancora quelli segnaposto della scala vecchia. Anche i numeri di "carica e scarica" (§6) sono nati prima di unire questa base: le regole sono approvate, i valori vanno confrontati con le tabelle qui sotto.
+Da qui si ricavano tutti i numeri dello scontro. I numeri della corsa (nemici, urti, contraccolpo, bordo e muro) sono ricalcolati su questa base; quelli a piedi sono ancora segnaposto della scala vecchia.
 
 **Scala**: 1 energia vale circa **5 danni** o **5 scudo**. Un attacco base da 1 energia, senza altri effetti, fa 5. Una carta va oltre solo se ha un prezzo in più (si consuma, costa velocità, vale solo sullo stesso binario); Forza e Fragile si sommano dopo.
 
@@ -378,6 +378,28 @@ Esempio: una carta da 1 energia che fa perdere 2 velocità vale 5 + 4 = 9 scudo.
 | Contraccolpo di chi colpisce | 20% dell'Urto, all'intero più vicino, minimo 1 | sì |
 | Bordo / muro | 5 | no |
 | Oltre il limite del tratto | 3 per punto | no |
+
+**La corsa sulla base: come sta** (misurata con `tests/misura_corsa.gd` e giocatore attento simulato, 22/12/2026)
+
+| | Obiettivo (normale) | Misurato |
+|---|---|---|
+| Vita persa | 10-15% | 8-17% secondo la coppia |
+| Durata | 4-6 turni | **2-3 turni** |
+| Danno inflitto a turno | circa 10 | **circa 20-25**, da un terzo a quattro quinti dagli urti |
+| Vittorie passando sempre il turno | nessuna | nessuna |
+| Vittorie giocando a caso | non fissato | 97-100% |
+
+Scelte di Claude, da confermare:
+- i gruppi valgono come un nemico solo e si dividono la vita. I predoni in tre picchiano più di 7-8 a turno (10-11 finché sono tutti in piedi): col danno ridotto si vinceva passando il turno;
+- il ragno sta sulla riga degli élite, perché i suoi colpi (10, 6 x 2, 16) erano già quelli. Sulla mappa però esce ancora come uno scontro normale;
+- gli urti sono scesi tutti in proporzione, da 8 a 7 di media.
+
+Ancora aperto:
+- **La durata.** Tre energie a 5 danni l'una fanno già 15 danni a turno, più gli urti: 50 vita finiscono in 2-3 turni. Prove fatte, non messe nel gioco:
+  - nemici con metà vita in più (circa 75): 3-4 turni, vita persa 14-27%;
+  - come sopra, e una carta fa al massimo un urto per nemico (oggi +3 velocità ne fa tre): 3-5 turni, vita persa 15-29%.
+- **Due carte sopra il listino**, lasciate com'erano perché approvate con "carica e scarica": Slancio in curva (scudo pari alla velocità per 0 energia) e Sgasata nera (+1 velocità e 2 danni più la velocità per 1 energia). Riportarle nel listino cambia la durata di pochi decimi di turno.
+- **La vita del giocatore**: le coppie vanno da 60 a 80, la base dice circa 60. Cambiarla tocca anche lo scontro a piedi.
 
 ---
 
@@ -437,7 +459,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 ## 9. Da decidere
 
 - Tipi di carta, ruolo della posizione nello scontro.
-- I valori numerici di carte, nemici, stati e limiti, da ricalcolare sulla base fissata in §6.4.
+- I valori numerici dello scontro a piedi e degli stati, da ricalcolare sulla base fissata in §6.4. Per la corsa, i punti aperti sono in fondo a §6.4.
 - Costi in energia e valori numerici delle carte delle due coppie.
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.

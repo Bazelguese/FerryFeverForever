@@ -123,6 +123,8 @@ Manovra esperta segue le regole degli scarichi (§5.1).
 
 ## 8. I nemici in corsa [proposta accettata]
 
+> Superato lo stesso giorno: su richiesta di Davide i numeri di nemici e urti seguono la base di `DESIGN.md` §6.4. Le misure del §9 valgono per i numeri di questa tabella.
+
 Cambia solo la vita; azioni, mosse, urto e punti di partenza restano.
 
 | | Trivella | Esattore | Predone (x3) | Granchio | Sfera (x2) | Ragno |

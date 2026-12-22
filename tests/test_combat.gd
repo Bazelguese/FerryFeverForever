@@ -917,7 +917,17 @@ func test_enemy_drive() -> void:
 
 func test_collisions() -> void:
 	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
-	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce 0,75.
+	# Il 20% dell'urto, all'intero più vicino, ma mai meno di 1 (DESIGN.md §6.4).
+	for pair: Array in [[2, 1], [7, 1], [8, 2], [13, 3]]:
+		var r := new_combat("rail", "junkiddo", "turbodiesel69")
+		r.enemies[0]["lane"] = r.player_lane
+		r.speed = 3
+		r.enemies[0]["speed"] = 4
+		r.player_impact = pair[0]
+		var before := r.player_hp
+		r._advance(r.PLAYER, 1)
+		check(before - r.player_hp == pair[1], "urto %d, contraccolpo %d" % pair)
+	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce il 20%.
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 3
@@ -926,7 +936,7 @@ func test_collisions() -> void:
 	var theirs: int = c.enemies[0]["hp"]
 	c._advance(c.PLAYER, 1)
 	check(c.enemies[0]["hp"] == theirs - Config.COLLISION_DAMAGE, "scontro: chi viene colpito subisce X")
-	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce 0,75 di X")
+	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce il 20% di X")
 	# Lo scudo assorbe il contraccolpo.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["lane"] = c.player_lane
@@ -995,7 +1005,7 @@ func test_vehicle_stats() -> void:
 		c._advance(c.PLAYER, 1)
 		var impact := Roster.impact(vehicle)
 		check(c.enemies[0]["hp"] == theirs - impact, "lo scontro fa il danno dell'urto del mezzo: " + vehicle)
-		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è 0,75 del suo urto: " + vehicle)
+		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è un quinto del suo urto: " + vehicle)
 	check(Roster.impact("atsniffer42b") > Roster.impact("turbodiesel69"), "l'ATSniffer42b colpisce più forte del TurboDiesel69")
 	# Il nemico colpisce col suo urto, non col tuo.
 	var c := Combat.new()
@@ -1064,7 +1074,7 @@ func test_run() -> void:
 	check(run.max_hp() == 68 and run.hp == 48, "Corazza: più vita massima, e arriva piena")
 	run.upgrade_vehicle("speed")
 	run.upgrade_vehicle("impact")
-	check(run.start_speed() == 3 and run.impact() == 8, "Avviamento e Sperone")
+	check(run.start_speed() == 3 and run.impact() == Roster.impact(run.vehicle) + 2, "Avviamento e Sperone")
 	# Deposito.
 	run.add_relic(run.offered_relic())
 	run.after_victory(30)
@@ -1079,7 +1089,7 @@ func test_run() -> void:
 	c.bonus_impact = run.bonus_impact
 	c.start(run.bonus_speed, "rail", run.character, run.vehicle, run.hp)
 	check(c.player_max_hp == 68 and c.player_hp == 68, "lo scontro usa la vita della discesa")
-	check(c.speed == 3 and c.player_impact == 8, "e velocità di partenza e urto potenziati")
+	check(c.speed == 3 and c.player_impact == run.impact(), "e velocità di partenza e urto potenziati")
 	var found := false
 	for pile: Array in [c.hand, c.draw_pile]:
 		for card: Dictionary in pile:

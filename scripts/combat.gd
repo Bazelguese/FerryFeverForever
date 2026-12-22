@@ -682,7 +682,7 @@ func _enemy_back(index: int, amount: int) -> int:
 ## Lo scudo assorbe entrambi. Il danno è l'urto di chi colpisce.
 func _ram(by: int, victim: int) -> void:
 	var impact := _impact(by)
-	var recoil := int(roundf(impact * Config.COLLISION_RECOIL))
+	var recoil := maxi(1, int(roundf(impact * Config.COLLISION_RECOIL)))
 	if by == PLAYER:
 		noted.emit("Scontro!", "enemy", victim)
 		logged.emit("Ti scontri con %s." % _unit_name(victim))

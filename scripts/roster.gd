@@ -51,7 +51,7 @@ const VEHICLES := {
 		## Stazza: quante caselle occupa e chi sposta chi negli scontri di fianco.
 		"size": 1,
 		## Urto: il danno che infligge quando è lui a colpire in uno scontro.
-		"impact": 10,
+		"impact": 9,
 		"cards": ["frenata", "frenata", "spinta_frenetica", "spinta_frenetica", "slancio_in_curva", "carica_euforica"],
 		"object": {
 			"rail": "Ogni volta che perdi velocità, ottieni il doppio in scudo.",
@@ -64,7 +64,7 @@ const VEHICLES := {
 		"hp": 30,
 		"start_speed": 2,
 		"size": 1,
-		"impact": 6,
+		"impact": 5,
 		"cards": ["sgasata_nera", "sgasata_nera", "schianto_in_derapata", "schianto_in_derapata",
 			"accelerata_appariscente", "inchiodata_emergenza"],
 		"object": {
