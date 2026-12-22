@@ -31,6 +31,8 @@ signal noted(text: String, side: String, index: int)
 const PLAYER := -1
 ## Tetto di velocità quando nessun tratto ha un limite.
 const NO_CAP := 1000
+## Vita del giocatore nell'anteprima del turno nemico: non finisce mai.
+const PREVIEW_HP := 1000000
 const NOBODY := -2
 
 var rng := RandomNumberGenerator.new()
@@ -285,6 +287,58 @@ func overspeed_damage() -> int:
 ## velocità.
 func enemy_overspeed_damage(index: int) -> int:
 	return _overspeed(int(enemies[index]["speed"]))
+
+
+## Una copia dello scontro, da far andare avanti senza toccare questo: nessuno
+## ascolta i suoi segnali, e il caso le riserva le stesse sorprese.
+func copy() -> RefCounted:
+	var twin: RefCounted = (get_script() as GDScript).new()
+	for property: Dictionary in get_property_list():
+		var key: String = property["name"]
+		if not (int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) or key == "rng":
+			continue
+		var value: Variant = get(key)
+		if value is Array:
+			# assign tiene il tipo degli elementi dell'array di arrivo.
+			(twin.get(key) as Array).assign((value as Array).duplicate(true))
+		elif value is Dictionary:
+			twin.set(key, (value as Dictionary).duplicate(true))
+		else:
+			twin.set(key, value)
+	twin.rng.seed = rng.seed
+	twin.rng.state = rng.state
+	return twin
+
+
+## Cosa faranno i nemici sui binari se il turno finisse adesso, uno per
+## nemico: "steps" le caselle di cui si sposterà nel suo turno (negative
+## all'indietro), "switch" se cambierà binario, "pay" il danno che pagherà
+## per la troppa velocità. Si gioca il loro turno su una copia, così quello
+## che si annuncia è quello che succede.
+func preview_enemies() -> Array[Dictionary]:
+	var plans: Array[Dictionary] = []
+	for i in enemies.size():
+		plans.append({"steps": 0, "switch": false, "pay": 0})
+	if not use_speed or finished:
+		return plans
+	var twin := copy()
+	# La mossa si annuncia anche se il giocatore non arriverà a vederla.
+	twin.player_hp = PREVIEW_HP
+	twin._end_player_turn()
+	for i in enemies.size():
+		if twin.alive_enemies().is_empty():
+			break
+		if not twin.is_alive(i):
+			continue
+		var plan := plans[i]
+		var from: int = twin.enemies[i]["speed"]
+		# Prima brucia, poi paga il limite: chi ne muore non fa altro.
+		var left: int = int(twin.enemies[i]["hp"]) - int(twin.enemies[i]["burn"])
+		plan["pay"] = twin.enemy_overspeed_damage(i) if left > 0 else 0
+		plan["switch"] = left > int(plan["pay"]) and not is_wide(i) and twin.current_drive(i).get("type", "") == "switch"
+		twin._enemy_turn(i)
+		plan["steps"] = int(twin.enemies[i]["speed"]) - from
+	return plans
 
 
 func card_cost(card: Dictionary) -> int:
@@ -708,15 +762,11 @@ func activate_summon(index: int) -> bool:
 func end_turn() -> void:
 	if finished:
 		return
-	for summon: Dictionary in summons.duplicate():
-		_summon_acts(summon)
-		if alive_enemies().is_empty():
-			_finish(true)
-			changed.emit()
-			return
-	_apply_speed_limit()
-	discard_pile.append_array(hand)
-	hand.clear()
+	_end_player_turn()
+	if alive_enemies().is_empty():
+		_finish(true)
+		changed.emit()
+		return
 	if player_hp <= 0:
 		_finish(false)
 		changed.emit()
@@ -740,6 +790,18 @@ func end_turn() -> void:
 	if not finished and _over():
 		_finish(alive_enemies().is_empty())
 		changed.emit()
+
+
+## Quello che succede prima che tocchi ai nemici: agiscono le evocazioni, si
+## paga il limite, la mano va negli scarti.
+func _end_player_turn() -> void:
+	for summon: Dictionary in summons.duplicate():
+		_summon_acts(summon)
+		if alive_enemies().is_empty():
+			return
+	_apply_speed_limit()
+	discard_pile.append_array(hand)
+	hand.clear()
 
 
 # --- Interni ---------------------------------------------------------------

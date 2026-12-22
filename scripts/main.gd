@@ -547,6 +547,7 @@ func _refresh() -> void:
 		if combat.is_alive(i):
 			foe["cell"] = int(e["speed"])
 			foe["lane"] = int(e["lane"])
+	hud.enemy_plans = combat.preview_enemies()
 	end_turn_button.disabled = combat.finished
 	var sizes := [combat.draw_pile.size(), combat.discard_pile.size(), combat.consumed_pile.size()]
 	for i in pile_buttons.size():

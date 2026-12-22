@@ -39,6 +39,8 @@ func _init() -> void:
 	test_enemy_speed()
 	test_enemy_braking()
 	test_enemy_pays_when_pushed()
+	test_enemy_preview()
+	test_preview_is_harmless()
 	test_lanes()
 	test_big_enemy()
 	test_enemy_drive()
@@ -613,6 +615,92 @@ func test_enemy_pays_when_pushed() -> void:
 	skip_turn(c)
 	check(c.enemies[0]["hp"] == hp - 6 - Config.COLLISION_DAMAGE and int(c.enemies[0]["speed"]) == 7,
 		"in curva paga, resta dov'è, e l'avanzata del giocatore lo spinge")
+
+
+## Uno scontro che tiene nota di cosa fa davvero ogni nemico nel suo turno.
+class Watched extends "res://scripts/combat.gd":
+	var seen := {}
+
+	func _enemy_turn(index: int) -> void:
+		var from := int(enemies[index]["speed"])
+		var paid := [0]
+		var note := func(text: String) -> void:
+			if "troppo veloce per il tratto" in text:
+				paid[0] = int(text.get_slice("subisce ", 1))
+		logged.connect(note)
+		super(index)
+		logged.disconnect(note)
+		seen[index] = {"steps": int(enemies[index]["speed"]) - from, "pay": paid[0]}
+
+
+## Quello che lo schermo annuncia è quello che i nemici fanno.
+func test_enemy_preview() -> void:
+	var moved := 0
+	var paid := 0
+	for id: String in Config.ENCOUNTERS["rail"]:
+		for character: String in Roster.CHARACTERS:
+			for vehicle: String in Roster.VEHICLES:
+				var c := Watched.new()
+				c.rng.seed = 5
+				c.start(3, "rail", character, vehicle, -1, id)
+				c.player_hp = 100000
+				for e: Dictionary in c.enemies:
+					e["hp"] = 100000
+				for round_number in 12:
+					# Ogni tanto qualcuno viene spinto oltre il limite.
+					if round_number % 3 == 1:
+						c._advance(c.rng.randi_range(0, c.enemies.size() - 1), 3)
+					var plans := c.preview_enemies()
+					c.seen.clear()
+					c.hand.clear()
+					c.end_turn()
+					for i in c.enemies.size():
+						var where := "%s, %s su %s, turno %d, nemico %d" % [id, character, vehicle, round_number + 1, i]
+						check(plans[i]["steps"] == c.seen[i]["steps"], "mossa annunciata e mossa fatta: " + where)
+						check(plans[i]["pay"] == c.seen[i]["pay"], "danno annunciato e danno pagato: " + where)
+						moved += absi(plans[i]["steps"])
+						paid += plans[i]["pay"]
+	check(moved > 0 and paid > 0, "la prova ha visto nemici muoversi e pagare")
+	# Il cambio di binario si annuncia, anche se finirà in uno scontro.
+	var s := enemy_at(4, 2, [{"type": "switch"}])
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": true, "pay": 0}, "si annuncia il cambio di binario")
+	s.enemies[0]["wide"] = true
+	check(not s.preview_enemies()[0]["switch"], "chi sta a cavallo dei binari non lo cambia")
+	# Chi muore pagando non si sposta.
+	s = enemy_at(6, 2, [{"type": "switch"}])
+	s.enemies[0]["hp"] = 5
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": false, "pay": 6}, "chi muore pagando non si sposta")
+	s.enemies[0]["burn"] = 5
+	check(s.preview_enemies()[0]["pay"] == 0, "chi muore bruciato non arriva a pagare")
+	# Anche se il giocatore sta per morire si vede la mossa di tutti.
+	var g := Combat.new()
+	g.rng.seed = 1
+	g.start(0, "rail", "junkiddo", "atsniffer42b", -1, "predoni")
+	var healthy := g.preview_enemies()
+	g.player_hp = 1
+	check(g.preview_enemies() == healthy, "la mossa annunciata non dipende dalla vita del giocatore")
+	check(new_combat("foot").preview_enemies()[0] == {"steps": 0, "switch": false, "pay": 0}, "a piedi non si sposta nessuno")
+
+
+## L'anteprima gioca su una copia: lo scontro vero non se ne accorge.
+func test_preview_is_harmless() -> void:
+	var c := Combat.new()
+	c.rng.seed = 2
+	c.start(5, "rail", "junking", "atsniffer42b", -1, "predoni")
+	c.enemies[0]["burn"] = 3
+	var state := func() -> String:
+		return str([c.turn, c.speed, c.player_hp, c.player_block, c.guasto, c.energy, c.hand, c.draw_pile,
+			c.discard_pile, c.summons, c.enemies, c.rng.state, c.finished])
+	var before: String = state.call()
+	var heard := [0]
+	c.changed.connect(func() -> void: heard[0] += 1)
+	c.logged.connect(func(_t: String) -> void: heard[0] += 1)
+	c.enemy_hit.connect(func(_i: int, _a: int, _b: int) -> void: heard[0] += 1)
+	c.enemy_acted.connect(func(_i: int, _d: Dictionary) -> void: heard[0] += 1)
+	c.noted.connect(func(_t: String, _s: String, _i: int) -> void: heard[0] += 1)
+	c.preview_enemies()
+	check(state.call() == before, "l'anteprima non cambia lo scontro")
+	check(heard[0] == 0, "e non fa partire suoni né scritte")
 
 
 func test_lanes() -> void:
