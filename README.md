@@ -292,11 +292,11 @@ Video con l'audio: `anteprima/suoni.mp4`
 Prove da riga di comando:
 
     godot --headless --path . --script res://tests/test_combat.gd
+    godot --headless --path . --script res://tests/test_sound.gd
 
 Quanto è duro lo scontro in corsa, una coppia per volta (pochi secondi):
 
     godot --headless --path . --script res://tests/misura_corsa.gd -- junkiddo turbodiesel69
-    godot --headless --path . --script res://tests/test_sound.gd
 
 ## Regole implementate
 

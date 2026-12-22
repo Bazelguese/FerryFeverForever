@@ -679,19 +679,32 @@ class Watched extends "res://scripts/combat.gd":
 	func _enemy_turn(index: int) -> void:
 		var from := int(enemies[index]["speed"])
 		var paid := [0]
+		_drive_done = ""
 		var note := func(text: String) -> void:
 			if "troppo veloce per il tratto" in text:
 				paid[0] = int(text.get_slice("subisce ", 1))
+		var rams := [0]
+		var bump := func(_lost: int, kind: String, _speed_loss: int) -> void:
+			rams[0] += 1 if kind == "ram" else 0
 		logged.connect(note)
+		player_hit.connect(bump)
 		super(index)
 		logged.disconnect(note)
-		seen[index] = {"steps": int(enemies[index]["speed"]) - from, "pay": paid[0]}
+		player_hit.disconnect(bump)
+		seen[index] = {"steps": int(enemies[index]["speed"]) - from, "pay": paid[0], "drive": _drive_done, "hits": rams[0] > 0}
+
+	var _drive_done := ""
+
+	func _enemy_drives(index: int, drive: Dictionary) -> void:
+		_drive_done = drive.get("type", "")
+		super(index, drive)
 
 
 ## Quello che lo schermo annuncia è quello che i nemici fanno.
 func test_enemy_preview() -> void:
 	var moved := 0
 	var paid := 0
+	var hits := 0
 	for id: String in Config.ENCOUNTERS["rail"]:
 		for character: String in Roster.CHARACTERS:
 			for vehicle: String in Roster.VEHICLES:
@@ -712,19 +725,40 @@ func test_enemy_preview() -> void:
 					for i in c.enemies.size():
 						var where := "%s, %s su %s, turno %d, nemico %d" % [id, character, vehicle, round_number + 1, i]
 						check(plans[i]["steps"] == c.seen[i]["steps"], "mossa annunciata e mossa fatta: " + where)
+						check(plans[i]["switch"] == (c.seen[i]["drive"] == "switch"), "cambio di binario annunciato e tentato: " + where)
+						check(plans[i]["jump"] == (c.seen[i]["drive"] == "jump"), "salto annunciato e fatto: " + where)
+						check(plans[i]["hits"] == c.seen[i]["hits"], "ti viene addosso, annunciato e fatto: " + where)
+						hits += 1 if plans[i]["hits"] else 0
 						check(plans[i]["pay"] == c.seen[i]["pay"], "danno annunciato e danno pagato: " + where)
 						moved += absi(plans[i]["steps"])
 						paid += plans[i]["pay"]
-	check(moved > 0 and paid > 0, "la prova ha visto nemici muoversi e pagare")
+	check(moved > 0 and paid > 0 and hits > 0, "la prova ha visto nemici muoversi, pagare e venirti addosso")
 	# Il cambio di binario si annuncia, anche se finirà in uno scontro.
 	var s := enemy_at(4, 2, [{"type": "switch"}])
-	check(s.preview_enemies()[0] == {"steps": 0, "switch": true, "pay": 0}, "si annuncia il cambio di binario")
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": true, "jump": false, "hits": false, "pay": 0}, "si annuncia il cambio di binario")
 	s.enemies[0]["wide"] = true
 	check(not s.preview_enemies()[0]["switch"], "chi sta a cavallo dei binari non lo cambia")
+	# Un salto non è una frenata: scavalca e schiaccia, quindi si annuncia.
+	s = enemy_at(4, 2, [{"type": "jump", "amount": -3}])
+	s.enemies[0]["wide"] = true
+	s.speed = 1
+	check(s.preview_enemies()[0]["jump"], "il salto del ragno si annuncia come salto")
+	check(s.preview_enemies()[0]["hits"], "e si sa che ti cadrà addosso")
+	s.speed = 2
+	check(not s.preview_enemies()[0]["hits"], "se ti sposti, si sa che ti scavalca")
+	# Atterra oltre il tetto e poi frena: conta dove atterra, non dove finisce.
+	s = enemy_at(4, 1, [{"type": "jump", "amount": 3}])
+	s.enemies[0]["wide"] = true
+	s.speed = 7
+	check(s.preview_enemies()[0]["hits"], "ti cade addosso anche se poi frena e torna indietro")
+	s.turn = 2
+	s.enemies[0]["speed"] = 6
+	s.enemies[0]["hp"] = 5
+	check(not s.preview_enemies()[0]["jump"], "ma non se muore prima di farlo")
 	# Chi muore pagando non si sposta.
 	s = enemy_at(6, 2, [{"type": "switch"}])
 	s.enemies[0]["hp"] = 5
-	check(s.preview_enemies()[0] == {"steps": 0, "switch": false, "pay": 6}, "chi muore pagando non si sposta")
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 6}, "chi muore pagando non si sposta")
 	s.enemies[0]["burn"] = 5
 	check(s.preview_enemies()[0]["pay"] == 0, "chi muore bruciato non arriva a pagare")
 	# Anche se il giocatore sta per morire si vede la mossa di tutti.
@@ -734,7 +768,7 @@ func test_enemy_preview() -> void:
 	var healthy := g.preview_enemies()
 	g.player_hp = 1
 	check(g.preview_enemies() == healthy, "la mossa annunciata non dipende dalla vita del giocatore")
-	check(new_combat("foot").preview_enemies()[0] == {"steps": 0, "switch": false, "pay": 0}, "a piedi non si sposta nessuno")
+	check(new_combat("foot").preview_enemies()[0] == {"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 0}, "a piedi non si sposta nessuno")
 
 
 ## L'anteprima gioca su una copia: lo scontro vero non se ne accorge.

@@ -34,9 +34,9 @@ const CREATURE_TARGET_CHANCE := 0.5
 const FRAGILE_MULTIPLIER := 1.5
 
 # --- Velocità dei nemici in corsa ------------------------------------------
-## I nemici stanno alle stesse regole: salgono da soli, calano se colpiti,
-## si fanno male sopra il limite del tratto. In più, perché la loro velocità
-## conti qualcosa, ogni punto aggiunge danno ai loro attacchi. I dettagli
+## I nemici salgono da soli e calano se colpiti, come il giocatore. Però
+## frenano da soli prima dei limiti, e se qualcuno li spinge oltre pagano
+## all'inizio del loro turno. Se serve che la loro velocità conti di più, ogni punto aggiunge danno ai loro attacchi. I dettagli
 ## sono da decidere (DESIGN.md §9).
 const ENEMY_DAMAGE_PER_SPEED := 0
 

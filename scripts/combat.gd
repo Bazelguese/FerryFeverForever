@@ -312,13 +312,14 @@ func copy() -> RefCounted:
 
 ## Cosa faranno i nemici sui binari se il turno finisse adesso, uno per
 ## nemico: "steps" le caselle di cui si sposterà nel suo turno (negative
-## all'indietro), "switch" se cambierà binario, "pay" il danno che pagherà
-## per la troppa velocità. Si gioca il loro turno su una copia, così quello
-## che si annuncia è quello che succede.
+## all'indietro), "switch" se cambierà binario, "jump" se ci arriverà con un
+## salto, "hits" se la sua mossa ti colpirà (anche contro lo scudo), "pay" il
+## danno che pagherà per la troppa velocità. Si gioca il loro turno su una
+## copia, così quello che si annuncia è quello che succede.
 func preview_enemies() -> Array[Dictionary]:
 	var plans: Array[Dictionary] = []
 	for i in enemies.size():
-		plans.append({"steps": 0, "switch": false, "pay": 0})
+		plans.append({"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 0})
 	if not use_speed or finished:
 		return plans
 	var twin := copy()
@@ -335,8 +336,16 @@ func preview_enemies() -> Array[Dictionary]:
 		# Prima brucia, poi paga il limite: chi ne muore non fa altro.
 		var left: int = int(twin.enemies[i]["hp"]) - int(twin.enemies[i]["burn"])
 		plan["pay"] = twin.enemy_overspeed_damage(i) if left > 0 else 0
-		plan["switch"] = left > int(plan["pay"]) and not is_wide(i) and twin.current_drive(i).get("type", "") == "switch"
+		if left > int(plan["pay"]):
+			var drive: String = twin.current_drive(i).get("type", "")
+			plan["switch"] = drive == "switch" and not is_wide(i)
+			plan["jump"] = drive == "jump"
+		var on_hit := func(_lost: int, kind: String, _speed_loss: int) -> void:
+			if kind == "ram":
+				plan["hits"] = true
+		twin.player_hit.connect(on_hit)
 		twin._enemy_turn(i)
+		twin.player_hit.disconnect(on_hit)
 		plan["steps"] = int(twin.enemies[i]["speed"]) - from
 	return plans
 
@@ -1121,7 +1130,8 @@ func _apply_speed_limit() -> void:
 		str(segment["name"]).to_lower(), speed, segment["limit"], damage])
 
 
-## Il turno di un nemico: bruciatura, mossa da pilota, azione, limite del tratto.
+## Il turno di un nemico: bruciatura, limite del tratto, frenata, mossa da
+## pilota, azione.
 func _enemy_turn(index: int) -> void:
 	var e := enemies[index]
 	var name: String = e["name"]

@@ -809,6 +809,7 @@ const ICONS := {
 	"weak": ["..xxx..", "..xxx..", "..xxx..", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."],
 	"faster": ["...x...", "..xxx..", ".xxxxx.", "xxxxxxx", "..xxx..", "..xxx..", "..xxx.."],
 	"swap": ["..x....", ".xxxxxx", "..x....", ".......", "....x..", "xxxxxx.", "....x.."],
+	"jump": ["..xxx..", ".x...x.", "x....x.", "x...xxx", ".....x.", ".......", "......."],
 	"hold": [".......", ".......", "xxxxxxx", ".......", "xxxxxxx", ".......", "......."],
 }
 
@@ -833,7 +834,7 @@ func _enemy_info(i: int) -> Dictionary:
 	if int(e["fiacco"]) > 0:
 		marks.append(["weak", str(e["fiacco"]), UI.SKY, "FIACCO"])
 	var info := {"marks": marks, "name": str(e["name"]).to_upper(), "hp": int(e["hp"]), "max": int(e["max_hp"]),
-		"intent": [], "note": "", "drive": []}
+		"intent": [], "note": "", "drive": [], "hits": bool(plan.get("hits", false))}
 	if combat.finished:
 		return info
 	var intent: Dictionary = combat.current_intent(i)
@@ -858,6 +859,9 @@ func _enemy_info(i: int) -> Dictionary:
 		var steps: int = plan["steps"]
 		if plan["switch"]:
 			info["drive"] = ["swap", "%+d" % steps if steps != 0 else ""]
+		elif plan["jump"]:
+			# Non è una frenata: scavalca, e schiaccia chi trova dove atterra.
+			info["drive"] = ["jump", "%+d" % steps if steps != 0 else "0"]
 		elif steps == 0:
 			info["drive"] = ["hold", "0"]
 		else:
@@ -921,7 +925,7 @@ func _intent_tab(cx: float, bottom: float, info: Dictionary, i: int) -> Rect2:
 		x += UI.width(UI.small(), note, UI.SMALL) + 4.0
 	if not drive.is_empty():
 		draw_rect(Rect2(x, rect.position.y + 3.0, 1, 9), UI.FAINT)
-		_chip(x + 4.0, rect.position.y + 4.0, drive[0], drive[1], UI.AMBER)
+		_chip(x + 4.0, rect.position.y + 4.0, drive[0], drive[1], UI.RED if info["hits"] else UI.AMBER)
 	return rect
 
 

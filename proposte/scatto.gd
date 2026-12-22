@@ -9,6 +9,7 @@ extends Control
 ## "scontro=predoni" (o un altro di Config.ENCOUNTERS) sceglie i nemici;
 ## "velocita=7" e "carte=sgasata_nera,frenata" mettono quella velocità e quella
 ## mano, per guardare i numeri del momento sulle carte;
+## "mossa=2" fa partire i nemici da quel punto delle loro mosse da pilota;
 ## "bersaglio" sceglie la prima carta che vuole un bersaglio e mostra la scelta.
 
 const Main := preload("res://scripts/main.gd")
@@ -48,6 +49,9 @@ func _process(_delta: float) -> void:
 				main.combat.speed = int(arg.trim_prefix("velocita="))
 			elif arg.begins_with("carte="):
 				main.combat.set_hand(Array(arg.trim_prefix("carte=").split(",")))
+			elif arg.begins_with("mossa="):
+				for enemy: Dictionary in main.combat.enemies:
+					enemy["drive_index"] = int(arg.trim_prefix("mossa=")) % maxi(1, (enemy["drive"] as Array).size())
 		if main.get("combat") != null:
 			main.combat.changed.emit()
 	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
