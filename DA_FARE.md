@@ -8,6 +8,9 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 
 ## 1. Il cuore del gioco: lo scontro — IN CORSO
 
+- **La base del bilanciamento**: FATTO (`DESIGN.md` §6.4). Scala (1 energia ≈ 5 danni), durata e vita persa per tipo di scontro, valori di riferimento, contraccolpo al 20%.
+  - Da fare: ricalcolare carte, nemici, stati e limiti su questa base.
+  - **Da decidere con Davide**: i numeri della corsa (`DESIGN.md` §6.3) sono stati scelti senza questa base e non la rispettano. Vita dei nemici 72-120 contro circa 50 per uno normale; contraccolpo nel gioco ancora al 75%; giocando con attenzione il computer perde il 41-54% della vita invece del 10-15%, in 3-5 turni invece di 4-6.
 - FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più, salvo per un soffio contro i predoni con l'ATSniffer42b. Si misura con `tests/misura_corsa.gd`.
   - Da fare: Davide gioca qualche scontro e dice se è divertente.
 - PASSO SUCCESSIVO — **Lo scontro a piedi**: ora è lo stesso gioco senza velocità, e si vince quasi sempre anche giocando a caso. Cosa prende il posto della velocità?
