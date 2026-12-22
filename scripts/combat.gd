@@ -287,10 +287,22 @@ func can_play(hand_index: int) -> bool:
 	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
 	if use_speed and speed < CardDB.speed_needed(card["id"], scenario):
 		return false
+	# Uno scarico vuole almeno un punto da bruciare: a velocità zero, o con
+	# un altro mezzo attaccato dietro, è spento.
+	if use_speed:
+		for effect: Dictionary in CardDB.face(card["id"], scenario)["effects"]:
+			if effect["type"] == "brake" and brake_amount(effect) <= 0:
+				return false
 	# E una che vale solo sullo stesso binario vuole un nemico lì.
 	if use_speed and CardDB.needs_same_lane(card["id"], scenario) and not same_lane():
 		return false
 	return energy >= card_cost(card)
+
+
+## Quanta velocità brucerebbe adesso uno scarico: fino al suo tetto, ma senza
+## arretrare addosso a chi sta dietro.
+func brake_amount(effect: Dictionary) -> int:
+	return mini(int(effect["max"]), _room_behind(PLAYER)) if use_speed else 0
 
 
 ## Vero se la carta colpisce un nemico solo e ce n'è più d'uno da scegliere.
@@ -782,6 +794,15 @@ func _apply_effects(effects: Array, target: int) -> void:
 						_advance(PLAYER, amount)
 					else:
 						_lose_speed(-amount)
+			"brake":
+				var burned := _lose_speed(brake_amount(effect))
+				if effect.has("damage_per") and burned > 0:
+					_damage_enemy(target, burned * int(effect["damage_per"]) + strength + turn_damage)
+				if effect.has("block_per"):
+					player_block += burned * int(effect["block_per"])
+				if effect.has("turbo_bonus"):
+					turbo += burned + int(effect["turbo_bonus"])
+					noted.emit("Turbo %d" % turbo, "player", PLAYER)
 			"draw":
 				_draw(amount)
 			"block_to_damage":

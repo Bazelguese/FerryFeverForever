@@ -869,6 +869,9 @@ func _card_target(face: Dictionary) -> Array:
 		return [Vector2(hud.summons_left() + 40.0, hud.summons_top() + 16.0), UI.AMBER]
 	var kinds := {}
 	for effect: Dictionary in face["effects"]:
+		if effect["type"] == "brake":
+			# Uno scarico è quello che fa coi punti bruciati.
+			kinds["damage" if effect.has("damage_per") else ("block" if effect.has("block_per") else "speed")] = true
 		kinds[effect["type"]] = true
 	for kind: String in ["damage", "damage_per_consumed", "block_to_damage", "status", "enemy_speed", "enemy_block_damage"]:
 		if kinds.has(kind) and not (kind == "status" and str(face["effects"][0].get("status", "")) == "forza"):
@@ -917,6 +920,16 @@ func _on_card_played(id: String, hand_index: int) -> void:
 					Color(0.3, 0.95, 0.7) if amount >= 0 else Color(1.0, 0.55, 0.25), false)
 				if combat.use_speed and amount != 0:
 					Sound.play("speed_up" if amount > 0 else "speed_down", 1.0, 0.06)
+			"brake":
+				# La carta è annunciata prima dei suoi effetti: la velocità è
+				# ancora tutta lì, quindi si sa quanta ne brucerà.
+				if effect.has("damage_per"):
+					stage.play_swing()
+				_float_text(Vector2(96, 214), "-%d velocità" % combat.brake_amount(effect), Color(1.0, 0.55, 0.25), false)
+				Sound.play("speed_down", 1.0, 0.06)
+				if effect.has("block_per"):
+					_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
+					Sound.play("shield", 1.0, 0.06)
 			"block":
 				_float_text(cart_anchor() + Vector2(50, 22), "+scudo", Color(0.45, 0.8, 1.0), false)
 				Sound.play("shield", 1.0, 0.06)

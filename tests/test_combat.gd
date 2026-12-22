@@ -32,6 +32,9 @@ func _init() -> void:
 	test_ats_object()
 	test_turbo_object()
 	test_block_to_damage()
+	test_brake_cards()
+	test_brake_blocked_from_behind()
+	test_order_example()
 	test_statuses()
 	test_enemy_speed()
 	test_lanes()
@@ -165,7 +168,7 @@ func test_two_faces() -> void:
 	var rail := new_combat("rail")
 	rail.speed = 3
 	check(play_only(rail, "frenata"), "Frenata giocabile in corsa")
-	check(rail.speed == 1, "Frenata toglie 2 velocità")
+	check(rail.speed == 0, "Frenata brucia fino a 3 velocità")
 	var foot := new_combat("foot")
 	check(play_only(foot, "frenata"), "Portellone corazzato giocabile a piedi")
 	check(foot.player_block == 6, "Portellone corazzato dà 6 scudo")
@@ -318,7 +321,7 @@ func test_ats_object() -> void:
 	var c := new_combat("rail", "junkiddo", "atsniffer42b")
 	c.speed = 3
 	play_only(c, "frenata")
-	check(c.player_block == 8 + 2 * 2, "ATSniffer42b: perdere 2 velocità con una carta dà 4 scudo in più")
+	check(c.player_block == 3 * 2 + 3 * 2, "ATSniffer42b: perdere 3 velocità con una carta dà 6 scudo in più")
 	# Vale anche per i colpi nemici.
 	c = new_combat("rail", "junkiddo", "atsniffer42b")
 	c.hand.clear()
@@ -333,7 +336,7 @@ func test_ats_object() -> void:
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 3
 	play_only(c, "inchiodata_emergenza")
-	check(c.player_block == 8, "senza ATSniffer42b perdere velocità non dà scudo")
+	check(c.player_block == 3 * 4, "senza ATSniffer42b perdere velocità non dà scudo")
 
 
 func test_turbo_object() -> void:
@@ -351,7 +354,7 @@ func test_turbo_object() -> void:
 	play_only(c, "accelerata_appariscente")
 	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "sgasata_nera")
-	check(c.enemies[0]["hp"] == hp - (6 + 3), "Accelerata appariscente: +3 danni per questo turno")
+	check(c.enemies[0]["hp"] == hp - (2 + 3 + 3), "Accelerata appariscente: +3 danni per questo turno")
 	skip_turn(c)
 	check(c.turn_damage == 0, "il bonus ai danni dura solo un turno")
 
@@ -369,6 +372,119 @@ func test_block_to_damage() -> void:
 	hp = c.enemies[0]["hp"]
 	play_only(c, "carica_euforica")
 	check(c.enemies[0]["hp"] == hp - 5 and c.player_block == 0, "Paraurti rimovibile: metà dello scudo in danno")
+
+
+## Un nemico lontano sull'altro binario, e la velocità che serve.
+func at_speed(value: int, character: String = "junkiddo", vehicle: String = "turbodiesel69") -> Combat:
+	var c := new_combat("rail", character, vehicle)
+	c.enemies[0]["speed"] = 9
+	c.speed = value
+	return c
+
+
+## Gli scarichi: bruciano velocità fino a un tetto, e valgono a punto.
+func test_brake_cards() -> void:
+	var c := at_speed(7)
+	var hp: int = c.enemies[0]["hp"]
+	check(play_only(c, "schianto_in_derapata"), "Schianto giocabile")
+	check(c.enemies[0]["hp"] == hp - 20 and c.speed == 2 + Config.TURBO_SPEED_GAIN, "Schianto a 7: brucia 5, 20 danni")
+	c = at_speed(3)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata")
+	check(c.enemies[0]["hp"] == hp - 12, "Schianto a 3: brucia 3, 12 danni")
+	check(not play_only(at_speed(0), "schianto_in_derapata"), "Schianto a 0: spenta")
+	c = at_speed(5)
+	c.strength = 2
+	c.turn_damage = 3
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata")
+	check(c.enemies[0]["hp"] == hp - 25, "Forza e danni del turno si sommano una volta sola")
+	c = at_speed(5)
+	play_only(c, "inchiodata_emergenza")
+	check(c.speed == 2 and c.player_block == 12, "Inchiodata a 5: brucia 3, 12 scudo")
+	c = at_speed(5, "junkiddo", "atsniffer42b")
+	play_only(c, "frenata")
+	check(c.speed == 2 and c.player_block == 6 + 6, "Frenata a 5: 6 scudo più 6 dell'oggetto")
+	c = at_speed(5, "junking")
+	play_only(c, "manovra_esperta")
+	check(c.speed == 2 and c.turbo == 4, "Manovra esperta a 5: Turbo pari alla velocità persa, più 1")
+	c = at_speed(1, "junking")
+	play_only(c, "manovra_esperta")
+	check(c.speed == 0 and c.turbo == 2, "Manovra esperta a 1")
+	c = at_speed(3, "junking")
+	play_only(c, "fuorigiri")
+	check(c.speed == 6 and c.guasto == 3, "Fuorigiri: +3 velocità e Guasto 3")
+	c = at_speed(7)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "sgasata_nera")
+	check(c.enemies[0]["hp"] == hp - 10, "Sgasata a 7: accelera a 8, poi 2 + 8 danni")
+	check(CardDB.is_targeted("schianto_in_derapata", "rail"), "Schianto si mira")
+	for id: String in ["inchiodata_emergenza", "frenata", "manovra_esperta"]:
+		check(not CardDB.is_targeted(id, "rail"), "non si mira: " + id)
+	# Potenziate: gli scarichi valgono 1 in più per punto.
+	c = at_speed(7)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata+")
+	check(c.enemies[0]["hp"] == hp - 25, "Schianto+: 5 per punto")
+	c = at_speed(5)
+	play_only(c, "inchiodata_emergenza+")
+	check(c.player_block == 15, "Inchiodata+: 5 per punto")
+	c = at_speed(5, "junkiddo", "atsniffer42b")
+	play_only(c, "frenata+")
+	check(c.player_block == 9 + 6, "Frenata+: 3 per punto più l'oggetto")
+	c = at_speed(5, "junking")
+	play_only(c, "manovra_esperta+")
+	check(c.turbo == 5, "Manovra esperta+: Turbo pari alla velocità persa, più 2")
+	c = at_speed(3, "junking")
+	play_only(c, "fuorigiri+")
+	check(c.speed == 7 and c.guasto == 2, "Fuorigiri+: +4 velocità e Guasto 2")
+	c = at_speed(6)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "sgasata_nera+")
+	check(c.enemies[0]["hp"] == hp - 13, "Sgasata+ a 6: +2 velocità, poi 5 + 8 danni")
+	# Le regole scritte sulla carta.
+	check(CardDB.face_lines("schianto_in_derapata", "rail") == (["Freni fino a 5", "4 danni per punto"] as Array[String]), "testo di Schianto")
+	check(CardDB.face_lines("frenata", "rail") == (["Freni fino a 3", "2 scudo per punto"] as Array[String]), "testo di Frenata")
+	check(CardDB.face_lines("sgasata_nera", "rail") == (["+1 velocità", "Danni 2 + vel."] as Array[String]), "testo di Sgasata")
+	check(CardDB.face_lines("manovra_esperta", "rail") == (["Freni fino a 3", "Turbo: persa +1"] as Array[String]), "testo di Manovra esperta")
+
+
+## Con un nemico attaccato dietro non si può frenare, o solo in parte.
+func test_brake_blocked_from_behind() -> void:
+	var c := at_speed(6)
+	c.enemies[0]["lane"] = c.player_lane
+	c.enemies[0]["speed"] = 5
+	for id: String in ["schianto_in_derapata", "inchiodata_emergenza"]:
+		check(not play_only(c, id), "attaccato dietro: la frenata è spenta (%s)" % id)
+	c.enemies[0]["speed"] = 4
+	var hp: int = c.enemies[0]["hp"]
+	check(play_only(c, "schianto_in_derapata"), "con una casella libera si gioca")
+	check(c.enemies[0]["hp"] == hp - 4, "e brucia solo quella: 4 danni")
+
+
+## L'esempio del progetto, con uno scudo che assorbe tutto: così l'oggetto
+## del mezzo non scatta.
+func test_order_example() -> void:
+	var c := at_speed(7)
+	c.turn = 2  # curva, limite 4
+	c.enemies[0]["block"] = 999
+	c.set_hand(["sgasata_nera", "schianto_in_derapata"])
+	c.play_card(0)
+	c.play_card(0)
+	check(c.enemies[0]["block"] == 999 - 30 and c.speed == 3, "Sgasata poi Schianto: 30 danni, si chiude a 3")
+	check(c.overspeed_damage() == 0, "e non si paga il limite")
+	c = at_speed(7)
+	c.turn = 2
+	c.enemies[0]["block"] = 999
+	c.set_hand(["sgasata_nera", "schianto_in_derapata"])
+	c.play_card(1)
+	c.play_card(0)
+	check(c.enemies[0]["block"] == 999 - 25 and c.speed == 3, "Schianto poi Sgasata: 25 danni")
+	c = at_speed(7)
+	c.turn = 2
+	c.enemies[0]["block"] = 999
+	play_only(c, "sgasata_nera")
+	check(c.speed == 8 and c.overspeed_damage() == 12, "solo Sgasata: si chiude a 8 e si pagano 12 vita")
 
 
 func test_statuses() -> void:
@@ -416,7 +532,8 @@ func test_enemy_speed() -> void:
 	# Cala quando viene colpito: 1 ogni 5 punti di vita persi.
 	c.enemies[0]["speed"] = 4
 	c.enemies[0]["block"] = 0
-	play_only(c, "sgasata_nera")  # 6 danni
+	c.speed = 3
+	play_only(c, "sgasata_nera")  # 2 + 4 danni
 	check(c.enemies[0]["speed"] == 2, "6 danni tolgono 2 velocità al nemico")
 	# La velocità rende più forti i suoi attacchi.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
@@ -670,11 +787,12 @@ func test_upgraded_cards() -> void:
 				better = true
 		check(better, "potenziare cambia almeno una faccia: " + id)
 	# La carta di partenza non viene toccata.
-	check(CardDB.face("frenata", "rail")["effects"][1]["amount"] == 8, "la carta normale resta com'era")
-	check(CardDB.face("frenata+", "rail")["effects"][1]["amount"] == 8 + CardDB.UPGRADE_AMOUNT, "Frenata+: più scudo in corsa")
+	check(CardDB.face("frenata", "rail")["effects"][0]["block_per"] == 2, "la carta normale resta com'era")
+	check(CardDB.face("frenata+", "rail")["effects"][0]["block_per"] == 3, "Frenata+: più scudo per punto in corsa")
 	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 6 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
-	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 1, "Fuorigiri+: meno Guasto")
-	check(CardDB.speed_needed("frenata+", "rail") == 2, "la velocità persa non cambia")
+	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 2, "Fuorigiri+: meno Guasto")
+	check(CardDB.face("frenata+", "rail")["effects"][0]["max"] == 3, "il tetto della frenata non cambia")
+	check(CardDB.speed_needed("vandalismo+", "rail") == 1, "né la velocità fissa che una carta toglie")
 	# Nello scontro si gioca come le altre.
 	var c := new_combat("foot")
 	check(play_only(c, "frenata+") and c.player_block == 6 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
@@ -766,17 +884,17 @@ func test_turbo_and_guasto() -> void:
 	c.speed = 4
 	c.enemies[0]["speed"] = 9
 	check(play_only(c, "manovra_esperta"), "Manovra esperta giocabile")
-	check(c.speed == 2 and c.turbo == 3, "Manovra esperta: -2 velocità e Turbo 3")
+	check(c.speed == 1 and c.turbo == 4, "Manovra esperta: brucia 3 velocità e dà Turbo 4")
 	skip_turn(c)
-	check(c.speed == 2 + Config.SPEED_PER_TURN + 3 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
+	check(c.speed == 1 + Config.SPEED_PER_TURN + 4 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
 	# Guasto: il contrario.
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.enemies[0]["speed"] = 9
 	c.speed = 3
 	play_only(c, "fuorigiri")
-	check(c.speed == 5 and c.guasto == 2, "Fuorigiri: +2 velocità e Guasto 2")
+	check(c.speed == 6 and c.guasto == 3, "Fuorigiri: +3 velocità e Guasto 3")
 	skip_turn(c)
-	check(c.speed == 5 + Config.SPEED_PER_TURN - 2 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
+	check(c.speed == 6 + Config.SPEED_PER_TURN - 3 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
 	# Insieme si annullano.
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.enemies[0]["speed"] = 9
@@ -854,14 +972,16 @@ func test_junking() -> void:
 
 
 func test_zero_speed() -> void:
-	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
+	# Una frenata vuole almeno un punto da bruciare.
 	var c := new_combat("rail", "junkiddo", "atsniffer42b")
 	c.speed = 0
 	check(not play_only(c, "frenata"), "a velocità zero una frenata non si attiva")
 	c.speed = 1
-	check(not play_only(c, "frenata"), "né con meno velocità di quella che toglie")
-	c.speed = 2
-	check(play_only(c, "frenata"), "con abbastanza velocità sì")
+	check(play_only(c, "frenata"), "con 1 si attiva")
+	check(c.speed == 0 and c.player_block == 2 + 2, "e vale per quel punto solo")
+	# Una carta che toglie una velocità fissa ne vuole abbastanza.
+	c.speed = 0
+	check(not play_only(c, "vandalismo"), "a velocità zero Vandalismo non si attiva")
 	# A piedi la stessa carta non ha questo limite.
 	c = new_combat("foot", "junkiddo", "atsniffer42b")
 	check(play_only(c, "frenata"), "a piedi la faccia della carta non toglie velocità")
