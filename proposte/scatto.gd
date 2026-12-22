@@ -7,6 +7,8 @@ extends Control
 ## Il primo argomento è la schermata: rail, foot, menu, mazzo oppure mappa.
 ## Con l'ultimo il puntatore viene portato sopra la carta indicata.
 ## "scontro=predoni" (o un altro di Config.ENCOUNTERS) sceglie i nemici;
+## "velocita=7" e "carte=sgasata_nera,frenata" mettono quella velocità e quella
+## mano, per guardare i numeri del momento sulle carte;
 ## "bersaglio" sceglie la prima carta che vuole un bersaglio e mostra la scelta.
 
 const Main := preload("res://scripts/main.gd")
@@ -40,6 +42,14 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	frames += 1
+	if frames == 140:
+		for arg in args:
+			if arg.begins_with("velocita="):
+				main.combat.speed = int(arg.trim_prefix("velocita="))
+			elif arg.begins_with("carte="):
+				main.combat.set_hand(Array(arg.trim_prefix("carte=").split(",")))
+		if main.get("combat") != null:
+			main.combat.changed.emit()
 	if frames == 150 and args.size() > 4 and args[4].is_valid_int():
 		main.card_views[int(args[4])]._on_hover(true)
 	if frames > 150 and "sopra" in args and not main.hud.enemy_rects.is_empty():
