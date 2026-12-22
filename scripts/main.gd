@@ -724,6 +724,7 @@ func _rebuild_hand(deal: bool) -> void:
 		var card: Dictionary = combat.hand[i]
 		view.in_hand = true
 		view.setup(card["id"], scenario, combat.can_play(i), combat.card_cost(card))
+		view.live = combat.live_lines(i)
 		if i == _picking:
 			view.selected = true
 			view.z_index = 10

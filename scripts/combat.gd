@@ -372,6 +372,50 @@ func brake_amount(effect: Dictionary) -> int:
 	return mini(int(effect["max"]), _room_behind(PLAYER)) if use_speed else 0
 
 
+## Le righe di una carta in mano coi numeri di adesso, se dipendono dalla
+## velocità; vuoto se vale la regola scritta sulla carta. Contano la velocità
+## che la carta stessa dà, la Forza, i danni in più del turno e lo scudo
+## dell'oggetto; non contano lo stato del bersaglio né gli scontri.
+func live_lines(hand_index: int) -> Array[String]:
+	var none: Array[String] = []
+	if not use_speed or hand_index < 0 or hand_index >= hand.size():
+		return none
+	var lines: Array[String] = []
+	var depends := false
+	var pace := speed
+	var extra := strength + turn_damage
+	for effect: Dictionary in CardDB.face(hand[hand_index]["id"], scenario)["effects"]:
+		var per_speed := int(effect.get("per_speed", 0))
+		match effect["type"]:
+			"brake":
+				var burned := brake_amount(effect)
+				if burned <= 0:
+					return none
+				depends = true
+				pace -= burned
+				lines.append("Freni %d" % burned)
+				if effect.has("damage_per"):
+					lines.append("%d danni" % (burned * int(effect["damage_per"]) + extra))
+				if effect.has("block_per"):
+					lines.append("%d scudo" % (burned * int(effect["block_per"]) + _ats_block(burned)))
+				if effect.has("turbo_bonus"):
+					lines.append("Turbo %d" % (burned + int(effect["turbo_bonus"])))
+				continue
+			"speed":
+				pace = clampi(pace + int(effect["amount"]), 0, Config.TRACK_CELLS - 1)
+			"turn_damage":
+				extra += int(effect["amount"])
+		if per_speed == 0:
+			lines.append_array(CardDB.effect_lines([effect]))
+			continue
+		depends = true
+		var now := effect.duplicate()
+		now.erase("per_speed")
+		now["amount"] = int(effect["amount"]) + per_speed * pace + (extra if effect["type"] == "damage" else 0)
+		lines.append_array(CardDB.effect_lines([now]))
+	return lines if depends else none
+
+
 ## Vero se la carta colpisce un nemico solo e ce n'è più d'uno da scegliere.
 func needs_target(hand_index: int) -> bool:
 	if hand_index < 0 or hand_index >= hand.size():
@@ -1012,11 +1056,16 @@ func _lose_speed(amount: int) -> int:
 		return 0
 	speed -= lost
 	# Oggetto dell'ATSniffer42b.
-	if vehicle == "atsniffer42b" and use_speed:
-		var gained := lost * Config.ATS_BLOCK_PER_SPEED_LOST
+	var gained := _ats_block(lost)
+	if gained > 0:
 		player_block += gained
 		noted.emit("+%d scudo" % gained, "player", PLAYER)
 	return lost
+
+
+## Scudo che l'oggetto dell'ATSniffer42b dà per la velocità persa.
+func _ats_block(lost: int) -> int:
+	return lost * Config.ATS_BLOCK_PER_SPEED_LOST if vehicle == "atsniffer42b" and use_speed else 0
 
 
 func _summon(card: Dictionary, face: Dictionary) -> void:

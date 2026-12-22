@@ -81,6 +81,9 @@ var selected := false
 ## chi la riceve guarda dove è stata lasciata.
 var dropped := false
 
+## Righe coi numeri del momento (Combat.live_lines); vuoto: vale la regola.
+var live: Array[String] = []
+
 var _grab := Vector2.ZERO
 var _drag_from := Vector2.ZERO
 var _motion: Tween
@@ -256,7 +259,7 @@ func _draw() -> void:
 	# Regole: le righe troppo lunghe vanno a capo; i numeri prendono il
 	# colore della parola chiave della riga.
 	var rows: Array = []
-	for rule in CardDB.face_lines(card_id, scenario):
+	for rule in (live if not live.is_empty() else CardDB.face_lines(card_id, scenario)):
 		var key := _key_color(rule, light)
 		for piece in _wrap(rule.to_upper(), small, TEXT_WIDTH):
 			rows.append([piece, key])
@@ -270,6 +273,16 @@ func _draw() -> void:
 		rows.append(["...", soft])
 	for i in rows.size():
 		_rule_line(top + 7.0 + i * 8.0, rows[i][0], ink, rows[i][1])
+	if not live.is_empty():
+		# Sopra il numero del momento; in fondo, spenta, la regola che lo dà.
+		# In mano questa parte si vede solo alzando la carta.
+		var rule_rows: Array[String] = []
+		for rule in CardDB.face_lines(card_id, scenario):
+			# Qui in basso non c'è la bandierina: si scrive quasi fino al bordo.
+			rule_rows.append_array(_wrap(rule.to_upper(), small, w - TEXT_LEFT - 3.0))
+		var base := h - 4.0 - 8.0 * rule_rows.size()
+		for i in rule_rows.size():
+			draw_string(small, Vector2(TEXT_LEFT, base + 7.0 + i * 8.0), rule_rows[i], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.SMALL, soft)
 
 	# Costo: cifra grande sull'illustrazione. Verde se la carta è scontata.
 	var discounted := cost < CardDB.cost(card_id, scenario)

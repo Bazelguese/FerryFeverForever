@@ -35,6 +35,8 @@ func _init() -> void:
 	test_brake_cards()
 	test_brake_blocked_from_behind()
 	test_order_example()
+	test_live_lines()
+	test_live_lines_are_true()
 	test_statuses()
 	test_enemy_speed()
 	test_enemy_braking()
@@ -489,6 +491,59 @@ func test_order_example() -> void:
 	c.enemies[0]["block"] = 999
 	play_only(c, "sgasata_nera")
 	check(c.speed == 8 and c.overspeed_damage() == 12, "solo Sgasata: si chiude a 8 e si pagano 12 vita")
+
+
+func live(c: Combat, id: String) -> Array[String]:
+	c.set_hand([id])
+	return c.live_lines(0)
+
+
+## In mano le carte che dipendono dalla velocità dicono il numero del momento.
+func test_live_lines() -> void:
+	var c := at_speed(7)
+	check(live(c, "sgasata_nera") == (["+1 velocità", "10 danni"] as Array[String]), "Sgasata a 7: 10 danni")
+	check(live(c, "sgasata_nera+") == (["+2 velocità", "14 danni"] as Array[String]), "Sgasata+ a 7: 14 danni")
+	check(live(c, "schianto_in_derapata") == (["Freni 5", "20 danni"] as Array[String]), "Schianto a 7: 20 danni")
+	check(live(c, "inchiodata_emergenza") == (["Freni 3", "12 scudo"] as Array[String]), "Inchiodata a 7: 12 scudo")
+	c.strength = 2
+	c.turn_damage = 3
+	check(live(c, "sgasata_nera") == (["+1 velocità", "15 danni"] as Array[String]), "contano Forza e danni del turno")
+	check(live(c, "schianto_in_derapata") == (["Freni 5", "25 danni"] as Array[String]), "una volta sola anche per lo Schianto")
+	c = at_speed(9)
+	c.enemies[0]["speed"] = 5
+	check(live(c, "sgasata_nera") == (["+1 velocità", "11 danni"] as Array[String]), "sull'ultima casella non si accelera: 11 danni")
+	c = at_speed(3)
+	check(live(c, "schianto_in_derapata") == (["Freni 3", "12 danni"] as Array[String]), "Schianto a 3: 12 danni")
+	c = at_speed(7, "junkiddo", "atsniffer42b")
+	check(live(c, "frenata") == (["Freni 3", "12 scudo"] as Array[String]), "Frenata comprende lo scudo dell'oggetto")
+	c = at_speed(4, "junkiddo", "atsniffer42b")
+	check(live(c, "slancio_in_curva") == (["4 scudo"] as Array[String]), "Slancio in curva a 4: 4 scudo")
+	c = at_speed(5, "junking")
+	check(live(c, "manovra_esperta") == (["Freni 3", "Turbo 4"] as Array[String]), "Manovra esperta a 5: Turbo 4")
+	# Chi non dipende dalla velocità, o non può frenare, tiene la sua regola.
+	check(live(c, "iniezione").is_empty(), "Iniezione non cambia con la velocità")
+	check(live(at_speed(0), "schianto_in_derapata").is_empty(), "a velocità zero resta la regola")
+	var foot := new_combat("foot")
+	for id: String in CardDB.CARDS:
+		check(live(foot, id).is_empty(), "a piedi resta la regola: " + id)
+
+
+## Il numero scritto è quello che la carta fa, a ogni velocità.
+func test_live_lines_are_true() -> void:
+	for value in range(1, 10):
+		for id: String in ["sgasata_nera", "schianto_in_derapata", "sgasata_nera+", "schianto_in_derapata+"]:
+			var c := at_speed(value)
+			c.enemies[0]["speed"] = 5
+			c.enemies[0]["block"] = 999
+			var said := int(live(c, id)[1])
+			c.play_card(0)
+			check(999 - int(c.enemies[0]["block"]) == said, "danni scritti e danni fatti: %s a %d" % [id, value])
+		for id: String in ["frenata", "slancio_in_curva", "frenata+"]:
+			var c := at_speed(value, "junkiddo", "atsniffer42b")
+			c.enemies[0]["speed"] = 5
+			var said := int(live(c, id)[-1])
+			c.play_card(0)
+			check(c.player_block == said, "scudo scritto e scudo preso: %s a %d" % [id, value])
 
 
 func test_statuses() -> void:
