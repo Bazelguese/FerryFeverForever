@@ -37,6 +37,8 @@ func _init() -> void:
 	test_order_example()
 	test_statuses()
 	test_enemy_speed()
+	test_enemy_braking()
+	test_enemy_pays_when_pushed()
 	test_lanes()
 	test_big_enemy()
 	test_enemy_drive()
@@ -539,14 +541,78 @@ func test_enemy_speed() -> void:
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["speed"] = 3
 	check(c.enemy_attack_damage(0, c.current_intent(0)) == 8 + 3 * Config.ENEMY_DAMAGE_PER_SPEED, "la velocità del nemico si somma ai suoi attacchi")
-	# Sopra il limite si fa male da solo.
-	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	skip_turn(c)  # turno 2: curva, limite 4
-	c.enemies[0]["speed"] = 6
-	check(c.enemy_overspeed_damage(0) == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+
+
+## Un nemico in corsa a "enemy" caselle, al turno "turn_number", col giocatore
+## fermo in fondo sull'altro binario.
+func enemy_at(enemy: int, turn_number: int, drive: Array = []) -> Combat:
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	c.turn = turn_number
+	c.enemies[0]["speed"] = enemy
+	c.enemies[0]["drive"] = drive
+	c.enemies[0]["drive_index"] = 0
+	return c
+
+
+## Da solo un nemico non supera il limite: frena prima dei tratti stretti.
+func test_enemy_braking() -> void:
+	# Turno 1: rettilineo, ma il prossimo tratto è la curva (limite 4).
+	var c := enemy_at(6, 1)
+	check(c.speed_cap() == 4, "il tetto è il più basso tra questo limite e il prossimo")
 	var hp: int = c.enemies[0]["hp"]
-	skip_turn(c)  # sale a 7: 3 sopra il limite
-	check(c.enemies[0]["hp"] == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == hp, "prima della curva frena da solo, senza danni")
+	c = enemy_at(3, 1, [{"type": "speed", "amount": 2}])
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4, "accelera, ma non oltre il tetto")
+	# L'avanzamento automatico si ferma al tetto (turno 2: curva, poi libero).
+	c = enemy_at(4, 2)
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == int(c.enemies[0]["max_hp"]), "al limite tiene la velocità e non paga")
+	c = enemy_at(2, 2)
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 3, "sotto il tetto avanza da solo di uno")
+	# Il ragno che atterra oltre il tetto frena dopo l'atterraggio.
+	c = enemy_at(3, 1, [{"type": "jump", "amount": 3}])
+	c.enemies[0]["wide"] = true
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == hp, "dopo il salto il ragno frena fino al tetto")
+
+
+## Chi viene spinto oltre il limite paga all'inizio del suo turno.
+func test_enemy_pays_when_pushed() -> void:
+	var c := enemy_at(6, 2)  # curva, limite 4
+	var hp: int = c.enemies[0]["hp"]
+	check(c.enemy_overspeed_damage(0) == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6 and c.enemies[0]["speed"] == 4, "paga 3 per punto e poi frena al limite")
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6, "e al turno dopo non paga più")
+	c = enemy_at(7, 2, [{"type": "speed", "amount": -1}])
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 9, "paga prima di frenare, anche se la sua mossa è una frenata")
+	# Se muore pagando non attacca: se era l'ultimo, è vittoria.
+	c = enemy_at(6, 2)
+	c.enemies[0]["hp"] = 5
+	var mine := c.player_hp
+	c.hand.clear()
+	c.end_turn()
+	check(c.finished and c.victory and c.player_hp == mine, "chi muore pagando il limite non agisce: vittoria")
+	# Con te attaccato dietro non può frenare, e al turno dopo paga ancora.
+	c = enemy_at(6, 1)
+	c.enemies[0]["lane"] = c.player_lane
+	c.speed = 5
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - Config.COLLISION_DAMAGE, "sul rettilineo non paga, anche se non riesce a frenare")
+	c = enemy_at(6, 2)
+	c.enemies[0]["lane"] = c.player_lane
+	c.speed = 5
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6 - Config.COLLISION_DAMAGE and int(c.enemies[0]["speed"]) == 7,
+		"in curva paga, resta dov'è, e l'avanzata del giocatore lo spinge")
 
 
 func test_lanes() -> void:
@@ -651,19 +717,20 @@ func test_enemy_drive() -> void:
 	c.speed = 0
 	var hp := c.player_hp
 	c.hand.clear()
+	c.enemies[0]["speed"] = 2
 	c.end_turn()  # turno 1: accelera di 2 e attacca
-	check(c.enemies[0]["speed"] == 5, "la mossa da pilota: accelera")
+	check(c.enemies[0]["speed"] == 4, "la mossa da pilota: accelera")
 	check(c.player_hp < hp, "e nello stesso turno attacca")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
-	c.end_turn()  # turno 2: +1 da sola, poi cambia binario
+	c.end_turn()  # turno 2: già al tetto della curva, cambia binario
 	check(c.enemies[0]["lane"] == c.player_lane, "la mossa da pilota: cambia binario")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
 	var before: int = c.enemies[0]["speed"]
-	c.end_turn()  # turno 3: +1 da sola, poi frena di 1
+	c.end_turn()  # turno 3 (tetto 5): +1 da sola, poi frena di 1
 	check(c.enemies[0]["speed"] == before, "la mossa da pilota: frena")
 	# A piedi non c'è mezzo: solo l'azione vera.
 	c = Combat.new()

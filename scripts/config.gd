@@ -111,7 +111,7 @@ const TRACK := [
 const ENEMY_TYPES := {
 	# --- In corsa -------------------------------------------------------------
 	"trivella": {
-		"name": "Trivella automatica", "model": "trivella", "hp": 60, "size": 2, "impact": COLLISION_DAMAGE,
+		"name": "Trivella automatica", "model": "trivella", "hp": 96, "size": 2, "impact": COLLISION_DAMAGE,
 		"intents": [
 			{"type": "attack", "amount": 8, "hits": 1},
 			{"type": "attack", "amount": 5, "hits": 2},
@@ -129,7 +129,7 @@ const ENEMY_TYPES := {
 	## Vagone blindato della Compagnia che riscuote i debiti: si mette davanti
 	## a te e frena, così sei tu a sbattergli contro mentre è coperto.
 	"esattore": {
-		"name": "Carro esattore", "model": "esattore", "hp": 75, "size": 2, "impact": 10,
+		"name": "Carro esattore", "model": "esattore", "hp": 120, "size": 2, "impact": 10,
 		"intents": [
 			{"type": "block", "amount": 12},
 			{"type": "attack", "amount": 9, "hits": 1},
@@ -145,7 +145,7 @@ const ENEMY_TYPES := {
 	},
 	## Carrello a mano di scavatori rivali: poca vita, guida molto.
 	"predone": {
-		"name": "Carrello predone", "model": "predone", "hp": 16, "size": 1, "impact": 5,
+		"name": "Carrello predone", "model": "predone", "hp": 25, "size": 1, "impact": 5,
 		"intents": [
 			{"type": "attack", "amount": 4, "hits": 1},
 			{"type": "attack", "amount": 2, "hits": 2},
@@ -162,7 +162,7 @@ const ENEMY_TYPES := {
 	## Guscio a cupola su un cingolo per rotaia, con due lanciarottami a
 	## tamburo: tante raffiche piccole, e si chiude nel guscio.
 	"granchio": {
-		"name": "Granchio cingolato", "model": "granchio", "hp": 45, "size": 1, "impact": 8,
+		"name": "Granchio cingolato", "model": "granchio", "hp": 72, "size": 1, "impact": 8,
 		"intents": [
 			{"type": "attack", "amount": 3, "hits": 3},
 			{"type": "block", "amount": 10},
@@ -179,7 +179,7 @@ const ENEMY_TYPES := {
 	## Palla corazzata con lo sparabulloni: un turno prende la mira (e si
 	## copre), quello dopo spara forte. In coppia, una mira mentre l'altra spara.
 	"sfera": {
-		"name": "Sfera sparabulloni", "model": "sfera", "hp": 22, "size": 1, "impact": 6,
+		"name": "Sfera sparabulloni", "model": "sfera", "hp": 35, "size": 1, "impact": 6,
 		"intents": [
 			{"type": "block", "amount": 4},
 			{"type": "attack", "amount": 12, "hits": 1},
@@ -193,7 +193,7 @@ const ENEMY_TYPES := {
 	## Un muro che cammina, largo quanto i binari: non lo si supera cambiando
 	## binario. Avanza, indietreggia e salta addosso a chi trova.
 	"ragno": {
-		"name": "Ragno a muro", "model": "ragno", "hp": 90, "size": 1, "impact": 12, "wide": true,
+		"name": "Ragno a muro", "model": "ragno", "hp": 112, "size": 1, "impact": 12, "wide": true,
 		"intents": [
 			{"type": "attack", "amount": 10, "hits": 1},
 			{"type": "block", "amount": 12},

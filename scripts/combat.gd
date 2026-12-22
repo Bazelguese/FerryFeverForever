@@ -29,6 +29,8 @@ signal noted(text: String, side: String, index: int)
 
 ## In corsa, chi sta sui binari: il giocatore oppure l'indice di un nemico.
 const PLAYER := -1
+## Tetto di velocità quando nessun tratto ha un limite.
+const NO_CAP := 1000
 const NOBODY := -2
 
 var rng := RandomNumberGenerator.new()
@@ -222,6 +224,16 @@ func next_segment() -> Dictionary:
 	return _segment_at(turn + 1)
 
 
+## Fin dove un nemico si spinge da solo: il limite più basso tra il tratto
+## attuale e il prossimo, così frena prima di arrivarci.
+func speed_cap() -> int:
+	var cap := NO_CAP
+	for segment: Dictionary in [current_segment(), next_segment()]:
+		if int(segment["limit"]) >= 0:
+			cap = mini(cap, int(segment["limit"]))
+	return cap
+
+
 func is_alive(index: int) -> bool:
 	return index >= 0 and index < enemies.size() and int(enemies[index]["hp"]) > 0
 
@@ -269,7 +281,8 @@ func overspeed_damage() -> int:
 	return _overspeed(speed)
 
 
-## Danno che il nemico subirebbe a fine turno con la sua velocità attuale.
+## Danno che il nemico subirà all'inizio del suo turno se resta a questa
+## velocità.
 func enemy_overspeed_damage(index: int) -> int:
 	return _overspeed(int(enemies[index]["speed"]))
 
@@ -1009,12 +1022,26 @@ func _enemy_turn(index: int) -> void:
 		_hurt_enemy(index, burn, 0)
 		if not is_alive(index):
 			return
+	# Oltre il limite del tratto paga subito: ce l'ha spinto qualcuno, o non
+	# è riuscito a frenare. Se ne muore non agisce.
+	var derail := enemy_overspeed_damage(index)
+	if derail > 0:
+		noted.emit("Troppo veloce!", "enemy", index)
+		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [name, derail])
+		_hurt_enemy(index, derail, 0)
+		if not is_alive(index):
+			return
 	e["block"] = 0
-	if use_speed and turn > 1:
-		_advance(index, Config.SPEED_PER_TURN)
+	if use_speed:
+		_brake_to_cap(index)
+		if turn > 1:
+			_advance(index, _room_to_cap(index, Config.SPEED_PER_TURN))
 	# Prima la mossa da pilota, poi l'azione del mezzo.
 	var drive := current_drive(index)
 	_enemy_drives(index, drive)
+	if use_speed and is_alive(index):
+		# Il salto del ragno può portarlo oltre: frena appena atterrato.
+		_brake_to_cap(index)
 	if not (e["drive"] as Array).is_empty():
 		e["drive_index"] = (int(e["drive_index"]) + 1) % (e["drive"] as Array).size()
 	if player_hp <= 0 or not is_alive(index):
@@ -1043,17 +1070,23 @@ func _enemy_turn(index: int) -> void:
 						guasto += int(intent["amount"])
 						noted.emit("Guasto %d" % guasto, "player", PLAYER)
 						logged.emit("%s ti manda in guasto: Guasto %d." % [name, guasto])
-	# Anche il nemico si fa male sopra il limite del tratto.
-	var derail := enemy_overspeed_damage(index)
-	if derail > 0 and player_hp > 0 and is_alive(index):
-		noted.emit("Troppo veloce!", "enemy", index)
-		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [name, derail])
-		_hurt_enemy(index, derail, 0)
 	if int(e["fragile"]) > 0:
 		e["fragile"] = int(e["fragile"]) - 1
 	if int(e["fiacco"]) > 0:
 		e["fiacco"] = int(e["fiacco"]) - 1
 	e["intent_index"] = (int(e["intent_index"]) + 1) % (e["intents"] as Array).size()
+
+
+## Il nemico rallenta fino al tetto, se chi gli sta dietro glielo permette.
+func _brake_to_cap(index: int) -> void:
+	var excess := int(enemies[index]["speed"]) - speed_cap()
+	if excess > 0:
+		_enemy_back(index, excess)
+
+
+## Di "amount" caselle, quante il nemico ne fa senza passare il tetto.
+func _room_to_cap(index: int, amount: int) -> int:
+	return clampi(speed_cap() - int(enemies[index]["speed"]), 0, amount)
 
 
 ## La mossa da pilota del nemico: accelera, frena o cambia binario.
@@ -1065,6 +1098,10 @@ func _enemy_drives(index: int, drive: Dictionary) -> void:
 		"speed":
 			var amount: int = drive["amount"]
 			if amount >= 0:
+				amount = _room_to_cap(index, amount)
+				if amount == 0:
+					logged.emit("%s tiene la velocità." % name)
+					return
 				logged.emit("%s accelera." % name)
 				_advance(index, amount)
 			else:
