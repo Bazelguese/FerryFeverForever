@@ -2,17 +2,17 @@
 
 Lista di lavoro, da aggiornare man mano. Le decisioni prese vanno poi riportate in `DESIGN.md`.
 
-Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntando prima a dargli senso e personalità sul piano visivo. I blocchi 1 e 2 vengono dopo.
+Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntando prima a dargli senso e personalità sul piano visivo. I blocchi 1 e 2 vengono dopo. Poi Davide ha chiesto di lavorare sulle carte e sullo scontro: il blocco 1 è ripartito.
 
 ---
 
-## 1. Il cuore del gioco: lo scontro — rimandato
+## 1. Il cuore del gioco: lo scontro — IN CORSO
 
-- **La velocità è divertente?** Oggi si vince giocando carte a caso: va reso il nemico una minaccia e poi giocato davvero.
-- **Regole ancora aperte**: effetti di stato, tipi di carta, ruolo della posizione.
-- **La punizione per la troppa velocità**: provato solo il limite del tratto.
-- **Lo scontro a piedi**: ora è lo stesso gioco senza velocità. Cosa lo rende interessante al suo posto?
-- **Tutti i numeri**: vita, energia, carte pescate, danni. Sono ancora segnaposto.
+- FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più, salvo per un soffio contro i predoni con l'ATSniffer42b. Si misura con `tests/misura_corsa.gd`.
+  - Da fare: Davide gioca qualche scontro e dice se è divertente.
+- PASSO SUCCESSIVO — **Lo scontro a piedi**: ora è lo stesso gioco senza velocità, e si vince quasi sempre anche giocando a caso. Cosa prende il posto della velocità?
+- **Regole ancora aperte**: gli altri effetti di stato di `DESIGN.md` §6.1.
+- **Tutti i numeri**: energia, carte pescate, carte a piedi e nemici a piedi sono ancora segnaposto.
 
 ## 2. Identità e contenuti — rimandato
 
