@@ -94,6 +94,7 @@ const TRACK := [
 ##   name     nome mostrato
 ##   model    modello 3D (vedi stage3d.gd)
 ##   hp       vita
+##   scale    a piedi: quanto è più grande del modello normale (1 se manca)
 ##   intents  azioni, eseguite in ordine e poi da capo. Sempre visibili.
 ##              {"type": "attack", "amount": A, "hits": H}
 ##              {"type": "block", "amount": A}
@@ -221,6 +222,18 @@ const ENEMY_TYPES := {
 			{"type": "attack", "amount": 11, "hits": 1},
 		],
 	},
+	## Il fondo dello strato: la creatura, più grande. A ogni giro si dà Forza,
+	## quindi più la lotta dura più fa male. Numeri della riga boss di §6.4.
+	"fondo": {
+		"name": "Creatura del fondo", "model": "mostro", "hp": 125, "scale": 1.2,
+		"intents": [
+			{"type": "attack", "amount": 10, "hits": 1},
+			{"type": "block", "amount": 8},
+			{"type": "attack", "amount": 6, "hits": 2},
+			{"type": "buff", "status": "forza", "amount": 3},
+			{"type": "attack", "amount": 16, "hits": 1},
+		],
+	},
 	## Automa di una civiltà sepolta negli strati: si chiude, si carica, colpisce.
 	"custode": {
 		"name": "Custode di ottone", "model": "custode", "hp": 50,
@@ -268,17 +281,19 @@ const ENCOUNTERS := {
 		"creatura": {"name": "Creatura dello strato", "enemies": [{"type": "creatura"}]},
 		"custode": {"name": "Custode di ottone", "enemies": [{"type": "custode"}]},
 		"larve": {"name": "Larve dell'avidità", "enemies": [{"type": "larva"}, {"type": "larva"}, {"type": "larva"}]},
+		"fondo": {"name": "Creatura del fondo", "enemies": [{"type": "fondo"}]},
 	},
 }
 ## Lo scontro di partenza di ogni tipo: si usa quando non se ne sceglie uno.
 const DEFAULT_ENCOUNTER := {"rail": "trivella", "foot": "creatura"}
-## Il fondo dello strato: per ora sempre la creatura.
-const BOSS_ENCOUNTER := "creatura"
+## Il fondo dello strato: non esce nei nodi normali.
+const BOSS_ENCOUNTER := "fondo"
 
 
 ## Lo scontro di un nodo della mappa: sempre lo stesso per lo stesso nodo.
 static func pick_encounter(scenario: String, node_id: int) -> String:
 	var names: Array = (ENCOUNTERS[scenario] as Dictionary).keys()
+	names.erase(BOSS_ENCOUNTER)
 	names.sort()
 	return names[absi(hash([node_id, "nemici"])) % names.size()]
 

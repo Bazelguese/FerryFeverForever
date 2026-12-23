@@ -473,7 +473,8 @@ func set_scenario(value: String) -> void:
 
 
 ## Mette in scena i nemici: un modello per voce (vedi Config.ENEMY_TYPES).
-func set_enemies(models: Array) -> void:
+## "scales": a piedi, quanto ognuno è più grande del suo modello normale.
+func set_enemies(models: Array, scales: Array = []) -> void:
 	for foe: Dictionary in foes:
 		var old: Node3D = foe["d"]["root"]
 		old.get_parent().remove_child(old)
@@ -485,7 +486,7 @@ func set_enemies(models: Array) -> void:
 		var id := str(models[i])
 		var d := _build_enemy_model(id, parent)
 		Tweaks.apply(k, d, id)
-		var foe := {"model": id, "d": d, "mats": [], "eye_mats": [], "smoke": null,
+		var foe := {"model": id, "scale": float(scales[i]) if i < scales.size() else 1.0, "d": d, "mats": [], "eye_mats": [], "smoke": null,
 			"shield": _shield(self, float(MODEL_SHIELD.get(id, 1.0))),
 			"cell": 3, "lane": 1, "size": 1, "block": 0, "attacking": true, "dead": false,
 			"recoil": 0.0, "flash": 0.0, "lunge": 0.0, "swipe": 0.0, "rear": 0.0, "death": 0.0, "wreck": 0.0,
@@ -538,7 +539,7 @@ func _place_foes() -> void:
 			var root: Node3D = foes[i]["d"]["root"]
 			root.position = foes[i]["spot"]
 			root.rotation = Vector3(0, PI, 0)
-			root.scale = Vector3.ONE * float(MODEL_SCALE.get(foes[i]["model"], 1.0))
+			root.scale = Vector3.ONE * float(MODEL_SCALE.get(foes[i]["model"], 1.0)) * float(foes[i]["scale"])
 
 
 ## Giocatore e nemici hanno materiali tutti loro, per lampeggiare quando
@@ -713,7 +714,7 @@ func player_anchor() -> Vector3:
 ## Punto sopra un nemico, per le scritte.
 func enemy_anchor(index: int) -> Vector3:
 	var foe := foes[index]
-	var top := float(MODEL_TOP.get(foe["model"], 3.3))
+	var top := float(MODEL_TOP.get(foe["model"], 3.3)) * float(foe["scale"])
 	if scenario == "rail":
 		return Vector3((foe["at"] as Vector2).x, top, (foe["at"] as Vector2).y)
 	return foe["spot"] + Vector3(-0.6 if foe["model"] == "mostro" else 0.0, top, 0)
@@ -774,7 +775,7 @@ func play_enemy_hit(index: int, power: float = 0.5) -> void:
 	shake = maxf(shake, 0.2 + power * 1.2)
 	_burst_enemy.amount = int(6.0 + power * 30.0)
 	# Davanti al nemico, non dentro: altrimenti il suo corpo le nasconde.
-	var top := float(MODEL_TOP.get(foe["model"], 3.3))
+	var top := float(MODEL_TOP.get(foe["model"], 3.3)) * float(foe["scale"])
 	_impact(_burst_enemy, enemy_anchor(index) + Vector3(-0.4, -top * 0.55, 1.4), Kit.CREAM, Vector3(0.6, 1.3, 0.5), power)
 
 
@@ -1137,7 +1138,7 @@ func _process_foot_foe(foe: Dictionary) -> void:
 	var id: String = foe["model"]
 	var root: Node3D = d["root"]
 	var spot: Vector3 = foe["spot"]
-	var scale := float(MODEL_SCALE.get(id, 1.0))
+	var scale := float(MODEL_SCALE.get(id, 1.0)) * float(foe["scale"])
 	var death := float(foe["death"])
 	var recoil := float(foe["recoil"])
 	var lunge := float(foe["lunge"])
