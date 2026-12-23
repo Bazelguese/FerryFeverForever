@@ -11,12 +11,13 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 - **La base del bilanciamento**: FATTO (`DESIGN.md` §6.4). Scala (1 energia ≈ 5 danni), durata e vita persa per tipo di scontro, valori di riferimento, contraccolpo al 20%.
   - FATTO per la corsa: nemici, urti, contraccolpo, bordo e muro. La vita persa è vicina all'obiettivo (8-17%), la durata no: 2-3 turni invece di 4-6.
   - **Da decidere con Davide**: come allungare lo scontro in corsa (`DESIGN.md` §6.4, "Ancora aperto").
-  - Da fare: lo scontro a piedi e gli stati.
+  - FATTO per lo scontro a piedi: carte e nemici. Durata (3-7 turni secondo la coppia, 4,7 di media) e vita persa (6-17%) sono vicine all'obiettivo.
+  - Da fare: gli stati, e il fondo dello strato (oggi è una creatura normale; la base dice circa 125 vita).
 - FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più. Si misura con `tests/misura_corsa.gd`.
   - Da fare: Davide gioca qualche scontro e dice se è divertente.
-- PASSO SUCCESSIVO — **Lo scontro a piedi**: ora è lo stesso gioco senza velocità, e si vince quasi sempre anche giocando a caso. Cosa prende il posto della velocità?
+- DECISO — **Lo scontro a piedi**: nessuna meccanica in più. Il mezzo aiuta con le sue carte e basta (`DESIGN.md` §4).
 - **Regole ancora aperte**: gli altri effetti di stato di `DESIGN.md` §6.1.
-- **Tutti i numeri**: energia, carte pescate, carte a piedi e nemici a piedi sono ancora segnaposto.
+- **Numeri ancora segnaposto**: stati e potenziamenti.
 
 ## 2. Identità e contenuti — rimandato
 

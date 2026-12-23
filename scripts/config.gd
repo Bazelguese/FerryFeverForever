@@ -1,8 +1,8 @@
 extends RefCounted
 ## Tutti i valori numerici del prototipo.
 ##
-## I numeri della corsa seguono la base di DESIGN.md §6.4; quelli a piedi sono
-## ancora SEGNAPOSTO. Si cambiano qui e da nessun'altra parte.
+## I numeri di nemici e urti seguono la base di DESIGN.md §6.4. Si cambiano qui
+## e da nessun'altra parte.
 
 # --- Giocatore -------------------------------------------------------------
 ## La vita (personaggio + mezzo) sta in roster.gd.
@@ -83,7 +83,7 @@ const TRACK := [
 ]
 
 # --- Nemici ----------------------------------------------------------------
-## Tipi di nemico. In corsa vita e danni seguono la tabella di DESIGN.md §6.4:
+## Tipi di nemico. Vita e danni seguono la tabella di DESIGN.md §6.4:
 ## circa 50 vita e 7-8 danni a turno per scontro. I gruppi si dividono la vita;
 ## i predoni in tre fanno di più, ma sempre meno a mano a mano che cadono, e
 ## il ragno sta sulla riga degli élite. Nomi, tipo di intenzioni e mosse da
@@ -213,27 +213,27 @@ const ENEMY_TYPES := {
 	},
 	# --- A piedi --------------------------------------------------------------
 	"creatura": {
-		"name": "Creatura dello strato", "model": "mostro", "hp": 70,
+		"name": "Creatura dello strato", "model": "mostro", "hp": 50,
 		"intents": [
-			{"type": "attack", "amount": 10, "hits": 1},
-			{"type": "block", "amount": 10},
-			{"type": "attack", "amount": 6, "hits": 2},
-			{"type": "attack", "amount": 16, "hits": 1},
+			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "block", "amount": 7},
+			{"type": "attack", "amount": 5, "hits": 2},
+			{"type": "attack", "amount": 11, "hits": 1},
 		],
 	},
 	## Automa di una civiltà sepolta negli strati: si chiude, si carica, colpisce.
 	"custode": {
-		"name": "Custode di ottone", "model": "custode", "hp": 80,
+		"name": "Custode di ottone", "model": "custode", "hp": 50,
 		"intents": [
-			{"type": "block", "amount": 12},
-			{"type": "buff", "status": "forza", "amount": 3},
-			{"type": "attack", "amount": 12, "hits": 1},
-			{"type": "attack", "amount": 5, "hits": 3},
+			{"type": "block", "amount": 8},
+			{"type": "buff", "status": "forza", "amount": 2},
+			{"type": "attack", "amount": 11, "hits": 1},
+			{"type": "attack", "amount": 5, "hits": 2},
 		],
 	},
 	## Vermi della vena viva del pianeta: piccoli, a sciami.
 	"larva": {
-		"name": "Larva dell'avidità", "model": "larva", "hp": 14,
+		"name": "Larva dell'avidità", "model": "larva", "hp": 17,
 		"intents": [
 			{"type": "attack", "amount": 4, "hits": 1},
 			{"type": "attack", "amount": 2, "hits": 2},

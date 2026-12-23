@@ -43,7 +43,7 @@ const CARDS := {
 	"frenata": {
 		"owner": "atsniffer42b", "cost": 1,
 		"rail": {"name": "Frenata", "effects": [{"type": "brake", "max": 3, "block_per": 2}]},
-		"foot": {"name": "Portellone corazzato", "effects": [{"type": "block", "amount": 6}]},
+		"foot": {"name": "Portellone corazzato", "effects": [{"type": "block", "amount": 5}]},
 	},
 	"carica_euforica": {
 		"owner": "atsniffer42b", "cost": 1,
@@ -55,7 +55,7 @@ const CARDS := {
 		"owner": "atsniffer42b", "cost": 1,
 		"rail": {"name": "Slancio in curva", "cost": 0, "effects": [
 			{"type": "block", "amount": 0, "per_speed": 1}]},
-		"foot": {"name": "Portellone corazzato", "effects": [{"type": "block", "amount": 6}]},
+		"foot": {"name": "Portellone corazzato", "effects": [{"type": "block", "amount": 5}]},
 	},
 	"spinta_frenetica": {
 		"owner": "atsniffer42b", "cost": 1,
@@ -72,18 +72,18 @@ const CARDS := {
 	"vandalismo": {
 		"owner": "junkiddo", "cost": 1,
 		"rail": {"name": "Vandalismo", "effects": [{"type": "speed", "amount": -1}, {"type": "switch"}]},
-		"foot": {"name": "Vandalismo", "consume": true, "effects": [{"type": "damage", "amount": 16}]},
+		"foot": {"name": "Vandalismo", "consume": true, "effects": [{"type": "damage", "amount": 10}]},
 	},
 	"rifiuto_affidabile": {
 		"owner": "junkiddo", "cost": 1,
 		"rail": {"name": "Rifiuto affidabile", "consume": true, "effects": [{"type": "speed", "amount": 3}]},
-		"foot": {"name": "Rifiuto affidabile", "effects": [{"type": "damage", "amount": 7}]},
+		"foot": {"name": "Rifiuto affidabile", "effects": [{"type": "damage", "amount": 5}]},
 	},
 	"estasi": {
 		"owner": "junkiddo", "cost": 1,
 		"rail": {"name": "Estasi", "consume": true, "effects": [{"type": "speed", "amount": 3}]},
 		"foot": {"name": "Estasi", "effects": [
-			{"type": "damage_per_consumed", "amount": 2, "per_consumed": 6}]},
+			{"type": "damage_per_consumed", "amount": 2, "per_consumed": 4}]},
 	},
 	# --- TurboDiesel69 --------------------------------------------------------
 	"accelerata_appariscente": {
@@ -113,36 +113,36 @@ const CARDS := {
 	"manovra_esperta": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Manovra esperta", "effects": [{"type": "brake", "max": 3, "turbo_bonus": 1}]},
-		"foot": {"name": "Manovra esperta", "effects": [{"type": "damage", "amount": 7}]},
+		"foot": {"name": "Manovra esperta", "effects": [{"type": "damage", "amount": 5}]},
 	},
 	"sorpasso_da_re": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Sorpasso da re", "effects": [
 			{"type": "switch"}, {"type": "status", "status": "turbo", "amount": 1}]},
-		"foot": {"name": "Sorpasso da re", "effects": [{"type": "damage", "amount": 7}]},
+		"foot": {"name": "Sorpasso da re", "effects": [{"type": "damage", "amount": 5}]},
 	},
 	"sputafuoco": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Sputafuoco", "effects": [
 			{"type": "status", "status": "bruciatura", "amount": 3, "same_lane": true}]},
-		"foot": {"name": "Sputafuoco", "effects": [{"type": "status", "status": "bruciatura", "amount": 4}]},
+		"foot": {"name": "Sputafuoco", "effects": [{"type": "status", "status": "bruciatura", "amount": 3}]},
 	},
 	"paraurti_di_fortuna": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Paraurti di fortuna", "effects": [
 			{"type": "speed", "amount": 1}, {"type": "block", "amount": 3}]},
-		"foot": {"name": "Paraurti di fortuna", "effects": [{"type": "block", "amount": 6}]},
+		"foot": {"name": "Paraurti di fortuna", "effects": [{"type": "block", "amount": 5}]},
 	},
 	"fuorigiri": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Fuorigiri", "effects": [
 			{"type": "speed", "amount": 3}, {"type": "status", "status": "guasto", "amount": 3}]},
-		"foot": {"name": "Fuorigiri", "effects": [{"type": "damage", "amount": 9}]},
+		"foot": {"name": "Fuorigiri", "effects": [{"type": "damage", "amount": 6}]},
 	},
 	"testacoda": {
 		"owner": "junking", "cost": 1,
 		"rail": {"name": "Testacoda", "effects": [{"type": "speed", "amount": -1}, {"type": "switch"}]},
-		"foot": {"name": "Testacoda", "effects": [{"type": "block", "amount": 7}]},
+		"foot": {"name": "Testacoda", "effects": [{"type": "block", "amount": 5}]},
 	},
 }
 

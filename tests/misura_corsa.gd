@@ -1,12 +1,13 @@
 extends SceneTree
-## Misura quanto è duro lo scontro in corsa, facendolo giocare al computer in
+## Misura quanto è duro lo scontro in corsa (o a piedi), facendolo giocare al computer in
 ## tre modi: passando sempre il turno, a caso, con attenzione. Non è una
 ## prova: non fallisce mai, stampa numeri da confrontare con quelli del
 ## progetto (docs/superpowers/specs/2026-12-22-corsa-carica-e-scarica-design.md).
 ##
 ##   godot --headless --path . --script res://tests/misura_corsa.gd -- junkiddo turbodiesel69
 ##
-## Una coppia per volta: le quattro si possono lanciare insieme.
+## Una coppia per volta: le quattro si possono lanciare insieme. Con "piedi" in
+## fondo misura gli scontri a piedi.
 
 const Combat := preload("res://scripts/combat.gd")
 const Config := preload("res://scripts/config.gd")
@@ -21,15 +22,18 @@ const MAX_TURNS := 50
 const STYLES := ["passa", "a caso", "attento"]
 
 var dice := RandomNumberGenerator.new()
+var scenario := "rail"
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2 or not Roster.CHARACTERS.has(args[0]) or not Roster.VEHICLES.has(args[1]):
-		print("Uso: ... --script res://tests/misura_corsa.gd -- <personaggio> <mezzo>")
+		print("Uso: ... --script res://tests/misura_corsa.gd -- <personaggio> <mezzo> [piedi]")
 		print("Personaggi: %s. Mezzi: %s." % [", ".join(Roster.CHARACTERS.keys()), ", ".join(Roster.VEHICLES.keys())])
 		quit()
 		return
+	if args.size() > 2 and args[2] == "piedi":
+		scenario = "foot"
 	dice.seed = 5
 	for style: String in STYLES:
 		_measure(args[0], args[1], style)
@@ -46,12 +50,12 @@ func _measure(character: String, vehicle: String, style: String) -> void:
 	var limited := 0
 	var over := 0
 	var by_encounter: Array[String] = []
-	for encounter: String in Config.ENCOUNTERS["rail"]:
+	for encounter: String in Config.ENCOUNTERS[scenario]:
 		var won := 0
 		for n in GAMES:
 			var c := Combat.new()
 			c.rng.seed = n + 1
-			c.start(0, "rail", character, vehicle, -1, encounter)
+			c.start(0, scenario, character, vehicle, -1, encounter)
 			while not c.finished and c.turn < MAX_TURNS:
 				match style:
 					"a caso":
@@ -60,7 +64,7 @@ func _measure(character: String, vehicle: String, style: String) -> void:
 						_play_careful(c)
 				# Contano tutti i tratti con un limite, anche quello in cui si
 				# vince: chi ha già vinto non lo paga.
-				if int(c.current_segment()["limit"]) >= 0:
+				if c.use_speed and int(c.current_segment()["limit"]) >= 0:
 					limited += 1
 				if c.finished:
 					break

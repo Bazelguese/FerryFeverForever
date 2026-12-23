@@ -177,7 +177,7 @@ func test_two_faces() -> void:
 	check(rail.speed == 0, "Frenata brucia fino a 3 velocità")
 	var foot := new_combat("foot")
 	check(play_only(foot, "frenata"), "Portellone corazzato giocabile a piedi")
-	check(foot.player_block == 6, "Portellone corazzato dà 6 scudo")
+	check(foot.player_block == 5, "Portellone corazzato dà 5 scudo")
 	check(CardDB.face_name("frenata", "rail") == "Frenata" and CardDB.face_name("frenata", "foot") == "Portellone corazzato",
 		"le due facce hanno nomi diversi")
 	# Una faccia può avere un costo suo.
@@ -306,7 +306,7 @@ func test_consume_and_junkiddo_object() -> void:
 	play_only(c, "iniezione")
 	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "estasi")
-	check(c.enemies[0]["hp"] == hp - (2 + 6 * 2), "Estasi: danni per ogni carta consumata")
+	check(c.enemies[0]["hp"] == hp - (2 + 4 * 2), "Estasi: danni per ogni carta consumata")
 	check(c.consumed_pile.size() == 2, "Estasi a piedi non si consuma")
 
 	# In corsa si consumano altre carte.
@@ -568,7 +568,7 @@ func test_statuses() -> void:
 	play_only(c, "sputafuoco")
 	hp = c.enemies[0]["hp"]
 	skip_turn(c)
-	check(c.enemies[0]["hp"] == hp - 4 and c.enemies[0]["burn"] == 3, "Bruciatura: 4 danni a inizio turno nemico, poi cala di 1")
+	check(c.enemies[0]["hp"] == hp - 3 and c.enemies[0]["burn"] == 2, "Bruciatura: 3 danni a inizio turno nemico, poi cala di 1")
 
 	# Fiacco: il nemico colpisce meno forte.
 	c = new_combat("foot", "junkiddo", "atsniffer42b")
@@ -1043,13 +1043,13 @@ func test_upgraded_cards() -> void:
 	# La carta di partenza non viene toccata.
 	check(CardDB.face("frenata", "rail")["effects"][0]["block_per"] == 2, "la carta normale resta com'era")
 	check(CardDB.face("frenata+", "rail")["effects"][0]["block_per"] == 3, "Frenata+: più scudo per punto in corsa")
-	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 6 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
+	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 5 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
 	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 2, "Fuorigiri+: meno Guasto")
 	check(CardDB.face("frenata+", "rail")["effects"][0]["max"] == 3, "il tetto della frenata non cambia")
 	check(CardDB.speed_needed("vandalismo+", "rail") == 1, "né la velocità fissa che una carta toglie")
 	# Nello scontro si gioca come le altre.
 	var c := new_combat("foot")
-	check(play_only(c, "frenata+") and c.player_block == 6 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
+	check(play_only(c, "frenata+") and c.player_block == 5 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
 
 
 func test_run() -> void:
@@ -1200,7 +1200,7 @@ func test_junking() -> void:
 	# A piedi: dopo aver perso scudo per un danno, la bruciatura vale di più.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	play_only(c, "sputafuoco")
-	check(c.enemies[0]["burn"] == 4, "senza aver perso scudo la bruciatura è quella della carta")
+	check(c.enemies[0]["burn"] == 3, "senza aver perso scudo la bruciatura è quella della carta")
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.hand.clear()
 	c.player_block = 5
@@ -1208,7 +1208,7 @@ func test_junking() -> void:
 	check(c.burn_boost, "perdere scudo per un danno prepara la reliquia")
 	c.enemies[0]["burn"] = 0
 	play_only(c, "sputafuoco")
-	check(c.enemies[0]["burn"] == 4 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
+	check(c.enemies[0]["burn"] == 3 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
 	# Lo scudo che svanisce da solo non conta.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.player_block = 5
@@ -1340,7 +1340,7 @@ func test_targets() -> void:
 	var hp0: int = c.enemies[0]["hp"]
 	var hp2: int = c.enemies[2]["hp"]
 	c.play_card(0, 2)
-	check(c.enemies[2]["hp"] == hp2 - 7 and c.enemies[0]["hp"] == hp0, "colpisce solo il bersaglio scelto")
+	check(c.enemies[2]["hp"] == hp2 - 5 and c.enemies[0]["hp"] == hp0, "colpisce solo il bersaglio scelto")
 	# Fragile e Fiacco valgono per tutti: non chiedono un bersaglio.
 	c.set_hand(["spinta_frenetica"])
 	check(not c.needs_target(0), "Abbaglianti non chiede un bersaglio")
@@ -1354,7 +1354,7 @@ func test_targets() -> void:
 	c.set_hand(["rifiuto_affidabile"])
 	var hp_before: int = c.enemies[0]["hp"]
 	c.play_card(0, 1)
-	check(c.enemies[0]["hp"] == hp_before - 7, "bersaglio non valido: va sul primo in piedi")
+	check(c.enemies[0]["hp"] == hp_before - 5, "bersaglio non valido: va sul primo in piedi")
 	# Con un nemico solo rimasto non c'è niente da scegliere.
 	c.enemies[2]["hp"] = 0
 	c.enemies[2]["dead"] = true
@@ -1467,8 +1467,8 @@ func test_enemy_intents() -> void:
 	c.enemies[0]["intent_index"] = 1  # si dà Forza
 	c.hand.clear()
 	c.end_turn()
-	check(c.enemies[0]["strength"] == 3, "il custode si dà Forza")
-	check(c.enemy_attack_damage(0, {"type": "attack", "amount": 12}) == 15, "la Forza si somma ai suoi colpi")
+	check(c.enemies[0]["strength"] == 2, "il custode si dà Forza")
+	check(c.enemy_attack_damage(0, {"type": "attack", "amount": 11}) == 13, "la Forza si somma ai suoi colpi")
 	var g := Combat.new()
 	g.rng.seed = 1
 	g.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")
