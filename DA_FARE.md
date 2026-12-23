@@ -11,7 +11,7 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 - **La base del bilanciamento**: FATTO (`DESIGN.md` §6.4). Scala (1 energia ≈ 5 danni), durata e vita persa per tipo di scontro, valori di riferimento, contraccolpo al 20%.
   - FATTO per la corsa: nemici, urti, contraccolpo, bordo e muro. La vita persa è vicina all'obiettivo (8-17%), la durata no: 2-3 turni invece di 4-6.
   - **Da decidere con Davide**: come allungare lo scontro in corsa (`DESIGN.md` §6.4, "Ancora aperto").
-  - FATTO per lo scontro a piedi: carte e nemici. Durata (3-7 turni secondo la coppia, 4,7 di media) e vita persa (6-17%) sono vicine all'obiettivo.
+  - FATTO per lo scontro a piedi: carte e nemici. Durata (3-7 turni secondo la coppia, 4,8 di media) e vita persa (10-17%) sono vicine all'obiettivo.
   - FATTO: il fondo dello strato ha un nemico suo, sulla riga dei boss (`DESIGN.md` §6.3 e §6.4).
   - Da fare: gli stati.
 - FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più. Si misura con `tests/misura_corsa.gd`.

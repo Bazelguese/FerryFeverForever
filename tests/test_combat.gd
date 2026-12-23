@@ -306,7 +306,7 @@ func test_consume_and_junkiddo_object() -> void:
 	play_only(c, "iniezione")
 	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "estasi")
-	check(c.enemies[0]["hp"] == hp - (2 + 4 * 2), "Estasi: danni per ogni carta consumata")
+	check(c.enemies[0]["hp"] == hp - (2 + 3 * 2), "Estasi: danni per ogni carta consumata")
 	check(c.consumed_pile.size() == 2, "Estasi a piedi non si consuma")
 
 	# In corsa si consumano altre carte.
