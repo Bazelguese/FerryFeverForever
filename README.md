@@ -287,7 +287,7 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/synth.gd` | Il sintetizzatore a 8 bit che trasforma una ricetta in un suono |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 | `tests/test_sound.gd` | Prove automatiche dei suoni |
-| `tests/misura_corsa.gd` | Fa giocare lo scontro al computer e dice quanto è duro (in corsa, o a piedi con `piedi` in fondo) |
+| `tests/misura_corsa.gd` | Fa giocare lo scontro al computer e dice quanto è duro (in corsa; a piedi con `piedi` in coda, il fondo dello strato con `boss`) |
 
 Prove da riga di comando:
 

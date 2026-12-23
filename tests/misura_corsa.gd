@@ -7,7 +7,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/misura_corsa.gd -- junkiddo turbodiesel69
 ##
 ## Una coppia per volta: le quattro si possono lanciare insieme. Con "piedi" in
-## fondo misura gli scontri a piedi.
+## coda misura gli scontri a piedi, con "boss" quello del fondo dello strato.
 
 const Combat := preload("res://scripts/combat.gd")
 const Config := preload("res://scripts/config.gd")
@@ -23,17 +23,22 @@ const STYLES := ["passa", "a caso", "attento"]
 
 var dice := RandomNumberGenerator.new()
 var scenario := "rail"
+var encounters: Array = []
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2 or not Roster.CHARACTERS.has(args[0]) or not Roster.VEHICLES.has(args[1]):
-		print("Uso: ... --script res://tests/misura_corsa.gd -- <personaggio> <mezzo> [piedi]")
+		print("Uso: ... --script res://tests/misura_corsa.gd -- <personaggio> <mezzo> [piedi|boss]")
 		print("Personaggi: %s. Mezzi: %s." % [", ".join(Roster.CHARACTERS.keys()), ", ".join(Roster.VEHICLES.keys())])
 		quit()
 		return
-	if args.size() > 2 and args[2] == "piedi":
+	if args.size() > 2 and args[2] in ["piedi", "boss"]:
 		scenario = "foot"
+	encounters = (Config.ENCOUNTERS[scenario] as Dictionary).keys()
+	encounters.erase(Config.BOSS_ENCOUNTER)
+	if args.size() > 2 and args[2] == "boss":
+		encounters = [Config.BOSS_ENCOUNTER]
 	dice.seed = 5
 	for style: String in STYLES:
 		_measure(args[0], args[1], style)
@@ -50,7 +55,7 @@ func _measure(character: String, vehicle: String, style: String) -> void:
 	var limited := 0
 	var over := 0
 	var by_encounter: Array[String] = []
-	for encounter: String in Config.ENCOUNTERS[scenario]:
+	for encounter: String in encounters:
 		var won := 0
 		for n in GAMES:
 			var c := Combat.new()

@@ -12,7 +12,8 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
   - FATTO per la corsa: nemici, urti, contraccolpo, bordo e muro. La vita persa è vicina all'obiettivo (8-17%), la durata no: 2-3 turni invece di 4-6.
   - **Da decidere con Davide**: come allungare lo scontro in corsa (`DESIGN.md` §6.4, "Ancora aperto").
   - FATTO per lo scontro a piedi: carte e nemici. Durata (3-7 turni secondo la coppia, 4,7 di media) e vita persa (6-17%) sono vicine all'obiettivo.
-  - Da fare: gli stati, e il fondo dello strato (oggi è una creatura normale; la base dice circa 125 vita).
+  - FATTO: il fondo dello strato ha un nemico suo, sulla riga dei boss (`DESIGN.md` §6.3 e §6.4).
+  - Da fare: gli stati.
 - FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più. Si misura con `tests/misura_corsa.gd`.
   - Da fare: Davide gioca qualche scontro e dice se è divertente.
 - DECISO — **Lo scontro a piedi**: nessuna meccanica in più. Il mezzo aiuta con le sue carte e basta (`DESIGN.md` §4).
@@ -25,7 +26,7 @@ Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntan
 - **Il terzo elemento passivo** (tipo reliquia iniziale): esiste o no.
 - **Nemici**: IN PROVA (`DESIGN.md` §6.3). Ci sono nemici singoli e in gruppo in entrambi gli scontri: trivella, carro esattore, carrelli predoni (in corsa); creatura, custode di ottone, larve dell'avidità (a piedi). Si sceglie il bersaglio trascinando la carta o con due clic.
   - Da confermare: i quattro nemici nuovi sono proposte di Claude, come trivella e mostro.
-  - Da fare: gruppi misti, il fondo dello strato vero, quanto spesso compaiono i gruppi.
+  - Da fare: gruppi misti, un boss con un'idea e un modello suoi, quanto spesso compaiono i gruppi.
   - FATTO — I tre modelli di nemici su rotaia (granchio cingolato, sfera sparabulloni, ragno a muro), presi come spunto da immagini di riferimento di Davide, sono negli scontri in corsa: granchio da solo, due sfere insieme, ragno da solo (`DESIGN.md` §6.3). Il ragno sta a cavallo dei due binari e salta schiacciando chi trova dove atterra. Modelli in `scripts/models_rotaia.gd` (la tavola `proposte/nemici.tscn` li mostra ancora da soli); in scontro in `anteprima/nemici-rotaia-in-scontro.png`.
     - Da decidere: i numeri sono proposte; il ragno occupa una casella ma le sue zampe sono più lunghe e sfiorano chi gli sta accanto.
 - **Le carte vere**: quelle attuali sono segnaposto, comprese le tre aggiunte per lo scontro a piedi.

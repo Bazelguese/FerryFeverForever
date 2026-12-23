@@ -323,10 +323,12 @@ func _new_combat() -> void:
 	stage.set_scenario(scenario)
 	# I modelli dei nemici di questo scontro, uno per nemico.
 	var models: Array = []
+	var scales: Array = []
 	var plan: Dictionary = Config.ENCOUNTERS[scenario].get(encounter, Config.ENCOUNTERS[scenario][Config.DEFAULT_ENCOUNTER[scenario]])
 	for spec: Dictionary in plan["enemies"]:
 		models.append(Config.ENEMY_TYPES[spec["type"]]["model"])
-	stage.set_enemies(models)
+		scales.append(Config.ENEMY_TYPES[spec["type"]].get("scale", 1.0))
+	stage.set_enemies(models, scales)
 	var set_data := WorkshopData.load_set(scene_set) if scene_set != "" else {}
 	# Una scenografia vale solo per il tipo di scontro per cui è fatta.
 	stage.apply_set(set_data if str(set_data.get("base", scenario)) == scenario else {})

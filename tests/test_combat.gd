@@ -1320,7 +1320,21 @@ func test_encounters() -> void:
 	var seen := {}
 	for node in 60:
 		seen[Config.pick_encounter("foot", node)] = true
-	check(seen.size() == (Config.ENCOUNTERS["foot"] as Dictionary).size(), "sulla mappa compaiono tutti gli scontri")
+	check(seen.size() == (Config.ENCOUNTERS["foot"] as Dictionary).size() - 1, "sulla mappa compaiono tutti gli scontri tranne il fondo")
+	check(not seen.has(Config.BOSS_ENCOUNTER), "il fondo dello strato non esce nei nodi normali")
+	# Il fondo dello strato è un nemico suo, sulla riga dei boss di DESIGN.md §6.4.
+	var boss := Combat.new()
+	boss.start(0, "foot", "junkiddo", "atsniffer42b", -1, Config.BOSS_ENCOUNTER)
+	var normal := Combat.new()
+	normal.start(0, "foot", "junkiddo", "atsniffer42b", -1, Config.DEFAULT_ENCOUNTER["foot"])
+	check(boss.encounter == Config.BOSS_ENCOUNTER and boss.enemies[0]["name"] != normal.enemies[0]["name"], "il fondo non è una creatura normale")
+	check(boss.enemies[0]["hp"] == 125, "il fondo ha 125 vita")
+	var first := boss.enemy_attack_damage(0, {"type": "attack", "amount": 10})
+	boss.player_hp = 1000
+	for turn in (boss.enemies[0]["intents"] as Array).size():
+		boss.hand.clear()
+		boss.end_turn()
+	check(boss.enemy_attack_damage(0, {"type": "attack", "amount": 10}) == first + 3, "a ogni giro il fondo colpisce più forte")
 	# Nei gruppi ognuno parte da un punto diverso delle sue intenzioni.
 	var g := Combat.new()
 	g.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")

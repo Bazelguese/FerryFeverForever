@@ -296,6 +296,7 @@ Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri
 | In corsa | **Sfere sparabulloni** | gruppo di 2 | 25 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 5. Un turno prendono la mira (scudo 4), quello dopo sparano 8; in coppia una mira mentre l'altra spara |
 | In corsa | **Ragno a muro** | singolo | 75 | Largo quanto i due binari, urto 10. Avanza, indietreggia e salta (vedi sotto) |
 | A piedi | **Creatura dello strato** | singolo (esistente) | 50 | Attacchi (al massimo 11) e difesa |
+| A piedi | **Creatura del fondo** | boss | 125 | La creatura, più grande. Colpisce (10, 6 x 2, 16), si difende e a ogni giro di cinque turni si dà Forza 3: più la lotta dura, più fa male |
 | A piedi | **Custode di ottone** | singolo | 50 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 2, poi colpisce forte |
 | A piedi | **Larve dell'avidità** | gruppo di 3 | 17 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
 
@@ -321,9 +322,9 @@ Granchio, sfere e ragno sono modelli presi come spunto da immagini di riferiment
 - Le carte "solo sullo stesso binario" (Sputafuoco) si possono mirare solo su chi ti corre accanto. L'oggetto di Junking in corsa brucia ogni nemico sul tuo binario.
 - Con un nemico solo, o uno solo colpibile, non c'è niente da scegliere.
 
-**Sulla mappa**: ogni nodo sceglie uno scontro del suo tipo, sempre lo stesso per lo stesso nodo. Il fondo dello strato per ora è sempre la creatura.
+**Sulla mappa**: ogni nodo sceglie uno scontro del suo tipo, sempre lo stesso per lo stesso nodo. Il fondo dello strato ha un nemico suo, che non esce negli altri nodi.
 
-Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; il fondo dello strato vero; se il ragno deve occupare più di una casella in lunghezza (ora le zampe, più lunghe di una casella, sfiorano chi gli sta accanto).
+Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaiono i gruppi; se i gruppi misti (un capo con gregari) servono; se il fondo dello strato avrà un'idea e un modello suoi; se il ragno deve occupare più di una casella in lunghezza (ora le zampe, più lunghe di una casella, sfiorano chi gli sta accanto).
 
 ### 6.4 Bilanciamento: la base (decisioni di Davide)
 
@@ -409,6 +410,13 @@ Ancora aperto:
 | Vittorie passando sempre il turno | nessuna | nessuna |
 | Vittorie giocando a caso | non fissato | 100%, perdendo il 16-33% della vita |
 
+**Il fondo dello strato sulla base: come sta** (stesso giocatore simulato, mazzo di partenza e vita piena, 23/12/2026)
+
+| | Obiettivo (boss) | Misurato |
+|---|---|---|
+| Vita persa | 40-50% | 43% di media: 28% Junkiddo + ATSniffer42b, 35% Junkiddo + TurboDiesel69, 45% Junking + ATSniffer42b, 63% Junking + TurboDiesel69 |
+| Durata | 10-12 turni | 9,4 di media: da 4,5 (Junkiddo + TurboDiesel69) a 14,5 (Junking + ATSniffer42b) |
+
 Le carte a piedi, ricalcolate sul listino: attacchi base 5 (Rifiuto affidabile, Manovra esperta, Sorpasso da re), Fuorigiri 6, scudi 5 (Portellone corazzato, Paraurti di fortuna, Testacoda), Sputafuoco 3 bruciatura, Estasi 2 più 4 per carta consumata. Sopra il listino resta solo Vandalismo: 10, perché deve fare "molto danno". Gli effetti non sono cambiati.
 
 ---
@@ -474,7 +482,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
 - Come i nemici scelgono chi colpire quando ci sono creature in campo.
-- Nemici (§6.3): quali restano, quanto spesso compaiono i gruppi, il fondo dello strato.
+- Nemici (§6.3): quali restano, quanto spesso compaiono i gruppi.
 - Binari affiancati (§6.2): se l'idea regge alla prova, e i punti ancora aperti.
 - Carte da trovare in partita e carte da evento.
 - Struttura della mappa e contenuti della meta progressione (di personaggio e di mezzo).
