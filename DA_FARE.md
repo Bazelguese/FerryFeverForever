@@ -2,19 +2,22 @@
 
 Lista di lavoro, da aggiornare man mano. Le decisioni prese vanno poi riportate in `DESIGN.md`.
 
-Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntando prima a dargli senso e personalità sul piano visivo. I blocchi 1 e 2 vengono dopo.
+Ordine deciso da Davide: si parte dal blocco 3 (struttura della partita), puntando prima a dargli senso e personalità sul piano visivo. I blocchi 1 e 2 vengono dopo. Poi Davide ha chiesto di lavorare sulle carte e sullo scontro: il blocco 1 è ripartito.
 
 ---
 
 ## 1. Il cuore del gioco: lo scontro — IN CORSO
 
 - **La base del bilanciamento**: FATTO (`DESIGN.md` §6.4). Scala (1 energia ≈ 5 danni), durata e vita persa per tipo di scontro, valori di riferimento, contraccolpo al 20%.
-  - Da fare: ricalcolare carte, nemici, stati e limiti su questa base.
-- **La velocità è divertente?** Oggi si vince giocando carte a caso: va reso il nemico una minaccia e poi giocato davvero.
-- **Regole ancora aperte**: effetti di stato, tipi di carta, ruolo della posizione.
-- **La punizione per la troppa velocità**: provato solo il limite del tratto.
-- **Lo scontro a piedi**: ora è lo stesso gioco senza velocità. Cosa lo rende interessante al suo posto?
-- **Tutti i numeri**: vita, energia, carte pescate, danni. Sono ancora segnaposto.
+  - FATTO per la corsa: nemici, urti, contraccolpo, bordo e muro. La vita persa è vicina all'obiettivo (8-17%), la durata no: 2-3 turni invece di 4-6.
+  - **Da decidere con Davide**: come allungare lo scontro in corsa (`DESIGN.md` §6.4, "Ancora aperto").
+  - FATTO per lo scontro a piedi: carte e nemici. Durata (3-7 turni secondo la coppia, 4,7 di media) e vita persa (6-17%) sono vicine all'obiettivo.
+  - Da fare: gli stati, e il fondo dello strato (oggi è una creatura normale; la base dice circa 125 vita).
+- FATTO, DA GIOCARE — **La corsa: carica e scarica** (`DESIGN.md` §6). La velocità decide quanto valgono le carte, sfondare il limite è un azzardo che conviene, i nemici frenano da soli e pagano se li spingi tu. Passando il turno non si vince più. Si misura con `tests/misura_corsa.gd`.
+  - Da fare: Davide gioca qualche scontro e dice se è divertente.
+- DECISO — **Lo scontro a piedi**: nessuna meccanica in più. Il mezzo aiuta con le sue carte e basta (`DESIGN.md` §4).
+- **Regole ancora aperte**: gli altri effetti di stato di `DESIGN.md` §6.1.
+- **Numeri ancora segnaposto**: stati e potenziamenti.
 
 ## 2. Identità e contenuti — rimandato
 

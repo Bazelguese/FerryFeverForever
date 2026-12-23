@@ -32,8 +32,17 @@ func _init() -> void:
 	test_ats_object()
 	test_turbo_object()
 	test_block_to_damage()
+	test_brake_cards()
+	test_brake_blocked_from_behind()
+	test_order_example()
+	test_live_lines()
+	test_live_lines_are_true()
 	test_statuses()
 	test_enemy_speed()
+	test_enemy_braking()
+	test_enemy_pays_when_pushed()
+	test_enemy_preview()
+	test_preview_is_harmless()
 	test_lanes()
 	test_big_enemy()
 	test_enemy_drive()
@@ -165,10 +174,10 @@ func test_two_faces() -> void:
 	var rail := new_combat("rail")
 	rail.speed = 3
 	check(play_only(rail, "frenata"), "Frenata giocabile in corsa")
-	check(rail.speed == 1, "Frenata toglie 2 velocità")
+	check(rail.speed == 0, "Frenata brucia fino a 3 velocità")
 	var foot := new_combat("foot")
 	check(play_only(foot, "frenata"), "Portellone corazzato giocabile a piedi")
-	check(foot.player_block == 6, "Portellone corazzato dà 6 scudo")
+	check(foot.player_block == 5, "Portellone corazzato dà 5 scudo")
 	check(CardDB.face_name("frenata", "rail") == "Frenata" and CardDB.face_name("frenata", "foot") == "Portellone corazzato",
 		"le due facce hanno nomi diversi")
 	# Una faccia può avere un costo suo.
@@ -297,7 +306,7 @@ func test_consume_and_junkiddo_object() -> void:
 	play_only(c, "iniezione")
 	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "estasi")
-	check(c.enemies[0]["hp"] == hp - (2 + 6 * 2), "Estasi: danni per ogni carta consumata")
+	check(c.enemies[0]["hp"] == hp - (2 + 4 * 2), "Estasi: danni per ogni carta consumata")
 	check(c.consumed_pile.size() == 2, "Estasi a piedi non si consuma")
 
 	# In corsa si consumano altre carte.
@@ -318,7 +327,7 @@ func test_ats_object() -> void:
 	var c := new_combat("rail", "junkiddo", "atsniffer42b")
 	c.speed = 3
 	play_only(c, "frenata")
-	check(c.player_block == 8 + 2 * 2, "ATSniffer42b: perdere 2 velocità con una carta dà 4 scudo in più")
+	check(c.player_block == 3 * 2 + 3 * 2, "ATSniffer42b: perdere 3 velocità con una carta dà 6 scudo in più")
 	# Vale anche per i colpi nemici.
 	c = new_combat("rail", "junkiddo", "atsniffer42b")
 	c.hand.clear()
@@ -333,7 +342,7 @@ func test_ats_object() -> void:
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.speed = 3
 	play_only(c, "inchiodata_emergenza")
-	check(c.player_block == 8, "senza ATSniffer42b perdere velocità non dà scudo")
+	check(c.player_block == 3 * 4, "senza ATSniffer42b perdere velocità non dà scudo")
 
 
 func test_turbo_object() -> void:
@@ -351,7 +360,7 @@ func test_turbo_object() -> void:
 	play_only(c, "accelerata_appariscente")
 	var hp: int = c.enemies[0]["hp"]
 	play_only(c, "sgasata_nera")
-	check(c.enemies[0]["hp"] == hp - (6 + 3), "Accelerata appariscente: +3 danni per questo turno")
+	check(c.enemies[0]["hp"] == hp - (2 + 3 + 3), "Accelerata appariscente: +3 danni per questo turno")
 	skip_turn(c)
 	check(c.turn_damage == 0, "il bonus ai danni dura solo un turno")
 
@@ -369,6 +378,172 @@ func test_block_to_damage() -> void:
 	hp = c.enemies[0]["hp"]
 	play_only(c, "carica_euforica")
 	check(c.enemies[0]["hp"] == hp - 5 and c.player_block == 0, "Paraurti rimovibile: metà dello scudo in danno")
+
+
+## Un nemico lontano sull'altro binario, e la velocità che serve.
+func at_speed(value: int, character: String = "junkiddo", vehicle: String = "turbodiesel69") -> Combat:
+	var c := new_combat("rail", character, vehicle)
+	c.enemies[0]["speed"] = 9
+	c.speed = value
+	return c
+
+
+## Gli scarichi: bruciano velocità fino a un tetto, e valgono a punto.
+func test_brake_cards() -> void:
+	var c := at_speed(7)
+	var hp: int = c.enemies[0]["hp"]
+	check(play_only(c, "schianto_in_derapata"), "Schianto giocabile")
+	check(c.enemies[0]["hp"] == hp - 20 and c.speed == 2 + Config.TURBO_SPEED_GAIN, "Schianto a 7: brucia 5, 20 danni")
+	c = at_speed(3)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata")
+	check(c.enemies[0]["hp"] == hp - 12, "Schianto a 3: brucia 3, 12 danni")
+	check(not play_only(at_speed(0), "schianto_in_derapata"), "Schianto a 0: spenta")
+	c = at_speed(5)
+	c.strength = 2
+	c.turn_damage = 3
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata")
+	check(c.enemies[0]["hp"] == hp - 25, "Forza e danni del turno si sommano una volta sola")
+	c = at_speed(5)
+	play_only(c, "inchiodata_emergenza")
+	check(c.speed == 2 and c.player_block == 12, "Inchiodata a 5: brucia 3, 12 scudo")
+	c = at_speed(5, "junkiddo", "atsniffer42b")
+	play_only(c, "frenata")
+	check(c.speed == 2 and c.player_block == 6 + 6, "Frenata a 5: 6 scudo più 6 dell'oggetto")
+	c = at_speed(5, "junking")
+	play_only(c, "manovra_esperta")
+	check(c.speed == 2 and c.turbo == 4, "Manovra esperta a 5: Turbo pari alla velocità persa, più 1")
+	c = at_speed(1, "junking")
+	play_only(c, "manovra_esperta")
+	check(c.speed == 0 and c.turbo == 2, "Manovra esperta a 1")
+	c = at_speed(3, "junking")
+	play_only(c, "fuorigiri")
+	check(c.speed == 6 and c.guasto == 3, "Fuorigiri: +3 velocità e Guasto 3")
+	c = at_speed(7)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "sgasata_nera")
+	check(c.enemies[0]["hp"] == hp - 10, "Sgasata a 7: accelera a 8, poi 2 + 8 danni")
+	check(CardDB.is_targeted("schianto_in_derapata", "rail"), "Schianto si mira")
+	for id: String in ["inchiodata_emergenza", "frenata", "manovra_esperta"]:
+		check(not CardDB.is_targeted(id, "rail"), "non si mira: " + id)
+	# Potenziate: gli scarichi valgono 1 in più per punto.
+	c = at_speed(7)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "schianto_in_derapata+")
+	check(c.enemies[0]["hp"] == hp - 25, "Schianto+: 5 per punto")
+	c = at_speed(5)
+	play_only(c, "inchiodata_emergenza+")
+	check(c.player_block == 15, "Inchiodata+: 5 per punto")
+	c = at_speed(5, "junkiddo", "atsniffer42b")
+	play_only(c, "frenata+")
+	check(c.player_block == 9 + 6, "Frenata+: 3 per punto più l'oggetto")
+	c = at_speed(5, "junking")
+	play_only(c, "manovra_esperta+")
+	check(c.turbo == 5, "Manovra esperta+: Turbo pari alla velocità persa, più 2")
+	c = at_speed(3, "junking")
+	play_only(c, "fuorigiri+")
+	check(c.speed == 7 and c.guasto == 2, "Fuorigiri+: +4 velocità e Guasto 2")
+	c = at_speed(6)
+	hp = c.enemies[0]["hp"]
+	play_only(c, "sgasata_nera+")
+	check(c.enemies[0]["hp"] == hp - 13, "Sgasata+ a 6: +2 velocità, poi 5 + 8 danni")
+	# Le regole scritte sulla carta.
+	check(CardDB.face_lines("schianto_in_derapata", "rail") == (["Freni fino a 5", "4 danni per punto"] as Array[String]), "testo di Schianto")
+	check(CardDB.face_lines("frenata", "rail") == (["Freni fino a 3", "2 scudo per punto"] as Array[String]), "testo di Frenata")
+	check(CardDB.face_lines("sgasata_nera", "rail") == (["+1 velocità", "Danni 2 + vel."] as Array[String]), "testo di Sgasata")
+	check(CardDB.face_lines("manovra_esperta", "rail") == (["Freni fino a 3", "Turbo: persa +1"] as Array[String]), "testo di Manovra esperta")
+
+
+## Con un nemico attaccato dietro non si può frenare, o solo in parte.
+func test_brake_blocked_from_behind() -> void:
+	var c := at_speed(6)
+	c.enemies[0]["lane"] = c.player_lane
+	c.enemies[0]["speed"] = 5
+	for id: String in ["schianto_in_derapata", "inchiodata_emergenza"]:
+		check(not play_only(c, id), "attaccato dietro: la frenata è spenta (%s)" % id)
+	c.enemies[0]["speed"] = 4
+	var hp: int = c.enemies[0]["hp"]
+	check(play_only(c, "schianto_in_derapata"), "con una casella libera si gioca")
+	check(c.enemies[0]["hp"] == hp - 4, "e brucia solo quella: 4 danni")
+
+
+## L'esempio del progetto, con uno scudo che assorbe tutto: così l'oggetto
+## del mezzo non scatta.
+func test_order_example() -> void:
+	var c := at_speed(7)
+	c.turn = 2  # curva, limite 4
+	c.enemies[0]["block"] = 999
+	c.set_hand(["sgasata_nera", "schianto_in_derapata"])
+	c.play_card(0)
+	c.play_card(0)
+	check(c.enemies[0]["block"] == 999 - 30 and c.speed == 3, "Sgasata poi Schianto: 30 danni, si chiude a 3")
+	check(c.overspeed_damage() == 0, "e non si paga il limite")
+	c = at_speed(7)
+	c.turn = 2
+	c.enemies[0]["block"] = 999
+	c.set_hand(["sgasata_nera", "schianto_in_derapata"])
+	c.play_card(1)
+	c.play_card(0)
+	check(c.enemies[0]["block"] == 999 - 25 and c.speed == 3, "Schianto poi Sgasata: 25 danni")
+	c = at_speed(7)
+	c.turn = 2
+	c.enemies[0]["block"] = 999
+	play_only(c, "sgasata_nera")
+	check(c.speed == 8 and c.overspeed_damage() == 12, "solo Sgasata: si chiude a 8 e si pagano 12 vita")
+
+
+func live(c: Combat, id: String) -> Array[String]:
+	c.set_hand([id])
+	return c.live_lines(0)
+
+
+## In mano le carte che dipendono dalla velocità dicono il numero del momento.
+func test_live_lines() -> void:
+	var c := at_speed(7)
+	check(live(c, "sgasata_nera") == (["+1 velocità", "10 danni"] as Array[String]), "Sgasata a 7: 10 danni")
+	check(live(c, "sgasata_nera+") == (["+2 velocità", "14 danni"] as Array[String]), "Sgasata+ a 7: 14 danni")
+	check(live(c, "schianto_in_derapata") == (["Freni 5", "20 danni"] as Array[String]), "Schianto a 7: 20 danni")
+	check(live(c, "inchiodata_emergenza") == (["Freni 3", "12 scudo"] as Array[String]), "Inchiodata a 7: 12 scudo")
+	c.strength = 2
+	c.turn_damage = 3
+	check(live(c, "sgasata_nera") == (["+1 velocità", "15 danni"] as Array[String]), "contano Forza e danni del turno")
+	check(live(c, "schianto_in_derapata") == (["Freni 5", "25 danni"] as Array[String]), "una volta sola anche per lo Schianto")
+	c = at_speed(9)
+	c.enemies[0]["speed"] = 5
+	check(live(c, "sgasata_nera") == (["+1 velocità", "11 danni"] as Array[String]), "sull'ultima casella non si accelera: 11 danni")
+	c = at_speed(3)
+	check(live(c, "schianto_in_derapata") == (["Freni 3", "12 danni"] as Array[String]), "Schianto a 3: 12 danni")
+	c = at_speed(7, "junkiddo", "atsniffer42b")
+	check(live(c, "frenata") == (["Freni 3", "12 scudo"] as Array[String]), "Frenata comprende lo scudo dell'oggetto")
+	c = at_speed(4, "junkiddo", "atsniffer42b")
+	check(live(c, "slancio_in_curva") == (["4 scudo"] as Array[String]), "Slancio in curva a 4: 4 scudo")
+	c = at_speed(5, "junking")
+	check(live(c, "manovra_esperta") == (["Freni 3", "Turbo 4"] as Array[String]), "Manovra esperta a 5: Turbo 4")
+	# Chi non dipende dalla velocità, o non può frenare, tiene la sua regola.
+	check(live(c, "iniezione").is_empty(), "Iniezione non cambia con la velocità")
+	check(live(at_speed(0), "schianto_in_derapata").is_empty(), "a velocità zero resta la regola")
+	var foot := new_combat("foot")
+	for id: String in CardDB.CARDS:
+		check(live(foot, id).is_empty(), "a piedi resta la regola: " + id)
+
+
+## Il numero scritto è quello che la carta fa, a ogni velocità.
+func test_live_lines_are_true() -> void:
+	for value in range(1, 10):
+		for id: String in ["sgasata_nera", "schianto_in_derapata", "sgasata_nera+", "schianto_in_derapata+"]:
+			var c := at_speed(value)
+			c.enemies[0]["speed"] = 5
+			c.enemies[0]["block"] = 999
+			var said := int(live(c, id)[1])
+			c.play_card(0)
+			check(999 - int(c.enemies[0]["block"]) == said, "danni scritti e danni fatti: %s a %d" % [id, value])
+		for id: String in ["frenata", "slancio_in_curva", "frenata+"]:
+			var c := at_speed(value, "junkiddo", "atsniffer42b")
+			c.enemies[0]["speed"] = 5
+			var said := int(live(c, id)[-1])
+			c.play_card(0)
+			check(c.player_block == said, "scudo scritto e scudo preso: %s a %d" % [id, value])
 
 
 func test_statuses() -> void:
@@ -393,7 +568,7 @@ func test_statuses() -> void:
 	play_only(c, "sputafuoco")
 	hp = c.enemies[0]["hp"]
 	skip_turn(c)
-	check(c.enemies[0]["hp"] == hp - 4 and c.enemies[0]["burn"] == 3, "Bruciatura: 4 danni a inizio turno nemico, poi cala di 1")
+	check(c.enemies[0]["hp"] == hp - 3 and c.enemies[0]["burn"] == 2, "Bruciatura: 3 danni a inizio turno nemico, poi cala di 1")
 
 	# Fiacco: il nemico colpisce meno forte.
 	c = new_combat("foot", "junkiddo", "atsniffer42b")
@@ -416,20 +591,205 @@ func test_enemy_speed() -> void:
 	# Cala quando viene colpito: 1 ogni 5 punti di vita persi.
 	c.enemies[0]["speed"] = 4
 	c.enemies[0]["block"] = 0
-	play_only(c, "sgasata_nera")  # 6 danni
+	c.speed = 3
+	play_only(c, "sgasata_nera")  # 2 + 4 danni
 	check(c.enemies[0]["speed"] == 2, "6 danni tolgono 2 velocità al nemico")
 	# La velocità rende più forti i suoi attacchi.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["speed"] = 3
 	check(c.enemy_attack_damage(0, c.current_intent(0)) == 8 + 3 * Config.ENEMY_DAMAGE_PER_SPEED, "la velocità del nemico si somma ai suoi attacchi")
-	# Sopra il limite si fa male da solo.
-	c = new_combat("rail", "junkiddo", "turbodiesel69")
-	skip_turn(c)  # turno 2: curva, limite 4
-	c.enemies[0]["speed"] = 6
-	check(c.enemy_overspeed_damage(0) == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+
+
+## Un nemico in corsa a "enemy" caselle, al turno "turn_number", col giocatore
+## fermo in fondo sull'altro binario.
+func enemy_at(enemy: int, turn_number: int, drive: Array = []) -> Combat:
+	var c := new_combat("rail", "junkiddo", "turbodiesel69")
+	c.turn = turn_number
+	c.enemies[0]["speed"] = enemy
+	c.enemies[0]["drive"] = drive
+	c.enemies[0]["drive_index"] = 0
+	return c
+
+
+## Da solo un nemico non supera il limite: frena prima dei tratti stretti.
+func test_enemy_braking() -> void:
+	# Turno 1: rettilineo, ma il prossimo tratto è la curva (limite 4).
+	var c := enemy_at(6, 1)
+	check(c.speed_cap() == 4, "il tetto è il più basso tra questo limite e il prossimo")
 	var hp: int = c.enemies[0]["hp"]
-	skip_turn(c)  # sale a 7: 3 sopra il limite
-	check(c.enemies[0]["hp"] == hp - 3 * Config.OVERSPEED_DAMAGE_PER_POINT, "il nemico troppo veloce subisce danni dal tratto")
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == hp, "prima della curva frena da solo, senza danni")
+	c = enemy_at(3, 1, [{"type": "speed", "amount": 2}])
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4, "accelera, ma non oltre il tetto")
+	# L'avanzamento automatico si ferma al tetto (turno 2: curva, poi libero).
+	c = enemy_at(4, 2)
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == int(c.enemies[0]["max_hp"]), "al limite tiene la velocità e non paga")
+	c = enemy_at(2, 2)
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 3, "sotto il tetto avanza da solo di uno")
+	# Il ragno che atterra oltre il tetto frena dopo l'atterraggio.
+	c = enemy_at(3, 1, [{"type": "jump", "amount": 3}])
+	c.enemies[0]["wide"] = true
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["speed"] == 4 and c.enemies[0]["hp"] == hp, "dopo il salto il ragno frena fino al tetto")
+
+
+## Chi viene spinto oltre il limite paga all'inizio del suo turno.
+func test_enemy_pays_when_pushed() -> void:
+	var c := enemy_at(6, 2)  # curva, limite 4
+	var hp: int = c.enemies[0]["hp"]
+	check(c.enemy_overspeed_damage(0) == 2 * Config.OVERSPEED_DAMAGE_PER_POINT, "anteprima del danno al nemico")
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6 and c.enemies[0]["speed"] == 4, "paga 3 per punto e poi frena al limite")
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6, "e al turno dopo non paga più")
+	c = enemy_at(7, 2, [{"type": "speed", "amount": -1}])
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 9, "paga prima di frenare, anche se la sua mossa è una frenata")
+	# Se muore pagando non attacca: se era l'ultimo, è vittoria.
+	c = enemy_at(6, 2)
+	c.enemies[0]["hp"] = 5
+	var mine := c.player_hp
+	c.hand.clear()
+	c.end_turn()
+	check(c.finished and c.victory and c.player_hp == mine, "chi muore pagando il limite non agisce: vittoria")
+	# Con te attaccato dietro non può frenare, e al turno dopo paga ancora.
+	c = enemy_at(6, 1)
+	c.enemies[0]["lane"] = c.player_lane
+	c.speed = 5
+	hp = c.enemies[0]["hp"]
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - Config.COLLISION_DAMAGE, "sul rettilineo non paga, anche se non riesce a frenare")
+	c = enemy_at(6, 2)
+	c.enemies[0]["lane"] = c.player_lane
+	c.speed = 5
+	skip_turn(c)
+	check(c.enemies[0]["hp"] == hp - 6 - Config.COLLISION_DAMAGE and int(c.enemies[0]["speed"]) == 7,
+		"in curva paga, resta dov'è, e l'avanzata del giocatore lo spinge")
+
+
+## Uno scontro che tiene nota di cosa fa davvero ogni nemico nel suo turno.
+class Watched extends "res://scripts/combat.gd":
+	var seen := {}
+
+	func _enemy_turn(index: int) -> void:
+		var from := int(enemies[index]["speed"])
+		var paid := [0]
+		_drive_done = ""
+		var note := func(text: String) -> void:
+			if "troppo veloce per il tratto" in text:
+				paid[0] = int(text.get_slice("subisce ", 1))
+		var rams := [0]
+		var bump := func(_lost: int, kind: String, _speed_loss: int) -> void:
+			rams[0] += 1 if kind == "ram" else 0
+		logged.connect(note)
+		player_hit.connect(bump)
+		super(index)
+		logged.disconnect(note)
+		player_hit.disconnect(bump)
+		seen[index] = {"steps": int(enemies[index]["speed"]) - from, "pay": paid[0], "drive": _drive_done, "hits": rams[0] > 0}
+
+	var _drive_done := ""
+
+	func _enemy_drives(index: int, drive: Dictionary) -> void:
+		_drive_done = drive.get("type", "")
+		super(index, drive)
+
+
+## Quello che lo schermo annuncia è quello che i nemici fanno.
+func test_enemy_preview() -> void:
+	var moved := 0
+	var paid := 0
+	var hits := 0
+	for id: String in Config.ENCOUNTERS["rail"]:
+		for character: String in Roster.CHARACTERS:
+			for vehicle: String in Roster.VEHICLES:
+				var c := Watched.new()
+				c.rng.seed = 5
+				c.start(3, "rail", character, vehicle, -1, id)
+				c.player_hp = 100000
+				for e: Dictionary in c.enemies:
+					e["hp"] = 100000
+				for round_number in 12:
+					# Ogni tanto qualcuno viene spinto oltre il limite.
+					if round_number % 3 == 1:
+						c._advance(c.rng.randi_range(0, c.enemies.size() - 1), 3)
+					var plans := c.preview_enemies()
+					c.seen.clear()
+					c.hand.clear()
+					c.end_turn()
+					for i in c.enemies.size():
+						var where := "%s, %s su %s, turno %d, nemico %d" % [id, character, vehicle, round_number + 1, i]
+						check(plans[i]["steps"] == c.seen[i]["steps"], "mossa annunciata e mossa fatta: " + where)
+						check(plans[i]["switch"] == (c.seen[i]["drive"] == "switch"), "cambio di binario annunciato e tentato: " + where)
+						check(plans[i]["jump"] == (c.seen[i]["drive"] == "jump"), "salto annunciato e fatto: " + where)
+						check(plans[i]["hits"] == c.seen[i]["hits"], "ti viene addosso, annunciato e fatto: " + where)
+						hits += 1 if plans[i]["hits"] else 0
+						check(plans[i]["pay"] == c.seen[i]["pay"], "danno annunciato e danno pagato: " + where)
+						moved += absi(plans[i]["steps"])
+						paid += plans[i]["pay"]
+	check(moved > 0 and paid > 0 and hits > 0, "la prova ha visto nemici muoversi, pagare e venirti addosso")
+	# Il cambio di binario si annuncia, anche se finirà in uno scontro.
+	var s := enemy_at(4, 2, [{"type": "switch"}])
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": true, "jump": false, "hits": false, "pay": 0}, "si annuncia il cambio di binario")
+	s.enemies[0]["wide"] = true
+	check(not s.preview_enemies()[0]["switch"], "chi sta a cavallo dei binari non lo cambia")
+	# Un salto non è una frenata: scavalca e schiaccia, quindi si annuncia.
+	s = enemy_at(4, 2, [{"type": "jump", "amount": -3}])
+	s.enemies[0]["wide"] = true
+	s.speed = 1
+	check(s.preview_enemies()[0]["jump"], "il salto del ragno si annuncia come salto")
+	check(s.preview_enemies()[0]["hits"], "e si sa che ti cadrà addosso")
+	s.speed = 2
+	check(not s.preview_enemies()[0]["hits"], "se ti sposti, si sa che ti scavalca")
+	# Atterra oltre il tetto e poi frena: conta dove atterra, non dove finisce.
+	s = enemy_at(4, 1, [{"type": "jump", "amount": 3}])
+	s.enemies[0]["wide"] = true
+	s.speed = 7
+	check(s.preview_enemies()[0]["hits"], "ti cade addosso anche se poi frena e torna indietro")
+	s.turn = 2
+	s.enemies[0]["speed"] = 6
+	s.enemies[0]["hp"] = 5
+	check(not s.preview_enemies()[0]["jump"], "ma non se muore prima di farlo")
+	# Chi muore pagando non si sposta.
+	s = enemy_at(6, 2, [{"type": "switch"}])
+	s.enemies[0]["hp"] = 5
+	check(s.preview_enemies()[0] == {"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 6}, "chi muore pagando non si sposta")
+	s.enemies[0]["burn"] = 5
+	check(s.preview_enemies()[0]["pay"] == 0, "chi muore bruciato non arriva a pagare")
+	# Anche se il giocatore sta per morire si vede la mossa di tutti.
+	var g := Combat.new()
+	g.rng.seed = 1
+	g.start(0, "rail", "junkiddo", "atsniffer42b", -1, "predoni")
+	var healthy := g.preview_enemies()
+	g.player_hp = 1
+	check(g.preview_enemies() == healthy, "la mossa annunciata non dipende dalla vita del giocatore")
+	check(new_combat("foot").preview_enemies()[0] == {"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 0}, "a piedi non si sposta nessuno")
+
+
+## L'anteprima gioca su una copia: lo scontro vero non se ne accorge.
+func test_preview_is_harmless() -> void:
+	var c := Combat.new()
+	c.rng.seed = 2
+	c.start(5, "rail", "junking", "atsniffer42b", -1, "predoni")
+	c.enemies[0]["burn"] = 3
+	var state := func() -> String:
+		return str([c.turn, c.speed, c.player_hp, c.player_block, c.guasto, c.energy, c.hand, c.draw_pile,
+			c.discard_pile, c.summons, c.enemies, c.rng.state, c.finished])
+	var before: String = state.call()
+	var heard := [0]
+	c.changed.connect(func() -> void: heard[0] += 1)
+	c.logged.connect(func(_t: String) -> void: heard[0] += 1)
+	c.enemy_hit.connect(func(_i: int, _a: int, _b: int) -> void: heard[0] += 1)
+	c.enemy_acted.connect(func(_i: int, _d: Dictionary) -> void: heard[0] += 1)
+	c.noted.connect(func(_t: String, _s: String, _i: int) -> void: heard[0] += 1)
+	c.preview_enemies()
+	check(state.call() == before, "l'anteprima non cambia lo scontro")
+	check(heard[0] == 0, "e non fa partire suoni né scritte")
 
 
 func test_lanes() -> void:
@@ -534,19 +894,20 @@ func test_enemy_drive() -> void:
 	c.speed = 0
 	var hp := c.player_hp
 	c.hand.clear()
+	c.enemies[0]["speed"] = 2
 	c.end_turn()  # turno 1: accelera di 2 e attacca
-	check(c.enemies[0]["speed"] == 5, "la mossa da pilota: accelera")
+	check(c.enemies[0]["speed"] == 4, "la mossa da pilota: accelera")
 	check(c.player_hp < hp, "e nello stesso turno attacca")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
-	c.end_turn()  # turno 2: +1 da sola, poi cambia binario
+	c.end_turn()  # turno 2: già al tetto della curva, cambia binario
 	check(c.enemies[0]["lane"] == c.player_lane, "la mossa da pilota: cambia binario")
 	c.hand.clear()
 	c.speed = 0
 	c.player_block = 1000
 	var before: int = c.enemies[0]["speed"]
-	c.end_turn()  # turno 3: +1 da sola, poi frena di 1
+	c.end_turn()  # turno 3 (tetto 5): +1 da sola, poi frena di 1
 	check(c.enemies[0]["speed"] == before, "la mossa da pilota: frena")
 	# A piedi non c'è mezzo: solo l'azione vera.
 	c = Combat.new()
@@ -556,7 +917,17 @@ func test_enemy_drive() -> void:
 
 func test_collisions() -> void:
 	var recoil := int(roundf(Config.COLLISION_DAMAGE * Config.COLLISION_RECOIL))
-	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce 0,75.
+	# Il 20% dell'urto, all'intero più vicino, ma mai meno di 1 (DESIGN.md §6.4).
+	for pair: Array in [[2, 1], [7, 1], [8, 2], [13, 3]]:
+		var r := new_combat("rail", "junkiddo", "turbodiesel69")
+		r.enemies[0]["lane"] = r.player_lane
+		r.speed = 3
+		r.enemies[0]["speed"] = 4
+		r.player_impact = pair[0]
+		var before := r.player_hp
+		r._advance(r.PLAYER, 1)
+		check(before - r.player_hp == pair[1], "urto %d, contraccolpo %d" % pair)
+	# Da dietro: chi viene colpito subisce il danno pieno, chi colpisce il 20%.
 	var c := new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["lane"] = c.player_lane
 	c.speed = 3
@@ -565,7 +936,7 @@ func test_collisions() -> void:
 	var theirs: int = c.enemies[0]["hp"]
 	c._advance(c.PLAYER, 1)
 	check(c.enemies[0]["hp"] == theirs - Config.COLLISION_DAMAGE, "scontro: chi viene colpito subisce X")
-	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce 0,75 di X")
+	check(c.player_hp == mine - recoil, "scontro: chi colpisce subisce il 20% di X")
 	# Lo scudo assorbe il contraccolpo.
 	c = new_combat("rail", "junkiddo", "turbodiesel69")
 	c.enemies[0]["lane"] = c.player_lane
@@ -634,7 +1005,7 @@ func test_vehicle_stats() -> void:
 		c._advance(c.PLAYER, 1)
 		var impact := Roster.impact(vehicle)
 		check(c.enemies[0]["hp"] == theirs - impact, "lo scontro fa il danno dell'urto del mezzo: " + vehicle)
-		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è 0,75 del suo urto: " + vehicle)
+		check(c.player_hp == mine - int(roundf(impact * Config.COLLISION_RECOIL)), "e il contraccolpo è un quinto del suo urto: " + vehicle)
 	check(Roster.impact("atsniffer42b") > Roster.impact("turbodiesel69"), "l'ATSniffer42b colpisce più forte del TurboDiesel69")
 	# Il nemico colpisce col suo urto, non col tuo.
 	var c := Combat.new()
@@ -670,14 +1041,15 @@ func test_upgraded_cards() -> void:
 				better = true
 		check(better, "potenziare cambia almeno una faccia: " + id)
 	# La carta di partenza non viene toccata.
-	check(CardDB.face("frenata", "rail")["effects"][1]["amount"] == 8, "la carta normale resta com'era")
-	check(CardDB.face("frenata+", "rail")["effects"][1]["amount"] == 8 + CardDB.UPGRADE_AMOUNT, "Frenata+: più scudo in corsa")
-	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 6 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
-	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 1, "Fuorigiri+: meno Guasto")
-	check(CardDB.speed_needed("frenata+", "rail") == 2, "la velocità persa non cambia")
+	check(CardDB.face("frenata", "rail")["effects"][0]["block_per"] == 2, "la carta normale resta com'era")
+	check(CardDB.face("frenata+", "rail")["effects"][0]["block_per"] == 3, "Frenata+: più scudo per punto in corsa")
+	check(CardDB.face("frenata+", "foot")["effects"][0]["amount"] == 5 + CardDB.UPGRADE_AMOUNT, "e più scudo a piedi")
+	check(CardDB.face("fuorigiri+", "rail")["effects"][1]["amount"] == 2, "Fuorigiri+: meno Guasto")
+	check(CardDB.face("frenata+", "rail")["effects"][0]["max"] == 3, "il tetto della frenata non cambia")
+	check(CardDB.speed_needed("vandalismo+", "rail") == 1, "né la velocità fissa che una carta toglie")
 	# Nello scontro si gioca come le altre.
 	var c := new_combat("foot")
-	check(play_only(c, "frenata+") and c.player_block == 6 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
+	check(play_only(c, "frenata+") and c.player_block == 5 + CardDB.UPGRADE_AMOUNT, "una carta potenziata si gioca e vale di più")
 
 
 func test_run() -> void:
@@ -702,7 +1074,7 @@ func test_run() -> void:
 	check(run.max_hp() == 68 and run.hp == 48, "Corazza: più vita massima, e arriva piena")
 	run.upgrade_vehicle("speed")
 	run.upgrade_vehicle("impact")
-	check(run.start_speed() == 3 and run.impact() == 8, "Avviamento e Sperone")
+	check(run.start_speed() == 3 and run.impact() == Roster.impact(run.vehicle) + 2, "Avviamento e Sperone")
 	# Deposito.
 	run.add_relic(run.offered_relic())
 	run.after_victory(30)
@@ -717,7 +1089,7 @@ func test_run() -> void:
 	c.bonus_impact = run.bonus_impact
 	c.start(run.bonus_speed, "rail", run.character, run.vehicle, run.hp)
 	check(c.player_max_hp == 68 and c.player_hp == 68, "lo scontro usa la vita della discesa")
-	check(c.speed == 3 and c.player_impact == 8, "e velocità di partenza e urto potenziati")
+	check(c.speed == 3 and c.player_impact == run.impact(), "e velocità di partenza e urto potenziati")
 	var found := false
 	for pile: Array in [c.hand, c.draw_pile]:
 		for card: Dictionary in pile:
@@ -766,17 +1138,17 @@ func test_turbo_and_guasto() -> void:
 	c.speed = 4
 	c.enemies[0]["speed"] = 9
 	check(play_only(c, "manovra_esperta"), "Manovra esperta giocabile")
-	check(c.speed == 2 and c.turbo == 3, "Manovra esperta: -2 velocità e Turbo 3")
+	check(c.speed == 1 and c.turbo == 4, "Manovra esperta: brucia 3 velocità e dà Turbo 4")
 	skip_turn(c)
-	check(c.speed == 2 + Config.SPEED_PER_TURN + 3 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
+	check(c.speed == 1 + Config.SPEED_PER_TURN + 4 and c.turbo == 0, "Turbo: a inizio turno dà velocità e si azzera")
 	# Guasto: il contrario.
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.enemies[0]["speed"] = 9
 	c.speed = 3
 	play_only(c, "fuorigiri")
-	check(c.speed == 5 and c.guasto == 2, "Fuorigiri: +2 velocità e Guasto 2")
+	check(c.speed == 6 and c.guasto == 3, "Fuorigiri: +3 velocità e Guasto 3")
 	skip_turn(c)
-	check(c.speed == 5 + Config.SPEED_PER_TURN - 2 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
+	check(c.speed == 6 + Config.SPEED_PER_TURN - 3 and c.guasto == 0, "Guasto: a inizio turno toglie velocità e si azzera")
 	# Insieme si annullano.
 	c = new_combat("rail", "junking", "turbodiesel69")
 	c.enemies[0]["speed"] = 9
@@ -828,7 +1200,7 @@ func test_junking() -> void:
 	# A piedi: dopo aver perso scudo per un danno, la bruciatura vale di più.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	play_only(c, "sputafuoco")
-	check(c.enemies[0]["burn"] == 4, "senza aver perso scudo la bruciatura è quella della carta")
+	check(c.enemies[0]["burn"] == 3, "senza aver perso scudo la bruciatura è quella della carta")
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.hand.clear()
 	c.player_block = 5
@@ -836,7 +1208,7 @@ func test_junking() -> void:
 	check(c.burn_boost, "perdere scudo per un danno prepara la reliquia")
 	c.enemies[0]["burn"] = 0
 	play_only(c, "sputafuoco")
-	check(c.enemies[0]["burn"] == 4 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
+	check(c.enemies[0]["burn"] == 3 + Config.JUNKING_BURN and not c.burn_boost, "reliquia a piedi: la prossima bruciatura vale di più, una volta")
 	# Lo scudo che svanisce da solo non conta.
 	c = new_combat("foot", "junking", "turbodiesel69")
 	c.player_block = 5
@@ -854,14 +1226,16 @@ func test_junking() -> void:
 
 
 func test_zero_speed() -> void:
-	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
+	# Una frenata vuole almeno un punto da bruciare.
 	var c := new_combat("rail", "junkiddo", "atsniffer42b")
 	c.speed = 0
 	check(not play_only(c, "frenata"), "a velocità zero una frenata non si attiva")
 	c.speed = 1
-	check(not play_only(c, "frenata"), "né con meno velocità di quella che toglie")
-	c.speed = 2
-	check(play_only(c, "frenata"), "con abbastanza velocità sì")
+	check(play_only(c, "frenata"), "con 1 si attiva")
+	check(c.speed == 0 and c.player_block == 2 + 2, "e vale per quel punto solo")
+	# Una carta che toglie una velocità fissa ne vuole abbastanza.
+	c.speed = 0
+	check(not play_only(c, "vandalismo"), "a velocità zero Vandalismo non si attiva")
 	# A piedi la stessa carta non ha questo limite.
 	c = new_combat("foot", "junkiddo", "atsniffer42b")
 	check(play_only(c, "frenata"), "a piedi la faccia della carta non toglie velocità")
@@ -966,7 +1340,7 @@ func test_targets() -> void:
 	var hp0: int = c.enemies[0]["hp"]
 	var hp2: int = c.enemies[2]["hp"]
 	c.play_card(0, 2)
-	check(c.enemies[2]["hp"] == hp2 - 7 and c.enemies[0]["hp"] == hp0, "colpisce solo il bersaglio scelto")
+	check(c.enemies[2]["hp"] == hp2 - 5 and c.enemies[0]["hp"] == hp0, "colpisce solo il bersaglio scelto")
 	# Fragile e Fiacco valgono per tutti: non chiedono un bersaglio.
 	c.set_hand(["spinta_frenetica"])
 	check(not c.needs_target(0), "Abbaglianti non chiede un bersaglio")
@@ -980,7 +1354,7 @@ func test_targets() -> void:
 	c.set_hand(["rifiuto_affidabile"])
 	var hp_before: int = c.enemies[0]["hp"]
 	c.play_card(0, 1)
-	check(c.enemies[0]["hp"] == hp_before - 7, "bersaglio non valido: va sul primo in piedi")
+	check(c.enemies[0]["hp"] == hp_before - 5, "bersaglio non valido: va sul primo in piedi")
 	# Con un nemico solo rimasto non c'è niente da scegliere.
 	c.enemies[2]["hp"] = 0
 	c.enemies[2]["dead"] = true
@@ -1093,8 +1467,8 @@ func test_enemy_intents() -> void:
 	c.enemies[0]["intent_index"] = 1  # si dà Forza
 	c.hand.clear()
 	c.end_turn()
-	check(c.enemies[0]["strength"] == 3, "il custode si dà Forza")
-	check(c.enemy_attack_damage(0, {"type": "attack", "amount": 12}) == 15, "la Forza si somma ai suoi colpi")
+	check(c.enemies[0]["strength"] == 2, "il custode si dà Forza")
+	check(c.enemy_attack_damage(0, {"type": "attack", "amount": 11}) == 13, "la Forza si somma ai suoi colpi")
 	var g := Combat.new()
 	g.rng.seed = 1
 	g.start(0, "foot", "junkiddo", "atsniffer42b", -1, "larve")

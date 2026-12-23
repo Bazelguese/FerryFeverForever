@@ -1,8 +1,8 @@
 extends RefCounted
 ## Tutti i valori numerici del prototipo.
 ##
-## ATTENZIONE: sono SEGNAPOSTO sulla scala di Slay the Spire, non decisioni di
-## design (vedi DESIGN.md, sezione 9). Si cambiano qui e da nessun'altra parte.
+## I numeri di nemici e urti seguono la base di DESIGN.md §6.4. Si cambiano qui
+## e da nessun'altra parte.
 
 # --- Giocatore -------------------------------------------------------------
 ## La vita (personaggio + mezzo) sta in roster.gd.
@@ -34,9 +34,9 @@ const CREATURE_TARGET_CHANCE := 0.5
 const FRAGILE_MULTIPLIER := 1.5
 
 # --- Velocità dei nemici in corsa ------------------------------------------
-## I nemici stanno alle stesse regole: salgono da soli, calano se colpiti,
-## si fanno male sopra il limite del tratto. In più, perché la loro velocità
-## conti qualcosa, ogni punto aggiunge danno ai loro attacchi. I dettagli
+## I nemici salgono da soli e calano se colpiti, come il giocatore. Però
+## frenano da soli prima dei limiti, e se qualcuno li spinge oltre pagano
+## all'inizio del loro turno. Se serve che la loro velocità conti di più, ogni punto aggiunge danno ai loro attacchi. I dettagli
 ## sono da decidere (DESIGN.md §9).
 const ENEMY_DAMAGE_PER_SPEED := 0
 
@@ -46,14 +46,14 @@ const ENEMY_DAMAGE_PER_SPEED := 0
 const TRACK_CELLS := 10
 const LANES := 2
 ## Danno a chi dovrebbe scivolare indietro ma è già sull'ultima casella.
-const EDGE_DAMAGE := 6
+const EDGE_DAMAGE := 5
 ## Scontro tra mezzi: ogni volta che uno sta per entrare in una casella
 ## occupata, da dietro o di fianco. Chi viene colpito subisce questo danno;
-## chi colpisce ne subisce una parte. Lo scudo assorbe entrambi.
+## chi colpisce ne subisce una parte, almeno 1. Lo scudo assorbe entrambi.
 ## Urto di chi non ne ha uno suo (i nemici, per ora). I mezzi del giocatore
 ## hanno il proprio in roster.gd.
-const COLLISION_DAMAGE := 8
-const COLLISION_RECOIL := 0.75
+const COLLISION_DAMAGE := 7
+const COLLISION_RECOIL := 0.2
 ## Reliquia di Junking: bruciatura in più (a piedi) o inflitta (in corsa).
 const JUNKING_BURN := 2
 ## Fiacco: moltiplicatore dei danni inflitti dal nemico.
@@ -83,8 +83,11 @@ const TRACK := [
 ]
 
 # --- Nemici ----------------------------------------------------------------
-## Tipi di nemico. Nomi, vita, intenzioni e mosse da pilota sono SEGNAPOSTO:
-## trivella e creatura sono le prime invenzioni, gli altri quattro sono
+## Tipi di nemico. Vita e danni seguono la tabella di DESIGN.md §6.4:
+## circa 50 vita e 7-8 danni a turno per scontro. I gruppi si dividono la vita;
+## i predoni in tre fanno di più, ma sempre meno a mano a mano che cadono, e
+## il ragno sta sulla riga degli élite. Nomi, tipo di intenzioni e mosse da
+## pilota sono SEGNAPOSTO: trivella e creatura sono le prime invenzioni, gli altri quattro sono
 ## proposte di Claude da confermare (DESIGN.md §6.3).
 ##
 ## Campi:
@@ -111,12 +114,12 @@ const TRACK := [
 const ENEMY_TYPES := {
 	# --- In corsa -------------------------------------------------------------
 	"trivella": {
-		"name": "Trivella automatica", "model": "trivella", "hp": 60, "size": 2, "impact": COLLISION_DAMAGE,
+		"name": "Trivella automatica", "model": "trivella", "hp": 50, "size": 2, "impact": COLLISION_DAMAGE,
 		"intents": [
 			{"type": "attack", "amount": 8, "hits": 1},
 			{"type": "attack", "amount": 5, "hits": 2},
 			{"type": "block", "amount": 8},
-			{"type": "attack", "amount": 14, "hits": 1},
+			{"type": "attack", "amount": 11, "hits": 1},
 		],
 		"drive": [
 			{"type": "speed", "amount": 1},
@@ -129,10 +132,10 @@ const ENEMY_TYPES := {
 	## Vagone blindato della Compagnia che riscuote i debiti: si mette davanti
 	## a te e frena, così sei tu a sbattergli contro mentre è coperto.
 	"esattore": {
-		"name": "Carro esattore", "model": "esattore", "hp": 75, "size": 2, "impact": 10,
+		"name": "Carro esattore", "model": "esattore", "hp": 50, "size": 2, "impact": 9,
 		"intents": [
 			{"type": "block", "amount": 12},
-			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "attack", "amount": 11, "hits": 1},
 			{"type": "debuff", "status": "guasto", "amount": 2},
 			{"type": "attack", "amount": 6, "hits": 2},
 		],
@@ -145,7 +148,7 @@ const ENEMY_TYPES := {
 	},
 	## Carrello a mano di scavatori rivali: poca vita, guida molto.
 	"predone": {
-		"name": "Carrello predone", "model": "predone", "hp": 16, "size": 1, "impact": 5,
+		"name": "Carrello predone", "model": "predone", "hp": 17, "size": 1, "impact": 4,
 		"intents": [
 			{"type": "attack", "amount": 4, "hits": 1},
 			{"type": "attack", "amount": 2, "hits": 2},
@@ -162,11 +165,11 @@ const ENEMY_TYPES := {
 	## Guscio a cupola su un cingolo per rotaia, con due lanciarottami a
 	## tamburo: tante raffiche piccole, e si chiude nel guscio.
 	"granchio": {
-		"name": "Granchio cingolato", "model": "granchio", "hp": 45, "size": 1, "impact": 8,
+		"name": "Granchio cingolato", "model": "granchio", "hp": 50, "size": 1, "impact": 7,
 		"intents": [
 			{"type": "attack", "amount": 3, "hits": 3},
 			{"type": "block", "amount": 10},
-			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "attack", "amount": 11, "hits": 1},
 			{"type": "attack", "amount": 4, "hits": 2},
 		],
 		"drive": [
@@ -179,10 +182,10 @@ const ENEMY_TYPES := {
 	## Palla corazzata con lo sparabulloni: un turno prende la mira (e si
 	## copre), quello dopo spara forte. In coppia, una mira mentre l'altra spara.
 	"sfera": {
-		"name": "Sfera sparabulloni", "model": "sfera", "hp": 22, "size": 1, "impact": 6,
+		"name": "Sfera sparabulloni", "model": "sfera", "hp": 25, "size": 1, "impact": 5,
 		"intents": [
 			{"type": "block", "amount": 4},
-			{"type": "attack", "amount": 12, "hits": 1},
+			{"type": "attack", "amount": 8, "hits": 1},
 		],
 		"drive": [
 			{"type": "switch"},
@@ -193,7 +196,7 @@ const ENEMY_TYPES := {
 	## Un muro che cammina, largo quanto i binari: non lo si supera cambiando
 	## binario. Avanza, indietreggia e salta addosso a chi trova.
 	"ragno": {
-		"name": "Ragno a muro", "model": "ragno", "hp": 90, "size": 1, "impact": 12, "wide": true,
+		"name": "Ragno a muro", "model": "ragno", "hp": 75, "size": 1, "impact": 10, "wide": true,
 		"intents": [
 			{"type": "attack", "amount": 10, "hits": 1},
 			{"type": "block", "amount": 12},
@@ -210,27 +213,27 @@ const ENEMY_TYPES := {
 	},
 	# --- A piedi --------------------------------------------------------------
 	"creatura": {
-		"name": "Creatura dello strato", "model": "mostro", "hp": 70,
+		"name": "Creatura dello strato", "model": "mostro", "hp": 50,
 		"intents": [
-			{"type": "attack", "amount": 10, "hits": 1},
-			{"type": "block", "amount": 10},
-			{"type": "attack", "amount": 6, "hits": 2},
-			{"type": "attack", "amount": 16, "hits": 1},
+			{"type": "attack", "amount": 9, "hits": 1},
+			{"type": "block", "amount": 7},
+			{"type": "attack", "amount": 5, "hits": 2},
+			{"type": "attack", "amount": 11, "hits": 1},
 		],
 	},
 	## Automa di una civiltà sepolta negli strati: si chiude, si carica, colpisce.
 	"custode": {
-		"name": "Custode di ottone", "model": "custode", "hp": 80,
+		"name": "Custode di ottone", "model": "custode", "hp": 50,
 		"intents": [
-			{"type": "block", "amount": 12},
-			{"type": "buff", "status": "forza", "amount": 3},
-			{"type": "attack", "amount": 12, "hits": 1},
-			{"type": "attack", "amount": 5, "hits": 3},
+			{"type": "block", "amount": 8},
+			{"type": "buff", "status": "forza", "amount": 2},
+			{"type": "attack", "amount": 11, "hits": 1},
+			{"type": "attack", "amount": 5, "hits": 2},
 		],
 	},
 	## Vermi della vena viva del pianeta: piccoli, a sciami.
 	"larva": {
-		"name": "Larva dell'avidità", "model": "larva", "hp": 14,
+		"name": "Larva dell'avidità", "model": "larva", "hp": 17,
 		"intents": [
 			{"type": "attack", "amount": 4, "hits": 1},
 			{"type": "attack", "amount": 2, "hits": 2},

@@ -788,6 +788,9 @@ func _draw_energy(with_dial: bool) -> void:
 
 # --- Schede dei nemici --------------------------------------------------------
 
+## La mossa di ogni nemico nel suo prossimo turno (Combat.preview_enemies).
+## La aggiorna main.gd ogni volta che lo scontro cambia.
+var enemy_plans: Array[Dictionary] = []
 ## Nemico da mostrare come se avesse il puntatore sopra (serve agli scatti).
 var peek_enemy := -1
 ## Dove stanno, sullo schermo, linguetta e barra di ogni nemico: col puntatore
@@ -806,6 +809,8 @@ const ICONS := {
 	"weak": ["..xxx..", "..xxx..", "..xxx..", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."],
 	"faster": ["...x...", "..xxx..", ".xxxxx.", "xxxxxxx", "..xxx..", "..xxx..", "..xxx.."],
 	"swap": ["..x....", ".xxxxxx", "..x....", ".......", "....x..", "xxxxxx.", "....x.."],
+	"jump": ["..xxx..", ".x...x.", "x....x.", "x...xxx", ".....x.", ".......", "......."],
+	"hold": [".......", ".......", "xxxxxxx", ".......", "xxxxxxx", ".......", "......."],
 }
 
 
@@ -819,8 +824,9 @@ func _enemy_info(i: int) -> Dictionary:
 	if int(e["strength"]) > 0:
 		marks.append(["up", "+%d" % e["strength"], UI.RED, "FORZA"])
 	# La velocità non si scrive: si vede dalla pedina sulle corsie.
-	if combat.use_speed and combat.enemy_overspeed_damage(i) > 0:
-		marks.append(["warn", "-%d" % combat.enemy_overspeed_damage(i), UI.RED, "TROPPO VELOCE"])
+	var plan: Dictionary = enemy_plans[i] if i < enemy_plans.size() else {}
+	if int(plan.get("pay", 0)) > 0:
+		marks.append(["warn", "-%d" % plan["pay"], UI.RED, "TROPPO VELOCE"])
 	if int(e["fragile"]) > 0:
 		marks.append(["crack", str(e["fragile"]), UI.RED, "FRAGILE"])
 	if int(e["burn"]) > 0:
@@ -828,7 +834,7 @@ func _enemy_info(i: int) -> Dictionary:
 	if int(e["fiacco"]) > 0:
 		marks.append(["weak", str(e["fiacco"]), UI.SKY, "FIACCO"])
 	var info := {"marks": marks, "name": str(e["name"]).to_upper(), "hp": int(e["hp"]), "max": int(e["max_hp"]),
-		"intent": [], "note": "", "drive": []}
+		"intent": [], "note": "", "drive": [], "hits": bool(plan.get("hits", false))}
 	if combat.finished:
 		return info
 	var intent: Dictionary = combat.current_intent(i)
@@ -849,14 +855,17 @@ func _enemy_info(i: int) -> Dictionary:
 		"debuff":
 			info["intent"] = ["down", str(intent["amount"]), UI.RED]
 			info["note"] = str(intent["status"]).to_upper() + " A TE"
-	var drive: Dictionary = combat.current_drive(i)
-	if not drive.is_empty():
-		if drive["type"] != "speed":
-			info["drive"] = ["swap", ""]
-		elif int(drive["amount"]) >= 0:
-			info["drive"] = ["faster", "+%d" % drive["amount"]]
+	if combat.use_speed and not plan.is_empty():
+		var steps: int = plan["steps"]
+		if plan["switch"]:
+			info["drive"] = ["swap", "%+d" % steps if steps != 0 else ""]
+		elif plan["jump"]:
+			# Non è una frenata: scavalca, e schiaccia chi trova dove atterra.
+			info["drive"] = ["jump", "%+d" % steps if steps != 0 else "0"]
+		elif steps == 0:
+			info["drive"] = ["hold", "0"]
 		else:
-			info["drive"] = ["weak", str(drive["amount"])]
+			info["drive"] = ["faster" if steps > 0 else "weak", "%+d" % steps]
 	return info
 
 
@@ -916,7 +925,7 @@ func _intent_tab(cx: float, bottom: float, info: Dictionary, i: int) -> Rect2:
 		x += UI.width(UI.small(), note, UI.SMALL) + 4.0
 	if not drive.is_empty():
 		draw_rect(Rect2(x, rect.position.y + 3.0, 1, 9), UI.FAINT)
-		_chip(x + 4.0, rect.position.y + 4.0, drive[0], drive[1], UI.AMBER)
+		_chip(x + 4.0, rect.position.y + 4.0, drive[0], drive[1], UI.RED if info["hits"] else UI.AMBER)
 	return rect
 
 

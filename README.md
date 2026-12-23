@@ -287,18 +287,26 @@ Video con l'audio: `anteprima/suoni.mp4`
 | `scripts/synth.gd` | Il sintetizzatore a 8 bit che trasforma una ricetta in un suono |
 | `tests/test_combat.gd` | Prove automatiche delle regole |
 | `tests/test_sound.gd` | Prove automatiche dei suoni |
+| `tests/misura_corsa.gd` | Fa giocare lo scontro al computer e dice quanto è duro (in corsa, o a piedi con `piedi` in fondo) |
 
 Prove da riga di comando:
 
     godot --headless --path . --script res://tests/test_combat.gd
     godot --headless --path . --script res://tests/test_sound.gd
 
+Quanto è duro lo scontro in corsa, una coppia per volta (pochi secondi):
+
+    godot --headless --path . --script res://tests/misura_corsa.gd -- junkiddo turbodiesel69
+
 ## Regole implementate
 
 - Energia fissa per turno, mano scartata a fine turno, blocco che svanisce,
   intenzioni del nemico visibili, vita unica (lavoratore + carretto).
-- Velocità: parte da zero, +1 da sola a ogni turno dopo il primo, sale con le
-  carte; alcune carte la richiedono, altre la consumano.
+- Velocità: ogni mezzo ha la sua di partenza, +1 da sola a ogni turno dopo il
+  primo, sale con le carte.
+- Carica e scarica (`DESIGN.md` §6): le carte a regime valgono di più quanto più
+  corri; quelle di scarico bruciano velocità fino a un tetto e valgono per ogni
+  punto bruciato davvero. In mano mostrano il numero del momento.
 - Calo in base al danno: 1 velocità ogni 5 punti di vita persi per un'azione
   del nemico (per eccesso). Un colpo del tutto bloccato non toglie velocità.
 - Limite del tratto: ogni turno è un tratto di binario, quello attuale e il
@@ -313,17 +321,20 @@ Prove da riga di comando:
   spostano il mezzo e cambiano binario, le seconde usano la velocità.
 - Scontri tra mezzi: quando una casella occupata sta per essere occupata da un
   altro mezzo, chi viene colpito subisce l'Urto di chi colpisce (ATSniffer42b
-  10, TurboDiesel69 6, nemici 8) e chi colpisce ne subisce 0,75. Di fianco,
+  9, TurboDiesel69 5, nemici da 4 a 10) e chi colpisce ne subisce il 20%,
+  almeno 1. Di fianco,
   il più grosso sposta l'altro; chi finisce contro il muro prende danno e
   perde 1 velocità.
-- Una carta che toglie velocità non si può giocare senza abbastanza velocità.
+- Una carta che toglie velocità non si può giocare senza abbastanza velocità; a
+  uno scarico basta un punto, ma con un nemico attaccato dietro è spento.
 - Effetti di stato: Fragile, Forza, Bruciatura, Fiacco, Turbo, Guasto.
 - Luoghi sulla mappa (`DESIGN.md` §7.1): infermeria (cura), banco da lavoro
   (potenzia una carta su entrambe le facce), deposito (reliquia), rimessa
   (potenzia il mezzo). Ognuno ha la sua scena. Carte potenziate, reliquie e
   modifiche al mezzo restano per tutta la discesa.
-- Velocità dei nemici in corsa: sale da sola, cala se colpiti, fa danno sopra
-  il limite del tratto.
+- Velocità dei nemici in corsa: sale da sola e cala se colpiti. Da soli frenano
+  prima dei limiti; se spinti oltre pagano 3 vita per punto all'inizio del loro
+  turno. La mossa mostrata sopra di loro è lo spostamento vero.
 - Nemici singoli e in gruppo (`DESIGN.md` §6.3): ognuno con vita, stati e
   intenzione suoi; agiscono uno dopo l'altro; si vince quando sono a terra
   tutti. In corsa si scontrano anche tra loro, e chi accelera dal bordo fa
@@ -338,7 +349,7 @@ Nomi ed effetti di carte e oggetti vengono da `DESIGN.md`. Tutto il resto è
 provvisorio e serve solo a far girare il prototipo:
 
 - costi in energia, danni, scudo, vita;
-- Urto e Stazza dei mezzi, urto dei nemici (8) e danno del muro (6);
+- Stazza dei mezzi (urti, contraccolpo e danno del muro seguono `DESIGN.md` §6.4);
 - nomi ed effetti di cinque carte di Junking (tutte tranne Manovra esperta);
 - il bonus dell'oggetto di Junking (+2 bruciatura);
 - i binari sono due;
@@ -347,7 +358,6 @@ provvisorio e serve solo a far girare il prototipo:
 - c'è una sola reliquia, di prova (Borraccia ammaccata);
 - l'oggetto di Junkiddo sconta una carta a caso tra quelle in mano, fino a
   fine scontro;
-- la velocità del nemico aggiunge 1 danno per punto ai suoi attacchi;
 - i quattro nemici nuovi (carro esattore, carrelli predoni, custode di
   ottone, larve dell'avidità): nomi, vita, intenzioni, modelli e quale scontro
   esce su quale nodo;

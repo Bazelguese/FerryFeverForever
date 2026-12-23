@@ -29,6 +29,10 @@ signal noted(text: String, side: String, index: int)
 
 ## In corsa, chi sta sui binari: il giocatore oppure l'indice di un nemico.
 const PLAYER := -1
+## Tetto di velocità quando nessun tratto ha un limite.
+const NO_CAP := 1000
+## Vita del giocatore nell'anteprima del turno nemico: non finisce mai.
+const PREVIEW_HP := 1000000
 const NOBODY := -2
 
 var rng := RandomNumberGenerator.new()
@@ -222,6 +226,16 @@ func next_segment() -> Dictionary:
 	return _segment_at(turn + 1)
 
 
+## Fin dove un nemico si spinge da solo: il limite più basso tra il tratto
+## attuale e il prossimo, così frena prima di arrivarci.
+func speed_cap() -> int:
+	var cap := NO_CAP
+	for segment: Dictionary in [current_segment(), next_segment()]:
+		if int(segment["limit"]) >= 0:
+			cap = mini(cap, int(segment["limit"]))
+	return cap
+
+
 func is_alive(index: int) -> bool:
 	return index >= 0 and index < enemies.size() and int(enemies[index]["hp"]) > 0
 
@@ -269,9 +283,71 @@ func overspeed_damage() -> int:
 	return _overspeed(speed)
 
 
-## Danno che il nemico subirebbe a fine turno con la sua velocità attuale.
+## Danno che il nemico subirà all'inizio del suo turno se resta a questa
+## velocità.
 func enemy_overspeed_damage(index: int) -> int:
 	return _overspeed(int(enemies[index]["speed"]))
+
+
+## Una copia dello scontro, da far andare avanti senza toccare questo: nessuno
+## ascolta i suoi segnali, e il caso le riserva le stesse sorprese.
+func copy() -> RefCounted:
+	var twin: RefCounted = (get_script() as GDScript).new()
+	for property: Dictionary in get_property_list():
+		var key: String = property["name"]
+		if not (int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) or key == "rng":
+			continue
+		var value: Variant = get(key)
+		if value is Array:
+			# assign tiene il tipo degli elementi dell'array di arrivo.
+			(twin.get(key) as Array).assign((value as Array).duplicate(true))
+		elif value is Dictionary:
+			twin.set(key, (value as Dictionary).duplicate(true))
+		else:
+			twin.set(key, value)
+	twin.rng.seed = rng.seed
+	twin.rng.state = rng.state
+	return twin
+
+
+## Cosa faranno i nemici sui binari se il turno finisse adesso, uno per
+## nemico: "steps" le caselle di cui si sposterà nel suo turno (negative
+## all'indietro), "switch" se cambierà binario, "jump" se ci arriverà con un
+## salto, "hits" se la sua mossa ti colpirà (anche contro lo scudo), "pay" il
+## danno che pagherà per la troppa velocità. Si gioca il loro turno su una
+## copia, così quello che si annuncia è quello che succede.
+func preview_enemies() -> Array[Dictionary]:
+	var plans: Array[Dictionary] = []
+	for i in enemies.size():
+		plans.append({"steps": 0, "switch": false, "jump": false, "hits": false, "pay": 0})
+	if not use_speed or finished:
+		return plans
+	var twin := copy()
+	# La mossa si annuncia anche se il giocatore non arriverà a vederla.
+	twin.player_hp = PREVIEW_HP
+	twin._end_player_turn()
+	for i in enemies.size():
+		if twin.alive_enemies().is_empty():
+			break
+		if not twin.is_alive(i):
+			continue
+		var plan := plans[i]
+		var from: int = twin.enemies[i]["speed"]
+		# Prima brucia, poi paga il limite: chi ne muore non fa altro.
+		var left: int = int(twin.enemies[i]["hp"]) - int(twin.enemies[i]["burn"])
+		plan["pay"] = twin.enemy_overspeed_damage(i) if left > 0 else 0
+		if left > int(plan["pay"]):
+			var drive: String = twin.current_drive(i).get("type", "")
+			plan["switch"] = drive == "switch" and not is_wide(i)
+			plan["jump"] = drive == "jump"
+		var on_hit := func(_lost: int, kind: String, _speed_loss: int) -> void:
+			if kind == "ram":
+				plan["hits"] = true
+		twin.player_hit.connect(on_hit)
+		twin._enemy_turn(i)
+		twin.player_hit.disconnect(on_hit)
+		plan["steps"] = int(twin.enemies[i]["speed"]) - from
+	return plans
 
 
 func card_cost(card: Dictionary) -> int:
@@ -287,10 +363,66 @@ func can_play(hand_index: int) -> bool:
 	# Una carta che toglie velocità non si attiva se non ne hai abbastanza.
 	if use_speed and speed < CardDB.speed_needed(card["id"], scenario):
 		return false
+	# Uno scarico vuole almeno un punto da bruciare: a velocità zero, o con
+	# un altro mezzo attaccato dietro, è spento.
+	if use_speed:
+		for effect: Dictionary in CardDB.face(card["id"], scenario)["effects"]:
+			if effect["type"] == "brake" and brake_amount(effect) <= 0:
+				return false
 	# E una che vale solo sullo stesso binario vuole un nemico lì.
 	if use_speed and CardDB.needs_same_lane(card["id"], scenario) and not same_lane():
 		return false
 	return energy >= card_cost(card)
+
+
+## Quanta velocità brucerebbe adesso uno scarico: fino al suo tetto, ma senza
+## arretrare addosso a chi sta dietro.
+func brake_amount(effect: Dictionary) -> int:
+	return mini(int(effect["max"]), _room_behind(PLAYER)) if use_speed else 0
+
+
+## Le righe di una carta in mano coi numeri di adesso, se dipendono dalla
+## velocità; vuoto se vale la regola scritta sulla carta. Contano la velocità
+## che la carta stessa dà, la Forza, i danni in più del turno e lo scudo
+## dell'oggetto; non contano lo stato del bersaglio né gli scontri.
+func live_lines(hand_index: int) -> Array[String]:
+	var none: Array[String] = []
+	if not use_speed or hand_index < 0 or hand_index >= hand.size():
+		return none
+	var lines: Array[String] = []
+	var depends := false
+	var pace := speed
+	var extra := strength + turn_damage
+	for effect: Dictionary in CardDB.face(hand[hand_index]["id"], scenario)["effects"]:
+		var per_speed := int(effect.get("per_speed", 0))
+		match effect["type"]:
+			"brake":
+				var burned := brake_amount(effect)
+				if burned <= 0:
+					return none
+				depends = true
+				pace -= burned
+				lines.append("Freni %d" % burned)
+				if effect.has("damage_per"):
+					lines.append("%d danni" % (burned * int(effect["damage_per"]) + extra))
+				if effect.has("block_per"):
+					lines.append("%d scudo" % (burned * int(effect["block_per"]) + _ats_block(burned)))
+				if effect.has("turbo_bonus"):
+					lines.append("Turbo %d" % (burned + int(effect["turbo_bonus"])))
+				continue
+			"speed":
+				pace = clampi(pace + int(effect["amount"]), 0, Config.TRACK_CELLS - 1)
+			"turn_damage":
+				extra += int(effect["amount"])
+		if per_speed == 0:
+			lines.append_array(CardDB.effect_lines([effect]))
+			continue
+		depends = true
+		var now := effect.duplicate()
+		now.erase("per_speed")
+		now["amount"] = int(effect["amount"]) + per_speed * pace + (extra if effect["type"] == "damage" else 0)
+		lines.append_array(CardDB.effect_lines([now]))
+	return lines if depends else none
 
 
 ## Vero se la carta colpisce un nemico solo e ce n'è più d'uno da scegliere.
@@ -550,7 +682,7 @@ func _enemy_back(index: int, amount: int) -> int:
 ## Lo scudo assorbe entrambi. Il danno è l'urto di chi colpisce.
 func _ram(by: int, victim: int) -> void:
 	var impact := _impact(by)
-	var recoil := int(roundf(impact * Config.COLLISION_RECOIL))
+	var recoil := maxi(1, int(roundf(impact * Config.COLLISION_RECOIL)))
 	if by == PLAYER:
 		noted.emit("Scontro!", "enemy", victim)
 		logged.emit("Ti scontri con %s." % _unit_name(victim))
@@ -683,15 +815,11 @@ func activate_summon(index: int) -> bool:
 func end_turn() -> void:
 	if finished:
 		return
-	for summon: Dictionary in summons.duplicate():
-		_summon_acts(summon)
-		if alive_enemies().is_empty():
-			_finish(true)
-			changed.emit()
-			return
-	_apply_speed_limit()
-	discard_pile.append_array(hand)
-	hand.clear()
+	_end_player_turn()
+	if alive_enemies().is_empty():
+		_finish(true)
+		changed.emit()
+		return
 	if player_hp <= 0:
 		_finish(false)
 		changed.emit()
@@ -715,6 +843,18 @@ func end_turn() -> void:
 	if not finished and _over():
 		_finish(alive_enemies().is_empty())
 		changed.emit()
+
+
+## Quello che succede prima che tocchi ai nemici: agiscono le evocazioni, si
+## paga il limite, la mano va negli scarti.
+func _end_player_turn() -> void:
+	for summon: Dictionary in summons.duplicate():
+		_summon_acts(summon)
+		if alive_enemies().is_empty():
+			return
+	_apply_speed_limit()
+	discard_pile.append_array(hand)
+	hand.clear()
 
 
 # --- Interni ---------------------------------------------------------------
@@ -782,6 +922,15 @@ func _apply_effects(effects: Array, target: int) -> void:
 						_advance(PLAYER, amount)
 					else:
 						_lose_speed(-amount)
+			"brake":
+				var burned := _lose_speed(brake_amount(effect))
+				if effect.has("damage_per") and burned > 0:
+					_damage_enemy(target, burned * int(effect["damage_per"]) + strength + turn_damage)
+				if effect.has("block_per"):
+					player_block += burned * int(effect["block_per"])
+				if effect.has("turbo_bonus"):
+					turbo += burned + int(effect["turbo_bonus"])
+					noted.emit("Turbo %d" % turbo, "player", PLAYER)
 			"draw":
 				_draw(amount)
 			"block_to_damage":
@@ -916,11 +1065,16 @@ func _lose_speed(amount: int) -> int:
 		return 0
 	speed -= lost
 	# Oggetto dell'ATSniffer42b.
-	if vehicle == "atsniffer42b" and use_speed:
-		var gained := lost * Config.ATS_BLOCK_PER_SPEED_LOST
+	var gained := _ats_block(lost)
+	if gained > 0:
 		player_block += gained
 		noted.emit("+%d scudo" % gained, "player", PLAYER)
 	return lost
+
+
+## Scudo che l'oggetto dell'ATSniffer42b dà per la velocità persa.
+func _ats_block(lost: int) -> int:
+	return lost * Config.ATS_BLOCK_PER_SPEED_LOST if vehicle == "atsniffer42b" and use_speed else 0
 
 
 func _summon(card: Dictionary, face: Dictionary) -> void:
@@ -976,7 +1130,8 @@ func _apply_speed_limit() -> void:
 		str(segment["name"]).to_lower(), speed, segment["limit"], damage])
 
 
-## Il turno di un nemico: bruciatura, mossa da pilota, azione, limite del tratto.
+## Il turno di un nemico: bruciatura, limite del tratto, frenata, mossa da
+## pilota, azione.
 func _enemy_turn(index: int) -> void:
 	var e := enemies[index]
 	var name: String = e["name"]
@@ -988,12 +1143,26 @@ func _enemy_turn(index: int) -> void:
 		_hurt_enemy(index, burn, 0)
 		if not is_alive(index):
 			return
+	# Oltre il limite del tratto paga subito: ce l'ha spinto qualcuno, o non
+	# è riuscito a frenare. Se ne muore non agisce.
+	var derail := enemy_overspeed_damage(index)
+	if derail > 0:
+		noted.emit("Troppo veloce!", "enemy", index)
+		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [name, derail])
+		_hurt_enemy(index, derail, 0)
+		if not is_alive(index):
+			return
 	e["block"] = 0
-	if use_speed and turn > 1:
-		_advance(index, Config.SPEED_PER_TURN)
+	if use_speed:
+		_brake_to_cap(index)
+		if turn > 1:
+			_advance(index, _room_to_cap(index, Config.SPEED_PER_TURN))
 	# Prima la mossa da pilota, poi l'azione del mezzo.
 	var drive := current_drive(index)
 	_enemy_drives(index, drive)
+	if use_speed and is_alive(index):
+		# Il salto del ragno può portarlo oltre: frena appena atterrato.
+		_brake_to_cap(index)
 	if not (e["drive"] as Array).is_empty():
 		e["drive_index"] = (int(e["drive_index"]) + 1) % (e["drive"] as Array).size()
 	if player_hp <= 0 or not is_alive(index):
@@ -1022,17 +1191,23 @@ func _enemy_turn(index: int) -> void:
 						guasto += int(intent["amount"])
 						noted.emit("Guasto %d" % guasto, "player", PLAYER)
 						logged.emit("%s ti manda in guasto: Guasto %d." % [name, guasto])
-	# Anche il nemico si fa male sopra il limite del tratto.
-	var derail := enemy_overspeed_damage(index)
-	if derail > 0 and player_hp > 0 and is_alive(index):
-		noted.emit("Troppo veloce!", "enemy", index)
-		logged.emit("%s è troppo veloce per il tratto: subisce %d danni." % [name, derail])
-		_hurt_enemy(index, derail, 0)
 	if int(e["fragile"]) > 0:
 		e["fragile"] = int(e["fragile"]) - 1
 	if int(e["fiacco"]) > 0:
 		e["fiacco"] = int(e["fiacco"]) - 1
 	e["intent_index"] = (int(e["intent_index"]) + 1) % (e["intents"] as Array).size()
+
+
+## Il nemico rallenta fino al tetto, se chi gli sta dietro glielo permette.
+func _brake_to_cap(index: int) -> void:
+	var excess := int(enemies[index]["speed"]) - speed_cap()
+	if excess > 0:
+		_enemy_back(index, excess)
+
+
+## Di "amount" caselle, quante il nemico ne fa senza passare il tetto.
+func _room_to_cap(index: int, amount: int) -> int:
+	return clampi(speed_cap() - int(enemies[index]["speed"]), 0, amount)
 
 
 ## La mossa da pilota del nemico: accelera, frena o cambia binario.
@@ -1044,6 +1219,10 @@ func _enemy_drives(index: int, drive: Dictionary) -> void:
 		"speed":
 			var amount: int = drive["amount"]
 			if amount >= 0:
+				amount = _room_to_cap(index, amount)
+				if amount == 0:
+					logged.emit("%s tiene la velocità." % name)
+					return
 				logged.emit("%s accelera." % name)
 				_advance(index, amount)
 			else:

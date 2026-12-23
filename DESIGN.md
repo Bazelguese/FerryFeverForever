@@ -62,13 +62,13 @@ Nel resto del documento "personaggio" e "lavoratore" indicano la stessa cosa, co
 
 | Mezzo | Vita | Velocità di partenza | Stazza | Urto |
 |---|---|---|---|---|
-| ATSniffer42b | 40 | 4 | 1 | 10 |
-| TurboDiesel69 | 30 | 2 | 1 | 6 |
+| ATSniffer42b | 40 | 4 | 1 | 9 |
+| TurboDiesel69 | 30 | 2 | 1 | 5 |
 
-La Stazza è 1 per entrambi per ora (decisione di Davide). I nemici hanno urto 8.
+La Stazza è 1 per entrambi per ora (decisione di Davide). L'urto dei nemici va da 4 a 10 (§6.3).
 
 **Protagonista e supporto**
-- **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta.
+- **A piedi**: il personaggio è il protagonista; il mezzo sta fermo accanto e lo aiuta con le sue carte, e basta: non agisce da solo e non ha regole sue (decisione di Davide).
 - **Sul mezzo (in corsa)**: il mezzo è il protagonista; il personaggio è a bordo e lo aiuta.
 
 **Oggetto di partenza**
@@ -104,9 +104,9 @@ Le carte e gli oggetti di ciascuno sono in §4.2 e §4.3.
 
 | In corsa | Effetto | A piedi | Effetto |
 |---|---|---|---|
-| **Frenata** | Perdi velocità, ottieni scudo | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Frenata** | Scarico: freni fino a 3, 2 scudo per punto | **Portellone corazzato** | Ottieni scudo (meno) |
 | **Carica euforica** | Perdi velocità, trasformi scudo in danno | **Paraurti rimovibile** | Trasformi scudo in danno (meno) |
-| **Slancio in curva** | Scudo pari alla velocità, senza consumarla | **Portellone corazzato** | Ottieni scudo (meno) |
+| **Slancio in curva** | A regime: scudo pari alla velocità, senza consumarla | **Portellone corazzato** | Ottieni scudo (meno) |
 | **Spinta frenetica** | Aumenti velocità, peschi | **Abbaglianti** | Fiacco a tutti i nemici |
 
 **Carte di Junkiddo**
@@ -129,7 +129,7 @@ I doppioni (due "Portellone corazzato"; Rifiuto affidabile ed Estasi uguali in c
 | Vandalismo | 1 | Slancio in curva / Portellone corazzato | 1 |
 | Estasi | 1 | Carica euforica / Paraurti rimovibile | 1 |
 
-Costi in energia e valori numerici delle carte non sono ancora decisi.
+Che cosa vogliono dire "a regime" e "scarico" è scritto in §6.
 
 ### 4.3 Seconda coppia: Junking + TurboDiesel69
 
@@ -144,11 +144,11 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 
 | Carta | In corsa | A piedi |
 |---|---|---|
-| **Manovra esperta** | Perdi velocità, ottieni Turbo | Infligge danno |
+| **Manovra esperta** | Scarico: freni fino a 3, ottieni Turbo pari alla velocità persa, più 1 | Infligge danno |
 | **Sorpasso da re** | Cambi binario, ottieni Turbo (poco) | Infligge danno |
 | **Sputafuoco** | Bruciatura al nemico, solo se è sul tuo stesso binario | Infligge bruciatura |
 | **Paraurti di fortuna** | Aumenta la velocità, ottieni scudo (poco) | Ottieni scudo |
-| **Fuorigiri** | Aumenta molto la velocità, ottieni Guasto | Infligge danno |
+| **Fuorigiri** | +3 velocità, ottieni Guasto 3 | Infligge danno |
 | **Testacoda** | Perdi velocità, cambi binario | Ottieni scudo |
 
 "Manovra esperta" è di Davide. Gli altri cinque nomi ed effetti sono **proposte di Claude da confermare**: Davide aveva chiesto di proporli. Delle 8 carte abbozzate da Davide ne sono rimaste 6 (due erano in più).
@@ -158,9 +158,9 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 | In corsa | Effetto | A piedi | Effetto |
 |---|---|---|---|
 | **Accelerata appariscente** | Aumenta la velocità, aumenta il danno per questo turno | **Clacson** | Fragile a tutti i nemici |
-| **Inchiodata d'emergenza** | Diminuisci la velocità, ottieni scudo | **Clacson** | Fragile a tutti i nemici |
-| **Sgasata nera** | Aumenta la velocità, infliggi danno | **Rombo intimidatorio** | Infliggi danno (poco) |
-| **Schianto in derapata** | Diminuisci la velocità, infliggi danno | **Idraulica d'eccellenza** | Ottieni Forza |
+| **Inchiodata d'emergenza** | Scarico: freni fino a 3, 4 scudo per punto | **Clacson** | Fragile a tutti i nemici |
+| **Sgasata nera** | A regime: +1 velocità, poi 2 danni più la velocità | **Rombo intimidatorio** | Infliggi danno (poco) |
+| **Schianto in derapata** | Scarico: freni fino a 5, 4 danni per punto | **Idraulica d'eccellenza** | Ottieni Forza |
 
 **Mazzo da scontro di partenza**: 12 carte, nessuna carta base neutra.
 
@@ -173,7 +173,7 @@ Costi in energia e valori numerici delle carte non sono ancora decisi.
 | Fuorigiri | 1 | | |
 | Testacoda | 1 | | |
 
-Fragile, Forza, Bruciatura, Turbo e Guasto sono descritti in §6.1. Costi e valori numerici non sono ancora decisi.
+Fragile, Forza, Bruciatura, Turbo e Guasto sono descritti in §6.1.
 
 ---
 
@@ -205,6 +205,15 @@ Fragile, Forza, Bruciatura, Turbo e Guasto sono descritti in §6.1. Costi e valo
 | Intenzioni dei nemici | Visibili |
 | Mazzo | Solo il mazzo da scontro |
 
+**Carica e scarica: come funziona la corsa** (deciso con Davide)
+
+L'energia decide *quante* carte giochi, la velocità *quanto valgono*. Il progetto completo, con numeri e misure, è in `docs/superpowers/specs/2026-12-22-corsa-carica-e-scarica-design.md`.
+- **Carte a regime**: valgono di più quanto più corri, e non consumano velocità (Sgasata nera, Slancio in curva).
+- **Carte di scarico**: bruciano velocità fino a un tetto, e valgono per ogni punto bruciato davvero (Schianto in derapata, Inchiodata d'emergenza, Frenata, Manovra esperta). Vogliono almeno un punto da bruciare: con un nemico attaccato dietro sullo stesso binario sono spente.
+- **L'ordine conta**: prima si sale e poi si scarica, o il contrario, e il risultato cambia.
+- **Sfondare il limite è un azzardo che conviene** (scelta di Davide): chiudere il turno oltre costa 3 vita per punto, che lo scudo non ferma, ma lascia più velocità per il turno dopo.
+- **In mano le carte dicono il numero del momento**; la regola sta scritta in piccolo in fondo alla carta.
+
 **Velocità (accelerazione e frenata)**
 - **Ogni mezzo ha la sua velocità di partenza**, da cui comincia ogni scontro in corsa: ATSniffer42b 4, TurboDiesel69 2. Il TurboDiesel parte più indietro proprio perché ha molte carte che accelerano. (Prima la velocità partiva da zero: con i binari non regge più, perché si comincerebbe sul bordo di fondo.)
 - Sale **da sola ogni turno** e anche **con le carte**.
@@ -212,7 +221,7 @@ Fragile, Forza, Bruciatura, Turbo e Guasto sono descritti in §6.1. Costi e valo
 - Alcune carte richiedono una velocità minima, altre la consumano (dal riferimento del Turbo Duel).
 - **Troppa velocità punisce**: situazioni ambientali o effetti puniscono chi va troppo veloce.
 - Alcuni **eventi o condizioni** possono far partire uno scontro con un **bonus di velocità**.
-- **Anche i nemici in corsa hanno una velocità**, e stanno alle stesse regole del giocatore. I dettagli sono da definire.
+- **Anche i nemici in corsa hanno una velocità.** Da soli non superano mai il limite: frenano prima dei tratti stretti. Se li spingi tu oltre, pagano 3 vita per punto all'inizio del loro turno, prima di agire (dettagli in §6.2).
 
 ### 6.1 Effetti di stato
 
@@ -256,24 +265,23 @@ Nasce da un dubbio di Davide: le due facce delle carte, da sole, sono "carte in 
 - **Accelerare** fa avanzare di una casella, se la strada è libera.
 - **Chi è già sul bordo davanti e accelera** non avanza: sono tutti gli altri a scivolare indietro di una casella (con più nemici: tutti, decisione di Davide).
 - **Chi dovrebbe scivolare indietro ma è già in fondo** prende danno.
-- **Il limite del tratto** resta com'era, trasposto: a fine turno chi sta oltre la casella del limite prende danno.
+- **Il limite del tratto** resta com'era, trasposto: a fine turno il giocatore prende danno se sta oltre la casella del limite. I nemici pagano all'inizio del loro turno, poi rallentano fino al più basso tra questo limite e il prossimo. Se gli stai attaccato dietro non possono frenare, e al turno dopo pagano ancora: è una giocata voluta.
 - **Scontro**: avviene ogni volta che una casella già occupata sta per essere occupata da un altro mezzo. **Entrambi subiscono danno**: chi viene colpito subisce X, chi colpisce il 20% di X (arrotondato all'intero più vicino, minimo 1; §6.4). X è l'**Urto** del mezzo che colpisce (§4). Lo scudo assorbe. Vale anche **tra due nemici** (decisione di Davide): si tamponano, si urtano di fianco e si spingono come col giocatore.
 - **Scontro da dietro**: chi avanza con l'altro davanti sullo stesso binario lo colpisce e lo spinge avanti, così avanzano entrambi.
 - **Scontro di fianco** (cambiando binario dentro una casella occupata): se chi colpisce è **più grosso**, sposta l'altro sul binario accanto e ne prende il posto; se è **pari o più piccolo**, lo scontro avviene ma resta sul suo binario.
 - **Contro il muro**: chi viene spostato di lato e non ha un binario dove andare sbatte contro il muro: prende danno come chi finisce oltre il fondo, e perde 1 velocità.
-- **Velocità zero**: una carta che toglie velocità **non si può attivare** se non hai abbastanza velocità da perdere. Chi perde velocità per altri motivi (Guasto, muro, spinta indietro) quando è già a zero prende danno.
+- **Velocità zero**: una carta che toglie una velocità fissa **non si può attivare** se non ne hai abbastanza; uno scarico vuole almeno un punto da bruciare. Chi perde velocità per altri motivi (Guasto, muro, spinta indietro) quando è già a zero prende danno.
 - **Il retro dei mezzi lunghi conta per la velocità zero**: una trivella da due caselle è "in fondo" quando la sua coda tocca il fondo.
 - **Si cambia binario con le carte** (carte da Pilota). Il pulsante di prova è stato tolto.
 - **La posizione di norma non decide se una carta può colpire.** Unica eccezione ammessa, come compromesso: qualche effetto vale solo **sullo stesso binario** (Sputafuoco, oggetto di Junking). Niente regole più fini di così, per non complicare.
 - **I nemici grossi occupano più caselle.** La trivella ne vale due: la sua velocità è la casella del muso, e la coda sta in quella dietro. Sullo stesso binario ci si scontra con la coda.
-- **Ogni nemico a bordo di un mezzo fa due cose per turno**: una da pilota (accelera, frena o cambia binario) e una da mezzo (attacca, si difende e così via). Entrambe sono visibili prima che le faccia.
+- **Ogni nemico a bordo di un mezzo fa due cose per turno**: una da pilota (accelera, frena o cambia binario) e una da mezzo (attacca, si difende e così via). Entrambe sono visibili prima che le faccia: la mossa mostrata è di quante caselle si sposterà davvero, e si aggiorna mentre giochi. Il cambio di binario e il salto del ragno hanno un'icona loro. Se la mossa finirà addosso a te, icona e numero sono rossi.
 - **La scenografia rispetta i binari**: nella scena ci sono due binari affiancati, e mezzo e nemico stanno ciascuno sulla sua casella e sul suo binario. Ogni casella ha una lunghezza fissa, a terra si vedono solo le caselle dove si prende danno, come riquadri rossi con una grande X chiara che lampeggia, e la telecamera si allontana quanto serve per tenere dentro entrambi.
 - Sullo schermo **i binari stanno in verticale a sinistra**, stretti (si corre verso l'alto). I tratti in arrivo restano nella fascia in alto. Le reliquie a destra.
 
 Ancora da decidere:
 - Quanto danno fanno il bordo e lo scontro (X), e quando il nemico cambia binario (segnaposto nel prototipo).
 - **Quanti binari.** Possono essere più di due; il prototipo ne ha due. Con due soli binari, ogni spinta di lato finisce contro il muro. Con tre o più, le carte che cambiano binario dovranno far scegliere la direzione.
-- Se gli scontri a piedi restano come sono.
 
 ### 6.3 Nemici singoli e in gruppo (in prova sul prototipo)
 
@@ -281,15 +289,15 @@ Richiesta di Davide: nemici sia singoli sia in gruppo, **in entrambi gli scontri
 
 | Scontro | Nemico | Tipo | Vita | Cosa fa |
 |---|---|---|---|---|
-| In corsa | **Trivella automatica** | singolo (esistente) | 60 | 2 caselle, attacchi e difesa |
-| In corsa | **Carro esattore** | singolo | 75 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 10. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
-| In corsa | **Carrelli predoni** | gruppo di 3 | 16 l'uno | Draisine di scavatori rivali. 1 casella, urto 5, colpi piccoli, guidano molto |
-| In corsa | **Granchio cingolato** | singolo | 45 | Guscio a cupola su un cingolo, due lanciarottami a tamburo. 1 casella, urto 8: raffiche piccole (3 x 3) e si chiude nel guscio |
-| In corsa | **Sfere sparabulloni** | gruppo di 2 | 22 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 6. Un turno prendono la mira (scudo 4), quello dopo sparano 12; in coppia una mira mentre l'altra spara |
-| In corsa | **Ragno a muro** | singolo | 90 | Largo quanto i due binari, urto 12. Avanza, indietreggia e salta (vedi sotto) |
-| A piedi | **Creatura dello strato** | singolo (esistente) | 70 | Attacchi e difesa |
-| A piedi | **Custode di ottone** | singolo | 80 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 3, poi colpisce forte |
-| A piedi | **Larve dell'avidità** | gruppo di 3 | 14 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
+| In corsa | **Trivella automatica** | singolo (esistente) | 50 | 2 caselle, urto 7. Attacchi (al massimo 11) e difesa |
+| In corsa | **Carro esattore** | singolo | 50 | Vagone blindato della Compagnia che riscuote i debiti. 2 caselle, urto 9. Si mette sul tuo binario e frena per farsi tamponare mentre è coperto; "pignoramento": ti mette Guasto 2 |
+| In corsa | **Carrelli predoni** | gruppo di 3 | 17 l'uno | Draisine di scavatori rivali. 1 casella, urto 4, colpi piccoli, guidano molto |
+| In corsa | **Granchio cingolato** | singolo | 50 | Guscio a cupola su un cingolo, due lanciarottami a tamburo. 1 casella, urto 7: raffiche piccole (3 x 3), un colpo da 11 e si chiude nel guscio |
+| In corsa | **Sfere sparabulloni** | gruppo di 2 | 25 l'una | Palle corazzate con lo sparabulloni. 1 casella, urto 5. Un turno prendono la mira (scudo 4), quello dopo sparano 8; in coppia una mira mentre l'altra spara |
+| In corsa | **Ragno a muro** | singolo | 75 | Largo quanto i due binari, urto 10. Avanza, indietreggia e salta (vedi sotto) |
+| A piedi | **Creatura dello strato** | singolo (esistente) | 50 | Attacchi (al massimo 11) e difesa |
+| A piedi | **Custode di ottone** | singolo | 50 | Automa di una civiltà sepolta negli strati: si difende, si dà Forza 2, poi colpisce forte |
+| A piedi | **Larve dell'avidità** | gruppo di 3 | 17 l'una | Vermi della vena viva del pianeta: colpi piccoli, e a turno danno Forza 1 a tutto il gruppo |
 
 Granchio, sfere e ragno sono modelli presi come spunto da immagini di riferimento di Davide, senza copiarle; Davide ha chiesto di metterli negli scontri. Come si presentano (granchio da solo, due sfere insieme, ragno da solo) e le regole del ragno sono scelte di Davide; i numeri sono proposte di Claude.
 
@@ -319,7 +327,7 @@ Ancora da decidere: quali nemici restano e quali cambiano; quanto spesso compaio
 
 ### 6.4 Bilanciamento: la base (decisioni di Davide)
 
-Da qui si ricavano tutti i numeri dello scontro. Carte e nemici vanno ricalcolati su questa base: i valori attuali (in §4, §6.3 e nel prototipo) sono ancora quelli segnaposto della scala vecchia.
+Da qui si ricavano tutti i numeri dello scontro. I numeri della corsa (nemici, urti, contraccolpo, bordo e muro) e dello scontro a piedi (carte e nemici) sono ricalcolati su questa base.
 
 **Scala**: 1 energia vale circa **5 danni** o **5 scudo**. Un attacco base da 1 energia, senza altri effetti, fa 5. Una carta va oltre solo se ha un prezzo in più (si consuma, costa velocità, vale solo sullo stesso binario); Forza e Fragile si sommano dopo.
 
@@ -370,6 +378,39 @@ Esempio: una carta da 1 energia che fa perdere 2 velocità vale 5 + 4 = 9 scudo.
 | Bordo / muro | 5 | no |
 | Oltre il limite del tratto | 3 per punto | no |
 
+**La corsa sulla base: come sta** (misurata con `tests/misura_corsa.gd` e giocatore attento simulato, 22/12/2026)
+
+| | Obiettivo (normale) | Misurato |
+|---|---|---|
+| Vita persa | 10-15% | 8-17% secondo la coppia |
+| Durata | 4-6 turni | **2-3 turni** |
+| Danno inflitto a turno | circa 10 | **circa 20-25**, da un terzo a quattro quinti dagli urti |
+| Vittorie passando sempre il turno | nessuna | nessuna |
+| Vittorie giocando a caso | non fissato | 97-100% |
+
+Scelte di Claude, da confermare:
+- i gruppi valgono come un nemico solo e si dividono la vita. I predoni in tre picchiano più di 7-8 a turno (10-11 finché sono tutti in piedi): col danno ridotto si vinceva passando il turno;
+- il ragno sta sulla riga degli élite, perché i suoi colpi (10, 6 x 2, 16) erano già quelli. Sulla mappa però esce ancora come uno scontro normale;
+- gli urti sono scesi tutti in proporzione, da 8 a 7 di media.
+
+Ancora aperto:
+- **La durata.** Tre energie a 5 danni l'una fanno già 15 danni a turno, più gli urti: 50 vita finiscono in 2-3 turni. Prove fatte, non messe nel gioco:
+  - nemici con metà vita in più (circa 75): 3-4 turni, vita persa 14-27%;
+  - come sopra, e una carta fa al massimo un urto per nemico (oggi +3 velocità ne fa tre): 3-5 turni, vita persa 15-29%.
+- **Due carte sopra il listino**, lasciate com'erano perché approvate con "carica e scarica": Slancio in curva (scudo pari alla velocità per 0 energia) e Sgasata nera (+1 velocità e 2 danni più la velocità per 1 energia). Riportarle nel listino cambia la durata di pochi decimi di turno.
+- **La vita del giocatore**: le coppie vanno da 60 a 80, la base dice circa 60. Cambiarla tocca anche lo scontro a piedi.
+
+**Lo scontro a piedi sulla base: come sta** (stesso giocatore simulato, 23/12/2026)
+
+| | Obiettivo (normale) | Misurato |
+|---|---|---|
+| Vita persa | 10-15% | 6-17% secondo la coppia |
+| Durata | 4-6 turni | 4,7 di media: da 2,7 (Junkiddo + TurboDiesel69) a 7,1 (Junking + ATSniffer42b) |
+| Vittorie passando sempre il turno | nessuna | nessuna |
+| Vittorie giocando a caso | non fissato | 100%, perdendo il 16-33% della vita |
+
+Le carte a piedi, ricalcolate sul listino: attacchi base 5 (Rifiuto affidabile, Manovra esperta, Sorpasso da re), Fuorigiri 6, scudi 5 (Portellone corazzato, Paraurti di fortuna, Testacoda), Sputafuoco 3 bruciatura, Estasi 2 più 4 per carta consumata. Sopra il listino resta solo Vandalismo: 10, perché deve fare "molto danno". Gli effetti non sono cambiati.
+
 ---
 
 ## 7. Eventi esterni
@@ -398,7 +439,7 @@ Sono i primi nodi della mappa che non sono scontri. Non usano il secondo mazzo: 
 | Luogo | Cosa si fa | Segnaposto |
 |---|---|---|
 | **Infermeria** | Cura | Ridà il 30% della vita massima |
-| **Banco da lavoro** | Si potenzia una carta: migliorano **entrambe le facce** | Di quanto: danni e scudo +3, stati +1 (Guasto -1), velocità guadagnata +1, pesca +1; una faccia senza niente da migliorare costa 1 energia in meno |
+| **Banco da lavoro** | Si potenzia una carta: migliorano **entrambe le facce** | Di quanto: danni e scudo +3, stati +1 (Guasto -1), velocità guadagnata +1, pesca +1, scarichi +1 per ogni punto bruciato; una faccia senza niente da migliorare costa 1 energia in meno |
 | **Deposito** | Si prende una reliquia | Le reliquie le detta Davide: per ora ce n'è **una sola di prova** (Borraccia ammaccata: dopo ogni scontro vinto recuperi 3 vita) |
 | **Rimessa** | Si potenzia il mezzo: una modifica a scelta fra tre | Corazza (+8 vita massima), Avviamento (+1 velocità di partenza), Sperone (+2 urto) |
 
@@ -428,7 +469,7 @@ Proposte emerse nella discussione, **non approvate**. Non vanno implementate sen
 ## 9. Da decidere
 
 - Tipi di carta, ruolo della posizione nello scontro.
-- I valori numerici di carte, nemici, stati e limiti, da ricalcolare sulla base fissata in §6.4.
+- I valori numerici degli stati, da ricalcolare sulla base fissata in §6.4. I punti aperti della corsa sono in fondo a §6.4.
 - Costi in energia e valori numerici delle carte delle due coppie.
 - Effetti di stato (§6.1): quali usa la prima corporazione, quali restano per le successive, e i loro valori.
 - Numero massimo di creature in campo e di pezzi montati.
