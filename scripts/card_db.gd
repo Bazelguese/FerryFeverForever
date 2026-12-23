@@ -83,7 +83,7 @@ const CARDS := {
 		"owner": "junkiddo", "cost": 1,
 		"rail": {"name": "Estasi", "consume": true, "effects": [{"type": "speed", "amount": 3}]},
 		"foot": {"name": "Estasi", "effects": [
-			{"type": "damage_per_consumed", "amount": 2, "per_consumed": 4}]},
+			{"type": "damage_per_consumed", "amount": 2, "per_consumed": 3}]},
 	},
 	# --- TurboDiesel69 --------------------------------------------------------
 	"accelerata_appariscente": {
