@@ -419,7 +419,7 @@ Ancora aperto:
 
 Sono 12 partite per coppia: le percentuali possono spostarsi di qualche punto.
 
-**Junkiddo + TurboDiesel69 è la coppia veloce.** A piedi non ha carte scudo: tutto quello che gioca attacca, e il mazzo si assottiglia consumando. Per questo chiude in meno turni delle altre, pagando la stessa vita. Provato ad abbassare Fragile, Forza, Rombo, Vandalismo, Rifiuto affidabile ed Estasi, da soli e in gruppo, e a darle una carta scudo: la durata cambia di pochi decimi di turno, e i tagli al TurboDiesel69 rendono il boss quasi impossibile per Junking. Resta solo Estasi più bassa, che porta le due coppie di Junkiddo sull'obiettivo del boss.
+**Junkiddo + TurboDiesel69 è la coppia veloce.** A piedi non ha carte scudo: tutto quello che gioca attacca, e il mazzo si assottiglia consumando. Per questo chiude in meno turni delle altre, pagando la stessa vita. Provato ad abbassare Fragile, Forza, Rombo, Vandalismo, Rifiuto affidabile ed Estasi, da soli e in gruppo, e a darle una carta scudo: la durata cambia di pochi decimi di turno, e i tagli al TurboDiesel69 fanno perdere a Junking fino all'82% della vita col boss. Resta solo Estasi più bassa, che porta le due coppie di Junkiddo sull'obiettivo del boss.
 
 Le carte a piedi, ricalcolate sul listino: attacchi base 5 (Rifiuto affidabile, Manovra esperta, Sorpasso da re), Fuorigiri 6, scudi 5 (Portellone corazzato, Paraurti di fortuna, Testacoda), Sputafuoco 3 bruciatura, Estasi 2 più 3 per carta consumata. Sopra il listino resta solo Vandalismo: 10, perché deve fare "molto danno". Gli effetti non sono cambiati.
 
